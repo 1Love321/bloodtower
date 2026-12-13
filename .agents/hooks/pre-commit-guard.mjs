@@ -1,7 +1,8 @@
-// Git pre-commit guard (lefthook.yml): inside a recognized agent session (Claude, Codex,
-// Antigravity), refuse direct commits on `main` and refuse staging protected `apps/*/intent/**`
-// or `.env*` files. This backs up PreToolUse guards for tools that run no PreToolUse hooks
-// (such as Codex without `.codex/hooks.json`). Human commits are unaffected.
+// Git commit/merge guard (lefthook.yml: pre-commit, commit-msg): inside a
+// recognized agent session (Claude, Codex, Antigravity), refuse direct commits on `main` and
+// refuse staging, editing, or dropping protected `apps/*/intent/**` or `.env*` files. This backs
+// up PreToolUse guards for tools that run no PreToolUse hooks (such as Codex without
+// `.codex/hooks.json`). Human commits are unaffected.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, resolve } from "node:path";
@@ -12,9 +13,13 @@ const INTENT_PATH = /^apps\/[^/]+\/intent(?:\/|$)/;
 const MAIN_WHY =
   "Agents never commit directly to main (AGENTS.md, Rules). Switch to a feature or plan branch and open a PR.";
 const INTENT_WHY_CORE = "Intent is written by Bob only (AGENTS.md, docs/sdlc.md).";
-const INTENT_WHY = `${INTENT_WHY_CORE} Unstage intent files and put design changes in spec.md instead.`;
+const INTENT_WHY = `${INTENT_WHY_CORE} Ask Bob to remove or revert the staged intent change, and put design changes in spec.md instead.`;
 const ENV_WHY =
-  "Secrets belong in env only and .env* files are off limits to agents (AGENTS.md, docs/sdlc.md).";
+  "Secrets belong in env only and .env* files are off limits to agents (AGENTS.md, docs/sdlc.md). Ask Bob if a variable needs to be set.";
+const MERGE_ABORT_REMERGE =
+  "Abort with `git merge --abort` and re-merge main without touching protected files (or ask Bob).";
+const MERGE_ABORT_NON_MAIN =
+  "Only unmodified incoming protected files from main are permitted in a merge; abort with `git merge --abort` (merge main directly first if this change came from main, or ask Bob).";
 const MAIN_REFS = ["refs/heads/main", "refs/remotes/origin/main"];
 
 export { isAgentSession };
@@ -120,19 +125,28 @@ const readMergeState = (repoRoot, env) => {
     .map((line) => line.trim())
     .filter(Boolean);
   if (lines.length === 0) return { ok: false, error: "MERGE_HEAD is empty" };
-  if (lines.length > 1) {
-    return { ok: true, merging: true, onMain: false, octopus: true, mergeHead: lines[0] };
+
+  const mergeHeads = [];
+  for (const line of lines) {
+    const verified = runGit(
+      repoRoot,
+      ["rev-parse", "--verify", "--quiet", `${line}^{commit}`],
+      env,
+    );
+    if (!verified.ok || !verified.stdout.trim()) {
+      return {
+        ok: false,
+        error: `MERGE_HEAD entry "${line}" is not a valid commit (${verified.error})`,
+      };
+    }
+    mergeHeads.push(verified.stdout.trim());
   }
 
-  const verified = runGit(
-    repoRoot,
-    ["rev-parse", "--verify", "--quiet", "MERGE_HEAD^{commit}"],
-    env,
-  );
-  if (!verified.ok || !verified.stdout.trim()) {
-    return { ok: false, error: `MERGE_HEAD is not a valid commit (${verified.error})` };
+  if (mergeHeads.length > 1) {
+    return { ok: true, merging: true, onMain: false, octopus: true, mergeHeads };
   }
-  const mergeHead = verified.stdout.trim();
+
+  const mergeHead = mergeHeads[0];
 
   let onMain = false;
   for (const ref of MAIN_REFS) {
@@ -151,7 +165,7 @@ const readMergeState = (repoRoot, env) => {
     }
   }
 
-  return { ok: true, merging: true, onMain, octopus: false, mergeHead };
+  return { ok: true, merging: true, onMain, octopus: false, mergeHead, mergeHeads };
 };
 
 const readTreeObject = (repoRoot, env, rev, file) => {
@@ -229,6 +243,11 @@ const checkMainMergeProtectedFiles = (repoRoot, env, mergeHead, found) => {
     found.push(`could not inspect MERGE_HEAD changes against merge base (git: ${mergeDiff.error})`);
     return;
   }
+  const headToMergeDiff = listDiffFiles(repoRoot, env, "HEAD", mergeHead);
+  if (!headToMergeDiff.ok) {
+    found.push(`could not inspect HEAD against MERGE_HEAD (git: ${headToMergeDiff.error})`);
+    return;
+  }
   const staged = listStagedFiles(repoRoot, env);
   if (!staged.ok) {
     found.push(`could not inspect staged files (git: ${staged.error})`);
@@ -243,6 +262,7 @@ const checkMainMergeProtectedFiles = (repoRoot, env, mergeHead, found) => {
   const candidates = new Set([
     ...headDiff.files,
     ...mergeDiff.files,
+    ...headToMergeDiff.files,
     ...staged.files,
     ...unmerged.files,
   ]);
@@ -278,15 +298,15 @@ const checkMainMergeProtectedFiles = (repoRoot, env, mergeHead, found) => {
       if (sameObject(indexObj.entry, mergeObj.entry)) continue;
       if (mergeObj.entry !== null && indexObj.entry === null) {
         found.push(
-          `${file}: incoming main ${label} was dropped from the merge commit. Restore main's exact version with \`git checkout MERGE_HEAD -- ${file}\`, or abort with \`git merge --abort\`. ${why}`,
+          `${file}: incoming main ${label} was dropped from the merge commit. ${MERGE_ABORT_REMERGE} ${why}`,
         );
       } else if (mergeObj.entry !== null && indexObj.entry !== null) {
         found.push(
-          `${file}: incoming main ${label} was modified during the merge. Restore main's exact version with \`git checkout MERGE_HEAD -- ${file}\`, or abort with \`git merge --abort\`. ${why}`,
+          `${file}: incoming main ${label} was modified during the merge. ${MERGE_ABORT_REMERGE} ${why}`,
         );
       } else {
         found.push(
-          `${file}: ${label} deleted on main was resurrected in the merge commit. Keep main's deletion with \`git rm -- ${file}\`, or abort with \`git merge --abort\`. ${why}`,
+          `${file}: ${label} deleted on main was resurrected in the merge commit. ${MERGE_ABORT_REMERGE} ${why}`,
         );
       }
       continue;
@@ -296,11 +316,11 @@ const checkMainMergeProtectedFiles = (repoRoot, env, mergeHead, found) => {
       if (sameObject(indexObj.entry, headObj.entry)) continue;
       if (headObj.entry === null) {
         found.push(
-          `${file}: protected ${label} deleted on HEAD was resurrected during the merge. Keep HEAD's deletion with \`git rm -- ${file}\`, or abort with \`git merge --abort\`. ${why}`,
+          `${file}: protected ${label} deleted on HEAD was resurrected during the merge. ${MERGE_ABORT_REMERGE} ${why}`,
         );
       } else {
         found.push(
-          `${file}: protected ${label} on HEAD was altered or dropped during the merge. Restore HEAD's exact version with \`git checkout HEAD -- ${file}\`, or abort with \`git merge --abort\`. ${why}`,
+          `${file}: protected ${label} on HEAD was altered or dropped during the merge. ${MERGE_ABORT_REMERGE} ${why}`,
         );
       }
       continue;
@@ -308,15 +328,9 @@ const checkMainMergeProtectedFiles = (repoRoot, env, mergeHead, found) => {
 
     if (!headChanged && !mergeChanged) {
       if (sameObject(indexObj.entry, headObj.entry)) continue;
-      if (headObj.entry === null) {
-        found.push(
-          `${file}: invented ${label} change refused during merge. Remove it from the index with \`git rm --cached -- ${file}\`, or abort with \`git merge --abort\`. ${why}`,
-        );
-      } else {
-        found.push(
-          `${file}: invented ${label} change refused during merge. Restore the untouched version with \`git checkout HEAD -- ${file}\`, or abort with \`git merge --abort\`. ${why}`,
-        );
-      }
+      found.push(
+        `${file}: invented ${label} change refused during merge. ${MERGE_ABORT_REMERGE} ${why}`,
+      );
       continue;
     }
 
@@ -326,16 +340,20 @@ const checkMainMergeProtectedFiles = (repoRoot, env, mergeHead, found) => {
         `${file}: conflict on protected ${label} between HEAD and main refused. Agents cannot resolve conflicts on protected files; abort with \`git merge --abort\` and ask Bob. ${why}`,
       );
     } else if (!sameObject(indexObj.entry, headObj.entry)) {
-      const restore =
-        headObj.entry === null ? `git rm -- ${file}` : `git checkout MERGE_HEAD -- ${file}`;
       found.push(
-        `${file}: protected ${label} was altered during the merge. Restore the exact version with \`${restore}\`, or abort with \`git merge --abort\`. ${why}`,
+        `${file}: protected ${label} was altered during the merge. ${MERGE_ABORT_REMERGE} ${why}`,
       );
     }
   }
 };
 
-const checkNonMainMergeProtectedFiles = (repoRoot, env, found) => {
+const checkNonMainMergeProtectedFiles = (repoRoot, env, mergeHeads, found) => {
+  const headVerify = runGit(repoRoot, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], env);
+  if (!headVerify.ok || !headVerify.stdout.trim()) {
+    found.push(`could not resolve HEAD during merge (git: ${headVerify.error})`);
+    return;
+  }
+
   const staged = listStagedFiles(repoRoot, env);
   if (!staged.ok) {
     found.push(`could not inspect staged files (git: ${staged.error})`);
@@ -347,12 +365,115 @@ const checkNonMainMergeProtectedFiles = (repoRoot, env, found) => {
     return;
   }
 
-  for (const file of [...new Set([...staged.files, ...unmerged.files])].sort()) {
+  const candidates = new Set([...staged.files, ...unmerged.files]);
+  const parents = [];
+  for (const mergeHead of mergeHeads) {
+    const headToMerge = listDiffFiles(repoRoot, env, "HEAD", mergeHead);
+    if (!headToMerge.ok) {
+      found.push(`could not inspect HEAD against MERGE_HEAD (git: ${headToMerge.error})`);
+      return;
+    }
+    for (const file of headToMerge.files) candidates.add(file);
+
+    const basesRes = runGit(repoRoot, ["merge-base", "--all", "HEAD", mergeHead], env);
+    if (!basesRes.ok) {
+      found.push(
+        `could not determine merge base between HEAD and MERGE_HEAD (git: ${basesRes.error})`,
+      );
+      return;
+    }
+    const bases = basesRes.stdout
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (bases.length === 0) {
+      found.push("could not determine merge base between HEAD and MERGE_HEAD");
+      return;
+    }
+    parents.push({ mergeHead, bases });
+  }
+
+  const protectedFiles = [...candidates].filter((file) => protectedKinds(file).length > 0).sort();
+
+  for (const file of protectedFiles) {
+    const headObj = readTreeObject(repoRoot, env, "HEAD", file);
+    const indexObj = readIndexObject(repoRoot, env, file);
+    if (!headObj.ok || !indexObj.ok) {
+      const detail = headObj.error || indexObj.error;
+      found.push(
+        `${file}: could not verify protected file state during non-main merge (git: ${detail})`,
+      );
+      continue;
+    }
+
     const kinds = protectedKinds(file);
-    if (kinds.length === 0) continue;
-    found.push(
-      `${file}: staged ${kindLabel(kinds)} refused during merge of a non-main commit. Only unmodified incoming protected files from main are permitted in a merge; abort with \`git merge --abort\` and ask Bob. ${whyForKinds(kinds)}`,
-    );
+    const label = kindLabel(kinds);
+    const why = whyForKinds(kinds);
+
+    if (indexObj.entry?.unmerged) {
+      found.push(
+        `${file}: unmerged conflict on protected ${label} refused during merge of a non-main commit. Agents cannot resolve conflicts on protected files; abort with \`git merge --abort\` and ask Bob. ${why}`,
+      );
+      continue;
+    }
+
+    let anyMergeChanged = false;
+    let droppedOrAltered = false;
+    let readFailed = null;
+
+    for (const { mergeHead, bases } of parents) {
+      const mhObj = readTreeObject(repoRoot, env, mergeHead, file);
+      if (!mhObj.ok) {
+        readFailed = mhObj.error;
+        break;
+      }
+      if (sameObject(headObj.entry, mhObj.entry)) continue;
+
+      let parentChanged = false;
+      for (const base of bases) {
+        const baseObj = readTreeObject(repoRoot, env, base, file);
+        if (!baseObj.ok) {
+          readFailed = baseObj.error;
+          break;
+        }
+        if (!sameObject(mhObj.entry, baseObj.entry)) {
+          parentChanged = true;
+          break;
+        }
+      }
+      if (readFailed) break;
+
+      if (parentChanged) {
+        anyMergeChanged = true;
+        if (!sameObject(indexObj.entry, mhObj.entry)) droppedOrAltered = true;
+      }
+    }
+
+    if (readFailed) {
+      found.push(
+        `${file}: could not verify protected file state during non-main merge (git: ${readFailed})`,
+      );
+      continue;
+    }
+
+    if (anyMergeChanged) {
+      if (droppedOrAltered) {
+        found.push(
+          `${file}: protected ${label} changed by a non-main merge parent was dropped or altered (which can silently delete main's protected files if that branch merged main). ${MERGE_ABORT_NON_MAIN} ${why}`,
+        );
+      } else {
+        found.push(
+          `${file}: incoming ${label} refused during merge of a non-main commit. ${MERGE_ABORT_NON_MAIN} ${why}`,
+        );
+      }
+      continue;
+    }
+
+    if (!sameObject(indexObj.entry, headObj.entry)) {
+      found.push(
+        `${file}: protected ${label} was altered, dropped, or invented during a non-main merge. Abort with \`git merge --abort\` and re-run without touching protected files (or ask Bob). ${why}`,
+      );
+    }
   }
 };
 
@@ -386,7 +507,7 @@ export const problems = (cwd = process.cwd(), env = process.env) => {
     if (mergeState.onMain) {
       checkMainMergeProtectedFiles(repoRoot, env, mergeState.mergeHead, found);
     } else {
-      checkNonMainMergeProtectedFiles(repoRoot, env, found);
+      checkNonMainMergeProtectedFiles(repoRoot, env, mergeState.mergeHeads, found);
     }
     return found;
   }

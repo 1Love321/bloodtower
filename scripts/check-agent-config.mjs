@@ -347,12 +347,12 @@ const checkToolClassHooks = (entries, classMap, { requireClaudeFlag = false } = 
   for (const [toolClass, tools] of Object.entries(classMap)) {
     const expected = new RegExp(
       requireClaudeFlag
-        ? `run-guards\\.mjs["']?\\s+${toolClass}\\b.*--claude\\b`
-        : `run-guards\\.mjs["']?\\s+${toolClass}\\b`,
+        ? `run-guards\\.mjs["']?\\s+${toolClass}\\s+--claude(?:\\s*\\|\\|\\s*exit\\s+[1-9]\\d*)?\\s*$`
+        : `run-guards\\.mjs["']?\\s+${toolClass}(?:\\s+--claude)?(?:\\s*\\|\\|\\s*exit\\s+[1-9]\\d*)?\\s*$`,
     );
     for (const tool of tools) {
       const commands = commandsForTool(entries, tool);
-      if (!commands.some((command) => expected.test(command))) {
+      if (!commands.some((command) => !/[\r\n]/.test(command) && expected.test(command))) {
         missing.push(`${toolClass}:${tool}`);
       }
     }
@@ -405,15 +405,19 @@ const unquoteYamlScalar = (raw) => {
 };
 
 /**
- * Extracts active (uncommented, non-skipped) `run:` command strings from `<hookName>.commands`
- * in a `lefthook.yml` file. Ignores commented lines, inline comments, and skipped hooks/commands.
+ * Extracts active, unconditional `commands` entries from `<hookName>.commands` in `lefthook.yml`.
+ * Ignores commented lines, inline comments, and any hook or command restricted by `skip`, `only`,
+ * `glob`, `exclude`, `file_types`, `files`, `root`, or excluded `tags`.
  */
-const lefthookActiveRunCommands = (text, hookName) => {
+const lefthookActiveCommands = (text, hookName) => {
   const lines = text.split(/\r?\n/);
   let inHook = false;
-  let hookSkipped = false;
+  let hookRestricted = false;
+  let hookHasExcludeTags = false;
+  let hookPropIndent = null;
   let commandsIndent = null;
   let cmdNameIndent = null;
+  let propIndent = null;
   const commands = [];
   let current = null;
 
@@ -436,14 +440,36 @@ const lefthookActiveRunCommands = (text, hookName) => {
     if (commandsIndent !== null && indent <= commandsIndent) {
       commandsIndent = null;
       cmdNameIndent = null;
+      propIndent = null;
       current = null;
     }
 
     if (commandsIndent === null) {
+      if (hookPropIndent === null) hookPropIndent = indent;
+      if (indent !== hookPropIndent) continue;
+
       const skipMatch = /^skip:\s*(.*)$/.exec(content);
       if (skipMatch) {
-        if (unquoteYamlScalar(skipMatch[1]).toLowerCase() !== "false") hookSkipped = true;
-      } else if (content === "commands:") {
+        const val = unquoteYamlScalar(skipMatch[1]).toLowerCase();
+        if (val !== "false" && val !== "[]") hookRestricted = true;
+        continue;
+      }
+      const onlyMatch = /^only:\s*(.*)$/.exec(content);
+      if (onlyMatch) {
+        if (unquoteYamlScalar(onlyMatch[1]).toLowerCase() !== "true") hookRestricted = true;
+        continue;
+      }
+      const excludeMatch = /^exclude:\s*(.*)$/.exec(content);
+      if (excludeMatch) {
+        if (unquoteYamlScalar(excludeMatch[1]) !== "[]") hookRestricted = true;
+        continue;
+      }
+      const excludeTagsMatch = /^exclude_tags:\s*(.*)$/.exec(content);
+      if (excludeTagsMatch) {
+        if (unquoteYamlScalar(excludeTagsMatch[1]) !== "[]") hookHasExcludeTags = true;
+        continue;
+      }
+      if (content === "commands:") {
         commandsIndent = indent;
       }
       continue;
@@ -452,7 +478,14 @@ const lefthookActiveRunCommands = (text, hookName) => {
     if (cmdNameIndent === null || indent === cmdNameIndent) {
       if (content.endsWith(":")) {
         cmdNameIndent = indent;
-        current = { name: content.slice(0, -1).trim(), run: null, skipped: false };
+        propIndent = null;
+        current = {
+          name: content.slice(0, -1).trim(),
+          run: null,
+          useStdin: false,
+          restricted: false,
+          hasTags: false,
+        };
         commands.push(current);
       }
       continue;
@@ -460,32 +493,72 @@ const lefthookActiveRunCommands = (text, hookName) => {
 
     if (indent < cmdNameIndent) {
       cmdNameIndent = null;
+      propIndent = null;
       current = null;
       continue;
     }
 
     if (!current) continue;
+    if (propIndent === null) propIndent = indent;
+    if (indent !== propIndent) continue;
+
     const runMatch = /^run:\s*(.+)$/.exec(content);
     if (runMatch) {
       current.run = unquoteYamlScalar(runMatch[1]);
       continue;
     }
+    const stdinMatch = /^use_stdin:\s*(.*)$/.exec(content);
+    if (stdinMatch) {
+      current.useStdin = unquoteYamlScalar(stdinMatch[1]).toLowerCase() === "true";
+      continue;
+    }
     const skipMatch = /^skip:\s*(.*)$/.exec(content);
-    if (skipMatch && unquoteYamlScalar(skipMatch[1]).toLowerCase() !== "false") {
-      current.skipped = true;
+    if (skipMatch) {
+      const val = unquoteYamlScalar(skipMatch[1]).toLowerCase();
+      if (val !== "false" && val !== "[]") current.restricted = true;
+      continue;
+    }
+    const onlyMatch = /^only:\s*(.*)$/.exec(content);
+    if (onlyMatch) {
+      if (unquoteYamlScalar(onlyMatch[1]).toLowerCase() !== "true") current.restricted = true;
+      continue;
+    }
+    const filterMatch = /^(?:glob|exclude|file_types):\s*(.*)$/.exec(content);
+    if (filterMatch) {
+      if (unquoteYamlScalar(filterMatch[1]) !== "[]") current.restricted = true;
+      continue;
+    }
+    if (/^files:\s*/.test(content)) {
+      current.restricted = true;
+      continue;
+    }
+    const rootMatch = /^root:\s*(.*)$/.exec(content);
+    if (rootMatch) {
+      const val = unquoteYamlScalar(rootMatch[1]);
+      if (val !== "." && val !== "./") current.restricted = true;
+      continue;
+    }
+    const tagsMatch = /^tags:\s*(.*)$/.exec(content);
+    if (tagsMatch && unquoteYamlScalar(tagsMatch[1]) !== "[]") {
+      current.hasTags = true;
     }
   }
 
-  if (hookSkipped) return [];
-  return commands
-    .filter((cmd) => !cmd.skipped && typeof cmd.run === "string")
-    .map((cmd) => cmd.run);
+  if (hookRestricted) return [];
+  return commands.filter(
+    (cmd) => !cmd.restricted && !(hookHasExcludeTags && cmd.hasTags) && typeof cmd.run === "string",
+  );
 };
 
-const runsNodeScript = (commands, scriptPath) => {
+const runsNodeScript = (commands, scriptPath, { requireStdin = false } = {}) => {
   const escaped = scriptPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(`^node\\s+(?:["'])?${escaped}(?:["'])?(?:\\s|$)`);
-  return commands.some((command) => pattern.test(command.trim()));
+  const pattern = new RegExp(`^node\\s+(?:"${escaped}"|'${escaped}'|${escaped})$`);
+  return commands.some(
+    (command) =>
+      (!requireStdin || command.useStdin) &&
+      !/[\r\n]/.test(command.run) &&
+      pattern.test(command.run.trim()),
+  );
 };
 
 const REGEX_PRECEDERS = new Set([
@@ -653,6 +726,7 @@ const CODEX_PATCH_ADAPTER_PATTERNS = [
   /\bcase\s+"apply_patch"\s*:/,
   /(?:"apply_patch"|\bapply_patch)\s*(?::|\()/,
   /\.(?:has|includes)\s*\(\s*"apply_patch"\s*\)/,
+  /\[\s*(?:(?:""|[\w$.]+)\s*,\s*)*"apply_patch"\s*(?:,\s*(?:""|[\w$.]+)\s*)*\]/,
 ];
 
 const hasCodexPatchAdapter = (source) => {
@@ -775,41 +849,48 @@ export const auditSafeguards = (root, options = {}) => {
   }
 
   const lefthookFile = join(root, "lefthook.yml");
-  let lefthookHasPreCommitGuard = false;
-  let lefthookHasPrePushGuard = false;
   if (!existsSync(lefthookFile)) {
     addGap(
       sharedGaps,
       "missing-lefthook",
-      "lefthook.yml is missing; git pre-commit and pre-push backstops are not wired.",
+      "lefthook.yml is missing; git pre-commit, commit-msg, and pre-push backstops are not wired.",
     );
   } else {
     const lefthook = readFileSync(lefthookFile, "utf8");
-    const preCommitRuns = lefthookActiveRunCommands(lefthook, "pre-commit");
-    const prePushRuns = lefthookActiveRunCommands(lefthook, "pre-push");
-    lefthookHasPreCommitGuard = runsNodeScript(preCommitRuns, ".agents/hooks/pre-commit-guard.mjs");
-    lefthookHasPrePushGuard = runsNodeScript(prePushRuns, "scripts/pre-push-guard.mjs");
-    if (!runsNodeScript(preCommitRuns, "scripts/gitleaks-protect.mjs")) {
+    const preCommitCmds = lefthookActiveCommands(lefthook, "pre-commit");
+    const commitMsgCmds = lefthookActiveCommands(lefthook, "commit-msg");
+    const prePushCmds = lefthookActiveCommands(lefthook, "pre-push");
+
+    if (!runsNodeScript(preCommitCmds, "scripts/gitleaks-protect.mjs")) {
       addGap(
         sharedGaps,
         "missing-lefthook-gitleaks",
-        "lefthook.yml pre-commit does not wire scripts/gitleaks-protect.mjs.",
+        "lefthook.yml pre-commit does not unconditionally wire scripts/gitleaks-protect.mjs.",
       );
     }
-    if (!lefthookHasPreCommitGuard) {
+    if (!runsNodeScript(preCommitCmds, ".agents/hooks/pre-commit-guard.mjs")) {
       addGap(
         sharedGaps,
         "missing-lefthook-pre-commit-guard",
-        "lefthook.yml pre-commit does not wire .agents/hooks/pre-commit-guard.mjs.",
+        "lefthook.yml pre-commit does not unconditionally wire .agents/hooks/pre-commit-guard.mjs.",
       );
     } else {
       sharedEnforced.push("git:pre-commit");
     }
-    if (!lefthookHasPrePushGuard) {
+    if (!runsNodeScript(commitMsgCmds, ".agents/hooks/pre-commit-guard.mjs")) {
+      addGap(
+        sharedGaps,
+        "missing-lefthook-commit-msg-guard",
+        "lefthook.yml commit-msg does not unconditionally wire .agents/hooks/pre-commit-guard.mjs (required because Lefthook 2.2.2 skips pre-commit commands when staged diff against HEAD is empty, and Git writes MERGE_HEAD before commit-msg on clean merges).",
+      );
+    } else {
+      sharedEnforced.push("git:commit-msg");
+    }
+    if (!runsNodeScript(prePushCmds, "scripts/pre-push-guard.mjs", { requireStdin: true })) {
       addGap(
         sharedGaps,
         "missing-lefthook-pre-push-guard",
-        "lefthook.yml pre-push does not wire scripts/pre-push-guard.mjs.",
+        "lefthook.yml pre-push does not unconditionally wire scripts/pre-push-guard.mjs with use_stdin: true.",
       );
     } else {
       sharedEnforced.push("git:pre-push");

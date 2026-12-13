@@ -5,6 +5,9 @@ pre-commit:
       # In an agent session (Claude, Codex, Antigravity): refuse direct commits on main and
       # staged apps/*/intent/** or .env* files (.agents/hooks/pre-commit-guard.mjs). Backs up
       # PreToolUse guards for tools that run no PreToolUse hooks.
+      # Lefthook 2.2.2 skips pre-commit commands when the staged diff against HEAD is empty, so
+      # commit-msg below runs the same guard unconditionally (with MERGE_HEAD present on clean
+      # auto-commit merges too; Git runs pre-merge-commit before writing MERGE_HEAD).
       run: node .agents/hooks/pre-commit-guard.mjs
     gitleaks:
       # Every commit, including docs-only. Staged changes, default rules.
@@ -25,6 +28,14 @@ pre-commit:
         - "design/game-design/*.md"
         - "design/game-design/**/*.md"
       run: pnpm check:cards
+commit-msg:
+  commands:
+    agent-commit-guard:
+      # Runs on every git commit and git merge (after Git writes MERGE_HEAD) even when
+      # `git diff --cached` against HEAD is empty: conflicted merge keeping HEAD's side with an
+      # unstaged incoming protected file, `git merge -s ours` (with or without --no-commit), and
+      # `git commit --allow-empty` on main. Covers Lefthook 2.2.2's empty-staged-diff pre-commit skip.
+      run: node .agents/hooks/pre-commit-guard.mjs
 pre-push:
   commands:
     no-agent-merge:
