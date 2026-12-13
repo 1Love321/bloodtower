@@ -973,7 +973,7 @@ describe("Story board v4.1 shell (#1056)", () => {
     expect(loss).not.toContain('data-rail="left"');
   });
 
-  it("defines bronze tokens, TV >=28px floor, and reduced-motion lantern steady glow in board.css", () => {
+  it("defines bronze tokens, TV >=28px floor, scoped dialog badge outline, and reduced-motion lantern steady glow in board.css", () => {
     const css = readFileSync(joinPath(import.meta.dirname, "board.css"), "utf8");
     expect(css).toContain("--bt-bronze: #6b4a26;");
     expect(css).toContain("--bt-bronze-hi: #a9814a;");
@@ -981,5 +981,56 @@ describe("Story board v4.1 shell (#1056)", () => {
     expect(css).toContain("max(28px,");
     expect(css).toContain("prefers-reduced-motion: reduce");
     expect(css).toContain(".bt-v4-lantern");
+    // Finding 1: .bt-dialog-frame .bt-badge--outline stays scoped so dark-strip badges keep candle gold.
+    expect(css).toContain(".bt-dialog-frame .bt-badge--outline {");
+    expect(css).not.toContain(".bt-dialog-frame .bt-board .bt-badge");
+  });
+
+  it("encodes out=true with unknown hp as data-health=unavailable, never 0/0", () => {
+    const markup = html(
+      playView({
+        groups: [
+          mkGroup("hero-a", "Brutal Warlord", [mkHero("hero-a", "Brutal Warlord", null, 0, true)]),
+        ],
+      }),
+    );
+    expect(markup).toContain('data-hero-out="true"');
+    expect(markup).toContain('data-health="unavailable"');
+    expect(markup).not.toContain('data-health="0/0"');
+  });
+
+  it("scopes each [data-hero-panel] to its individual hero with exactly one [data-health]", () => {
+    const ids = ["hero-a", "hero-b", "hero-c", "hero-d"];
+    const markup = html(
+      playView({
+        event: {
+          groupId: "hero-a",
+          heroIds: ids,
+          type: "hazard",
+          hazard: "storm",
+          offer: null,
+          stage: "result",
+          options: [],
+          result: { kind: "hit-points", amount: -2 },
+          line: null,
+          heroes: ids.map((heroId) => ({
+            heroId,
+            name: `Hero ${heroId.slice(-1).toUpperCase()}`,
+            hp: { hp: 7, max: 9 },
+            gold: 1,
+          })),
+          purse: 4,
+        },
+      }),
+    );
+    for (const id of ids) {
+      const panelMatch = new RegExp(
+        `<div[^>]*data-hero-panel="${id}"[^>]*>[\\s\\S]*?(?=<div[^>]*data-ledger-hero=|<\\/div><\\/aside>|$)`,
+        "u",
+      ).exec(markup);
+      expect(panelMatch, `panel for ${id}`).not.toBeNull();
+      const healthMatches = panelMatch?.[0].match(/data-health="/gu) ?? [];
+      expect(healthMatches, `${id} should have exactly one data-health`).toHaveLength(1);
+    }
   });
 });

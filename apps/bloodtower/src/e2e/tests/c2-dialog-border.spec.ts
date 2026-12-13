@@ -149,9 +149,21 @@ test(
             geo.scrollHeight,
             `${screen} ${viewport.label}: the page does not scroll`,
           ).toBeLessThanOrEqual(geo.innerHeight + 1);
-          expect(geo.background, `${screen}: landing painting on the board`).toContain(
-            "/landing/hero.webp",
-          );
+          const isPlayScreen = screen === "play-waiting" || screen === "tower-quiet";
+          if (isPlayScreen) {
+            await expect(
+              board.locator(".bt-v4-backdrop"),
+              `${screen}: v4.1 faded map + fog backdrop on play/pause screens`,
+            ).toHaveCount(1);
+            await expect(
+              board.locator('[data-board-frame="v4.1"]'),
+              `${screen}: v4.1 bronze frame shell`,
+            ).toBeVisible();
+          } else {
+            expect(geo.background, `${screen}: landing painting on the board`).toContain(
+              "/landing/hero.webp",
+            );
+          }
           const boardArea = geo.board.width * geo.board.height;
           for (const frame of geo.frames) {
             expect(frame.top, `${screen} ${viewport.label}: top gap`).toBeGreaterThanOrEqual(

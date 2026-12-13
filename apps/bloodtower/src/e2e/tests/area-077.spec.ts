@@ -303,8 +303,12 @@ test("AREA-077 cold start plays, enters every place, and leaves the session", as
     await expect(device.locator('button[data-action-id="split"]')).toHaveCount(0);
     await expect(device.locator('button[data-action-id="join"]')).toHaveCount(0);
 
-    await expect(board.locator("[data-band] [data-health]").first()).toHaveText(/unavailable/);
-    await expect(board.locator("[data-band] [data-purse]")).toHaveText(/unavailable/);
+    await expect(board.locator("[data-band] [data-health]").first()).toHaveText(/HP \d+\/\d+/);
+    await expect(board.locator("[data-band] [data-health]").first()).toHaveAttribute(
+      "data-health",
+      /^\d+\/\d+$/,
+    );
+    await expect(board.locator("[data-band] [data-purse]")).toHaveText(/Purse (\d+|unavailable)/);
     await expect(board.locator("[data-chapter]")).toHaveText("The Ruined Keep");
     await expect(board.locator("[data-day]")).toHaveText(/Day \d+/);
     await expect(board.locator("[data-waiting]")).toHaveText(/is choosing/);

@@ -38,6 +38,12 @@ export function registerStageSlot(element: HTMLElement | null): void {
   for (const listener of slotListeners) listener();
 }
 
+export function unregisterStageSlot(element: HTMLElement | null): void {
+  if (!element || stageSlot !== element) return;
+  stageSlot = null;
+  for (const listener of slotListeners) listener();
+}
+
 const subscribeStageSlot = (listener: () => void) => {
   slotListeners.add(listener);
   return () => {

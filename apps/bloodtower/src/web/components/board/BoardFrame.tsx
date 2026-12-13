@@ -1,8 +1,8 @@
 "use client";
 
-import { type ReactNode, useCallback } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { BoardLantern } from "./BoardLantern.tsx";
-import { registerStageSlot } from "./StageLayer.tsx";
+import { registerStageSlot, unregisterStageSlot } from "./StageLayer.tsx";
 
 /**
  * Faded map + fog + dark-corners backdrop for all v4.1 play screens (#1056, game-look.md §4b).
@@ -61,8 +61,12 @@ export function BoardFrame({
   captionHint?: { id: string; holdMs: number } | null;
   children: ReactNode;
 }) {
-  const stageSlotRef = useCallback((node: HTMLDivElement | null) => {
+  const stageSlotRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const node = stageSlotRef.current;
+    if (!node) return;
     registerStageSlot(node);
+    return () => unregisterStageSlot(node);
   }, []);
 
   const visibleCaptions = captions.filter((line) => line.trim().length > 0).slice(0, 2);

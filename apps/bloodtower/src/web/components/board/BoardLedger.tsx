@@ -1,7 +1,7 @@
 "use client";
 
 import type { BoardView } from "bloodtower-protocols";
-import { HeroCorruptionMarks, HeroCorruptions } from "./DayPanels.tsx";
+import { CORRUPTION_LOSS_LIMIT } from "../../../engine/loops/day/rules.ts";
 
 type Table = NonNullable<BoardView["table"]>;
 type TableGroup = Table["groups"][number];
@@ -118,7 +118,51 @@ function heroesForGroup(
   return rows;
 }
 
-function LedgerHeroSlot({ hero, asHeroPanel }: { hero: LedgerHero; asHeroPanel: boolean }) {
+type CorruptionRow = NonNullable<Table["corruptions"]>[number];
+
+const corruptionMarkLabel = (hero: string) => `${hero} has two corruptions. A third ends the game.`;
+
+function CorruptionMarks({ rows }: { rows: readonly CorruptionRow[] }) {
+  const marked = rows.filter((row) => row.count === CORRUPTION_LOSS_LIMIT - 1);
+  return marked.map((hero) => (
+    <span
+      key={hero.heroId}
+      className="bt-corruption-mark"
+      data-corruption-mark={hero.heroId}
+      role="img"
+      aria-label={corruptionMarkLabel(hero.heroName)}
+    >
+      <svg viewBox="0 0 20 20" width="1em" height="1em" aria-hidden="true">
+        <path d="M10 1 L19 18 H1 Z" fill="#8a1e14" stroke="#e8dcc0" strokeWidth="1.2" />
+        <rect x="9" y="7" width="2" height="6" fill="#e8dcc0" />
+        <rect x="9" y="14" width="2" height="2" fill="#e8dcc0" />
+      </svg>
+    </span>
+  ));
+}
+
+function CorruptionCounts({ rows }: { rows: readonly CorruptionRow[] }) {
+  return rows
+    .filter((row) => row.count > 0)
+    .map((hero) => (
+      <span key={hero.heroId} data-hero-corruptions={hero.heroId} data-count={hero.count}>
+        {" "}
+        {hero.heroName}: {hero.count} {hero.count === 1 ? "corruption" : "corruptions"}
+      </span>
+    ));
+}
+
+function LedgerHeroSlot({
+  hero,
+  asHeroPanel,
+  corruptionRows,
+  foePanel,
+}: {
+  hero: LedgerHero;
+  asHeroPanel: boolean;
+  corruptionRows: readonly CorruptionRow[];
+  foePanel: boolean;
+}) {
   const isOut = hero.out || (hero.hp !== null && hero.hp.hp === 0);
   return (
     <div
@@ -131,7 +175,7 @@ function LedgerHeroSlot({ hero, asHeroPanel }: { hero: LedgerHero; asHeroPanel: 
       {isOut ? (
         <div
           className="bt-v4-hero-hp"
-          data-health={hero.hp ? `${hero.hp.hp}/${hero.hp.max}` : "0/0"}
+          data-health={hero.hp ? `${hero.hp.hp}/${hero.hp.max}` : "unavailable"}
         >
           <span className="bt-v4-out-pill" data-out-pill="">
             Out
@@ -155,6 +199,12 @@ function LedgerHeroSlot({ hero, asHeroPanel }: { hero: LedgerHero; asHeroPanel: 
           {hero.corruptions === 0 ? "✠ none" : "✠".repeat(hero.corruptions)}
         </div>
       )}
+      {corruptionRows.length > 0 ? (
+        <div className="bt-v4-group-marks">
+          {foePanel ? null : <CorruptionMarks rows={corruptionRows} />}
+          <CorruptionCounts rows={corruptionRows} />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -181,31 +231,42 @@ export function BoardLedger({
   );
   const totalGroups = table.groups.length;
   const presentIds = new Set(present.map((hero) => hero.heroId));
+  const allCorruptions = table.corruptions ?? [];
 
   const renderGroup = (item: { group: TableGroup; number: number }) => {
     const { group, number } = item;
     const title = totalGroups === 1 ? "Party" : `Party ${number}`;
     const groupHeroes = heroesForGroup(group, table, present, bandHero);
+    const panelIds = new Set(
+      groupHeroes
+        .filter((hero) => hero.heroId === group.heroId || presentIds.has(hero.heroId))
+        .map((hero) => hero.heroId),
+    );
     return (
-      <div
-        key={group.heroId}
-        className="bt-v4-group"
-        data-group={group.heroId}
-        data-hero-panel={group.heroId}
-      >
+      <div key={group.heroId} className="bt-v4-group" data-group={group.heroId}>
         <h3 className="bt-v4-group-title">{title}</h3>
-        {groupHeroes.map((hero) => (
-          <LedgerHeroSlot
-            key={hero.heroId}
-            hero={hero}
-            asHeroPanel={hero.heroId !== group.heroId && presentIds.has(hero.heroId)}
-          />
-        ))}
-        {/* Preserve corruption warning mark & counts for live table compatibility (CU/10, C4/09). */}
-        <div className="bt-v4-group-marks">
-          {foePanel ? null : <HeroCorruptionMarks table={table} heroId={group.heroId} />}
-          <HeroCorruptions table={table} heroId={group.heroId} />
-        </div>
+        {groupHeroes.map((hero) => {
+          const isLead = hero.heroId === group.heroId;
+          const asHeroPanel = panelIds.has(hero.heroId);
+          // Each hero panel carries its own corruption mark/count; the lead hero's panel also
+          // carries marks/counts for non-panel members of its group (CU/10 EV-10).
+          const corruptionRows = asHeroPanel
+            ? allCorruptions.filter(
+                (row) =>
+                  row.heroId === hero.heroId ||
+                  (isLead && row.panelHeroId === group.heroId && !panelIds.has(row.heroId)),
+              )
+            : [];
+          return (
+            <LedgerHeroSlot
+              key={hero.heroId}
+              hero={hero}
+              asHeroPanel={asHeroPanel}
+              corruptionRows={corruptionRows}
+              foePanel={foePanel}
+            />
+          );
+        })}
       </div>
     );
   };
