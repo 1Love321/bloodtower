@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { AGENT_ENV_VARS, PROVIDER_ENV_VARS, stripAgentEnv } from "./agent-session.mjs";
 
 // The commit hook exports GIT_DIR and GIT_INDEX_FILE; left in place, the fixture's git calls would
 // write to the real repo.
@@ -16,7 +17,6 @@ for (const name of Object.keys(process.env)) {
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "pre-push-guard.mjs");
 const ZERO = "0".repeat(40);
-const AGENT_VARS = ["CLAUDECODE", "ANTIGRAVITY_AGENT", "ANTIGRAVITY_CONVERSATION_ID"];
 
 let repo;
 // base ← ahead (a fast-forward of base); base ← sideways (diverged from ahead).
@@ -44,10 +44,9 @@ before(() => {
 after(() => rmSync(repo, { recursive: true, force: true }));
 
 /** Runs the hook as git would: remote name and URL as arguments, one ref update per stdin line. */
-const prePush = (lines, { agent = "CLAUDECODE" } = {}) => {
-  const env = { ...process.env };
-  for (const name of AGENT_VARS) delete env[name];
-  if (agent) env[agent] = "1";
+const prePush = (lines, { agent = "CLAUDECODE", value = "1", extraEnv = {} } = {}) => {
+  const env = { ...stripAgentEnv(process.env), ...extraEnv };
+  if (agent) env[agent] = value;
   return spawnSync(process.execPath, [SCRIPT, "origin", "git@example.invalid:o/r.git"], {
     cwd: repo,
     input: lines.map((line) => `${line}\n`).join(""),
@@ -126,18 +125,39 @@ describe("pre-push-guard in an agent session", () => {
     assert.equal(res.status, 1);
   });
 
-  it("treats each agent variable as a session", () => {
-    for (const agent of AGENT_VARS) {
-      const res = prePush([update("refs/heads/main", ahead, "refs/heads/main", base)], { agent });
-      assert.equal(res.status, 1, agent);
+  it("treats every verified Claude, Codex, and Antigravity session variable as an agent session", () => {
+    const toMain = update("refs/heads/main", ahead, "refs/heads/main", base);
+    const forced = update("refs/heads/side", sideways, "refs/heads/plan/1-x", ahead);
+    for (const agent of AGENT_ENV_VARS) {
+      assert.equal(prePush([toMain], { agent }).status, 1, `main push blocked for ${agent}`);
+      assert.equal(prePush([forced], { agent }).status, 1, `force push blocked for ${agent}`);
+    }
+    for (const agent of PROVIDER_ENV_VARS.codex) {
+      assert.equal(
+        prePush([toMain], { agent, value: "" }).status,
+        1,
+        `empty ${agent} still blocks`,
+      );
     }
   });
 });
 
 describe("pre-push-guard outside an agent session", () => {
-  it("allows a push to main and a forced push", () => {
+  it("allows a push to main and a forced push in ordinary human sessions", () => {
     const toMain = update("refs/heads/main", ahead, "refs/heads/main", base);
     const forced = update("refs/heads/side", sideways, "refs/heads/plan/1-x", ahead);
     assert.equal(prePush([toMain, forced], { agent: null }).status, 0);
+    assert.equal(
+      prePush([toMain, forced], {
+        agent: null,
+        extraEnv: {
+          CODEX_HOME: "/Users/bob/.codex",
+          OPENAI_API_KEY: "sk-test",
+          CLAUDE_AGENT_SDK_VERSION: "0.2.0",
+          CI: "true",
+        },
+      }).status,
+      0,
+    );
   });
 });

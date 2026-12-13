@@ -4,8 +4,12 @@
 // would accept), a `+refspec` or a target git resolves to main. It reads the command being run, not
 // text inside quoted arguments or a commit message, and looks past wrappers such as `timeout`,
 // `env -i`, `xargs` and `sudo -u <user>`.
-// It applies only inside an agent session, detected the way scripts/land.mjs detects one; the
-// pre-push hook (scripts/pre-push-guard.mjs) backs it up for tools that run no PreToolUse hooks.
+// It applies only inside an agent session, detected via scripts/agent-session.mjs (Claude,
+// Codex, Antigravity); the pre-push hook (scripts/pre-push-guard.mjs) backs it up for tools
+// that run no PreToolUse hooks.
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { isAgentSession } from "../../scripts/agent-session.mjs";
 import {
   block,
   currentBranch,
@@ -15,8 +19,6 @@ import {
   UNKNOWN_FOLDER,
   walkCommands,
 } from "./lib.mjs";
-
-const AGENT_ENV_VARS = ["CLAUDECODE", "ANTIGRAVITY_AGENT", "ANTIGRAVITY_CONVERSATION_ID"];
 
 const WHY =
   "Agents never merge and never force-push or push to main (AGENTS.md, Rules). Push your own branch and open a PR; the merge-policy workflow or Bob merges it.";
@@ -60,8 +62,7 @@ const PUSH_OPTIONS_WITH_VALUE = new Set([
 const FORCE_FLAGS = ["--force", "--force-with-lease", "--force-if-includes", "--mirror", "--all"];
 const MERGE_MUTATIONS = /\b(mergePullRequest|enablePullRequestAutoMerge|mergeBranch)\b/;
 
-export const isAgentSession = (env = process.env) =>
-  AGENT_ENV_VARS.some((name) => Boolean(env[name]));
+export { isAgentSession };
 
 /** The command name and its arguments, past assignments and wrappers with their own options. */
 const unwrap = (words) => {
@@ -268,7 +269,18 @@ const check = (command, cwd) => {
   }
 };
 
-runGuard("no-agent-merge", (input) => {
-  if (!isAgentSession()) return;
-  check(input.tool_input?.command ?? "", input.cwd);
-});
+/** True when this file is the script node was asked to run, even through a symlink. */
+const isEntrypoint = () => {
+  try {
+    return realpathSync(process.argv[1] ?? "") === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+};
+
+if (isEntrypoint()) {
+  runGuard("no-agent-merge", (input) => {
+    if (!isAgentSession()) return;
+    check(input.tool_input?.command ?? "", input.cwd);
+  });
+}

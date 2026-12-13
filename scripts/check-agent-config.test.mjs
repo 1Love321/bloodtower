@@ -1,13 +1,20 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkAgentConfig, githubSlug } from "./check-agent-config.mjs";
+import {
+  auditSafeguards,
+  checkAgentConfig,
+  checkUnattendedReadiness,
+  githubSlug,
+  REQUIRED_GUARDS,
+} from "./check-agent-config.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "check-agent-config.mjs");
 
 /** Git must never see the commit hook's GIT_DIR or GIT_INDEX_FILE, or a fixture could write to the real repo. */
 const cleanEnv = () => {
@@ -171,5 +178,210 @@ describe("githubSlug", () => {
     assert.equal(githubSlug("Where IDs live"), "where-ids-live");
     assert.equal(githubSlug("Review B and Low reviews (#696)"), "review-b-and-low-reviews-696");
     assert.equal(githubSlug("`merge:trial` tier"), "mergetrial-tier");
+  });
+});
+
+/** Builds an isolated repo fixture with complete safeguard wiring that can be selectively broken. */
+const safeguardFixture = (overrides = {}) => {
+  const guards = Object.fromEntries(REQUIRED_GUARDS.map((name) => [name, ["shell"]]));
+  const base = {
+    ".agents/hooks/guards.json": JSON.stringify({ guards }, null, 2),
+    ".agents/hooks/run-guards.mjs": "// runner\n",
+    ".agents/hooks/pre-commit-guard.mjs": "// pre-commit\n",
+    ...Object.fromEntries(
+      REQUIRED_GUARDS.map((name) => [`.agents/hooks/${name}.mjs`, "// guard\n"]),
+    ),
+    "scripts/agent-session.mjs": "// session\n",
+    "scripts/pre-push-guard.mjs": "// pre-push\n",
+    "scripts/land.mjs": "// land\n",
+    "lefthook.yml": [
+      "pre-commit:",
+      "  commands:",
+      "    agent-commit-guard:",
+      "      run: node .agents/hooks/pre-commit-guard.mjs",
+      "    gitleaks:",
+      "      run: node scripts/gitleaks-protect.mjs",
+      "pre-push:",
+      "  commands:",
+      "    no-agent-merge:",
+      "      use_stdin: true",
+      "      run: node scripts/pre-push-guard.mjs",
+      "",
+    ].join("\n"),
+    ".claude/settings.json": JSON.stringify({
+      permissions: { deny: ["Read(**/.env*)", "Edit(**/.env*)"] },
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: "Read",
+            hooks: [{ command: 'node "$d/.agents/hooks/run-guards.mjs" read --claude' }],
+          },
+          {
+            matcher: "Edit|Write|MultiEdit|NotebookEdit",
+            hooks: [{ command: 'node "$d/.agents/hooks/run-guards.mjs" write --claude' }],
+          },
+          {
+            matcher: "Bash",
+            hooks: [{ command: 'node "$d/.agents/hooks/run-guards.mjs" shell --claude' }],
+          },
+        ],
+      },
+    }),
+    ".agents/hooks.json": JSON.stringify({
+      "bloodtower-guards": {
+        PreToolUse: [
+          {
+            matcher: "read_file|view_file",
+            hooks: [{ command: 'node "$d/.agents/hooks/run-guards.mjs" read' }],
+          },
+          {
+            matcher:
+              "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
+            hooks: [{ command: 'node "$d/.agents/hooks/run-guards.mjs" write' }],
+          },
+          {
+            matcher: "run_command",
+            hooks: [{ command: 'node "$d/.agents/hooks/run-guards.mjs" shell' }],
+          },
+        ],
+      },
+    }),
+  };
+
+  const files = { ...base, ...overrides };
+  const filtered = Object.fromEntries(Object.entries(files).filter(([, value]) => value !== null));
+  return fixture(filtered);
+};
+
+describe("safeguard enforcement audit and unattended readiness", () => {
+  it("verifies Claude ready, Antigravity interactive-only, and Codex blocked on the current repo", () => {
+    const audit = auditSafeguards(repoRoot);
+    assert.deepEqual(audit.sharedGaps, []);
+
+    assert.equal(audit.providers.claude.sessionRecognized, true);
+    assert.equal(audit.providers.claude.unattendedReady, true);
+    assert.deepEqual(audit.providers.claude.gaps, []);
+    assert.ok(audit.providers.claude.enforced.includes("pre-tool-use:shell"));
+    assert.ok(audit.providers.claude.enforced.includes("git:pre-commit"));
+    assert.ok(audit.providers.claude.enforced.includes("git:pre-push"));
+
+    assert.equal(audit.providers.codex.sessionRecognized, true);
+    assert.equal(audit.providers.codex.unattendedReady, false);
+    assert.ok(audit.providers.codex.enforced.includes("git:pre-commit"));
+    assert.ok(audit.providers.codex.enforced.includes("git:pre-push"));
+    const codexCodes = audit.providers.codex.gaps.map((gap) => gap.code);
+    assert.ok(codexCodes.includes("missing-pre-tool-use-config"));
+    assert.ok(codexCodes.includes("unblocked-merge-and-hook-bypass"));
+    assert.ok(codexCodes.includes("lefthook-pre-push-empty-diff-skip"));
+
+    assert.equal(audit.providers.antigravity.sessionRecognized, true);
+    assert.equal(audit.providers.antigravity.interactiveOnly, true);
+    assert.equal(audit.providers.antigravity.unattendedReady, false);
+    assert.ok(audit.providers.antigravity.enforced.includes("pre-tool-use:shell"));
+    assert.deepEqual(
+      audit.providers.antigravity.gaps.map((gap) => gap.code),
+      ["interactive-only-policy"],
+    );
+  });
+
+  it("fails closed for unknown providers", () => {
+    const unknown = checkUnattendedReadiness(repoRoot, "unknown-tool");
+    assert.equal(unknown.unattendedReady, false);
+    assert.equal(unknown.gaps[0].code, "unsupported-provider");
+  });
+
+  it("flags broken Claude or shared hook wiring in isolated fixtures", () => {
+    const healthy = safeguardFixture();
+    assert.equal(checkUnattendedReadiness(healthy, "claude").unattendedReady, true);
+    assert.deepEqual(run(healthy).problems, []);
+
+    const missingGuard = safeguardFixture({ ".agents/hooks/no-agent-merge.mjs": null });
+    assert.equal(checkUnattendedReadiness(missingGuard, "claude").unattendedReady, false);
+    assert.match(problemsOf(missingGuard), /missing-guard-script-no-agent-merge/);
+
+    const missingLefthookPush = safeguardFixture({
+      "lefthook.yml":
+        "pre-commit:\n  commands:\n    gitleaks:\n      run: node scripts/gitleaks-protect.mjs\n",
+    });
+    assert.equal(checkUnattendedReadiness(missingLefthookPush, "claude").unattendedReady, false);
+    assert.match(problemsOf(missingLefthookPush), /missing-lefthook-pre-push-guard/);
+
+    const brokenClaude = safeguardFixture({
+      ".claude/settings.json": JSON.stringify({
+        permissions: { deny: ["Read(**/.env*)"] },
+        hooks: { PreToolUse: [] },
+      }),
+    });
+    const claudeReport = checkUnattendedReadiness(brokenClaude, "claude");
+    assert.equal(claudeReport.unattendedReady, false);
+    assert.ok(claudeReport.gaps.some((gap) => gap.code === "incomplete-pre-tool-use-hooks"));
+    assert.ok(claudeReport.gaps.some((gap) => gap.code === "missing-env-permission-deny"));
+  });
+
+  it("refuses unattended Codex until hooks.json, apply_patch adapter, and hook trust are all verified", () => {
+    const stubCodexHooks = JSON.stringify({
+      hooks: {
+        PreToolUse: [
+          { matcher: "Bash", hooks: [{ command: 'node "$d/.agents/hooks/run-guards.mjs" shell' }] },
+          {
+            matcher: "apply_patch",
+            hooks: [{ command: 'node "$d/.agents/hooks/run-guards.mjs" write' }],
+          },
+        ],
+      },
+    });
+
+    const partial = safeguardFixture({ ".codex/hooks.json": stubCodexHooks });
+    const partialReport = checkUnattendedReadiness(partial, "codex");
+    assert.equal(partialReport.unattendedReady, false);
+    assert.deepEqual(
+      partialReport.gaps.map((gap) => gap.code),
+      ["missing-codex-patch-adapter", "codex-hook-trust-unverified"],
+    );
+
+    const complete = safeguardFixture({
+      ".codex/hooks.json": stubCodexHooks,
+      ".agents/hooks/run-guards.mjs": "// handles apply_patch\n",
+    });
+    assert.equal(
+      checkUnattendedReadiness(complete, "codex", { codexHookTrustVerified: false })
+        .unattendedReady,
+      false,
+    );
+    assert.equal(
+      checkUnattendedReadiness(complete, "codex", { codexHookTrustVerified: true }).unattendedReady,
+      true,
+    );
+  });
+
+  it("exposes --safeguards and --unattended CLI flags with fail-closed exit codes", () => {
+    const safeguards = spawnSync(process.execPath, [SCRIPT, "--safeguards", "--json"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+    });
+    assert.equal(safeguards.status, 0, safeguards.stderr);
+    const parsed = JSON.parse(safeguards.stdout);
+    assert.equal(parsed.providers.claude.unattendedReady, true);
+    assert.equal(parsed.providers.codex.unattendedReady, false);
+
+    const claudeCli = spawnSync(process.execPath, [SCRIPT, "--unattended", "claude"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+    });
+    assert.equal(claudeCli.status, 0, claudeCli.stderr);
+
+    const codexCli = spawnSync(process.execPath, [SCRIPT, "--unattended", "codex"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+    });
+    assert.equal(codexCli.status, 1);
+    assert.match(codexCli.stderr, /missing-pre-tool-use-config/);
+
+    const agyCli = spawnSync(process.execPath, [SCRIPT, "--unattended", "antigravity"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+    });
+    assert.equal(agyCli.status, 1);
+    assert.match(agyCli.stderr, /interactive-only-policy/);
   });
 });

@@ -15,12 +15,42 @@
 // Archived plans, specs and cards are not in the scanned list.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { AGENT_PROVIDERS, PROVIDER_ENV_VARS } from "./agent-session.mjs";
 
 export const MAX_SKILL_BYTES = 24_000;
 export const MAX_SKILL_LINES = 800;
+
+export const REQUIRED_GUARDS = Object.freeze([
+  "protect-env",
+  "worktree-guard",
+  "no-main-commit",
+  "protect-intent",
+  "pin-guard",
+  "test-lock",
+  "pr-body-guard",
+  "no-agent-merge",
+]);
+
+const CLAUDE_TOOL_CLASSES = Object.freeze({
+  read: ["Read"],
+  write: ["Edit", "Write", "MultiEdit", "NotebookEdit"],
+  shell: ["Bash"],
+});
+
+const ANTIGRAVITY_TOOL_CLASSES = Object.freeze({
+  read: ["read_file", "view_file"],
+  write: [
+    "write_file",
+    "edit_file",
+    "write_to_file",
+    "replace_file_content",
+    "multi_replace_file_content",
+  ],
+  shell: ["run_command"],
+});
 
 const TOP_FOLDERS = ["apps", "packages", "packs", "design", "docs", "scripts", "assets"];
 const DOT_FOLDERS = [".agents", ".claude", ".github"];
@@ -253,6 +283,25 @@ export const checkAgentConfig = (root, { exceptions = KNOWN_EXCEPTIONS } = {}) =
     }
   }
 
+  // When hook infrastructure is present in `root`, verify its configured wiring stays intact.
+  if (existsSync(join(root, ".agents/hooks/guards.json"))) {
+    const audit = auditSafeguards(root);
+    for (const gap of audit.sharedGaps) {
+      problems.push(`safeguards (${gap.code}): ${gap.message}`);
+    }
+    if (existsSync(join(root, ".claude/settings.json"))) {
+      for (const gap of audit.providers.claude.gaps) {
+        problems.push(`claude safeguards (${gap.code}): ${gap.message}`);
+      }
+    }
+    if (existsSync(join(root, ".agents/hooks.json"))) {
+      for (const gap of audit.providers.antigravity.gaps) {
+        if (gap.code === "interactive-only-policy") continue;
+        problems.push(`antigravity safeguards (${gap.code}): ${gap.message}`);
+      }
+    }
+  }
+
   const reported = found.filter((p) => !exceptions.some((e) => e.pattern.test(p)));
   for (const e of exceptions) {
     if (!found.some((p) => e.pattern.test(p))) {
@@ -262,8 +311,444 @@ export const checkAgentConfig = (root, { exceptions = KNOWN_EXCEPTIONS } = {}) =
   return { ok: reported.length === 0, problems: reported };
 };
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const result = checkAgentConfig(resolve(dirname(fileURLToPath(import.meta.url)), ".."));
+const readJsonSafe = (file) => {
+  try {
+    return { ok: true, value: JSON.parse(readFileSync(file, "utf8")) };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+};
+
+const matcherCoversTool = (matcher, tool) => {
+  if (typeof matcher !== "string" || !matcher) return false;
+  if (matcher.split("|").includes(tool)) return true;
+  try {
+    return new RegExp(`^(?:${matcher})$`).test(tool);
+  } catch {
+    return false;
+  }
+};
+
+const commandsForTool = (entries, tool) => {
+  if (!Array.isArray(entries)) return [];
+  return entries
+    .filter((entry) => matcherCoversTool(entry?.matcher, tool))
+    .flatMap((entry) => (Array.isArray(entry?.hooks) ? entry.hooks : []))
+    .map((hook) => hook?.command)
+    .filter((command) => typeof command === "string");
+};
+
+const checkToolClassHooks = (entries, classMap, { requireClaudeFlag = false } = {}) => {
+  const missing = [];
+  for (const [toolClass, tools] of Object.entries(classMap)) {
+    const expected = new RegExp(
+      requireClaudeFlag
+        ? `run-guards\\.mjs["']?\\s+${toolClass}\\b.*--claude\\b`
+        : `run-guards\\.mjs["']?\\s+${toolClass}\\b`,
+    );
+    for (const tool of tools) {
+      const commands = commandsForTool(entries, tool);
+      if (!commands.some((command) => expected.test(command))) {
+        missing.push(`${toolClass}:${tool}`);
+      }
+    }
+  }
+  return missing;
+};
+
+/** Extracts one top-level YAML block (`<name>:`) up to the next top-level key. */
+const yamlSection = (text, name) => {
+  const start = text.search(new RegExp(`^${name}:[ \\t]*$`, "m"));
+  if (start === -1) return "";
+  const after = text.slice(start).replace(new RegExp(`^${name}:[ \\t]*\\r?\\n?`), "");
+  const next = after.search(/^[A-Za-z0-9_-]+:/m);
+  return next === -1 ? after : after.slice(0, next);
+};
+
+/**
+ * Inspects actual safeguard enforcement paths on disk in `root` for every supported provider
+ * (Claude, Codex, Antigravity). Fails closed: missing configs, missing guard scripts, missing
+ * git hooks, or unverified runtime enforcement are reported as explicit gaps and set
+ * `unattendedReady: false`.
+ */
+export const auditSafeguards = (root, options = {}) => {
+  const { codexHookTrustVerified = false } = options;
+  const sharedGaps = [];
+  const sharedEnforced = [];
+  const addGap = (list, code, message) => list.push({ code, message });
+
+  const guardsFile = join(root, ".agents/hooks/guards.json");
+  const runGuardsFile = join(root, ".agents/hooks/run-guards.mjs");
+  const runGuardsSource = existsSync(runGuardsFile) ? readFileSync(runGuardsFile, "utf8") : "";
+
+  if (!existsSync(runGuardsFile)) {
+    addGap(
+      sharedGaps,
+      "missing-run-guards",
+      ".agents/hooks/run-guards.mjs is missing; PreToolUse guards cannot execute.",
+    );
+  } else {
+    sharedEnforced.push("hooks:run-guards");
+  }
+
+  if (!existsSync(guardsFile)) {
+    addGap(sharedGaps, "missing-guards-manifest", ".agents/hooks/guards.json is missing.");
+  } else {
+    const parsed = readJsonSafe(guardsFile);
+    if (!parsed.ok || !parsed.value?.guards || typeof parsed.value.guards !== "object") {
+      addGap(
+        sharedGaps,
+        "invalid-guards-manifest",
+        `.agents/hooks/guards.json could not be parsed (${parsed.ok ? "missing guards object" : parsed.error}).`,
+      );
+    } else {
+      const listed = parsed.value.guards;
+      for (const guard of REQUIRED_GUARDS) {
+        const classes = listed[guard];
+        if (!Array.isArray(classes) || classes.length === 0) {
+          addGap(
+            sharedGaps,
+            `missing-guard-${guard}`,
+            `.agents/hooks/guards.json does not register required guard "${guard}".`,
+          );
+        } else if (!existsSync(join(root, ".agents/hooks", `${guard}.mjs`))) {
+          addGap(
+            sharedGaps,
+            `missing-guard-script-${guard}`,
+            `.agents/hooks/${guard}.mjs is missing on disk.`,
+          );
+        }
+      }
+      for (const name of Object.keys(listed)) {
+        if (!existsSync(join(root, ".agents/hooks", `${name}.mjs`))) {
+          if (!REQUIRED_GUARDS.includes(name)) {
+            addGap(
+              sharedGaps,
+              `missing-guard-script-${name}`,
+              `.agents/hooks/${name}.mjs is listed in guards.json but missing on disk.`,
+            );
+          }
+        }
+      }
+      if (sharedGaps.length === 0) sharedEnforced.push("hooks:guards-manifest");
+    }
+  }
+
+  // Verify centralized session recognition and git/local backstops on disk.
+  const requiredBackstops = [
+    ["scripts/agent-session.mjs", "session:centralized"],
+    ["scripts/pre-push-guard.mjs", "git:pre-push-script"],
+    [".agents/hooks/pre-commit-guard.mjs", "git:pre-commit-script"],
+    ["scripts/land.mjs", "script:land"],
+  ];
+  for (const [rel, tag] of requiredBackstops) {
+    if (!existsSync(join(root, rel))) {
+      addGap(sharedGaps, `missing-${tag}`, `${rel} is missing.`);
+    } else {
+      sharedEnforced.push(tag);
+    }
+  }
+
+  const lefthookFile = join(root, "lefthook.yml");
+  let lefthookHasPreCommitGuard = false;
+  let lefthookHasPrePushGuard = false;
+  if (!existsSync(lefthookFile)) {
+    addGap(
+      sharedGaps,
+      "missing-lefthook",
+      "lefthook.yml is missing; git pre-commit and pre-push backstops are not wired.",
+    );
+  } else {
+    const lefthook = readFileSync(lefthookFile, "utf8");
+    const preCommitSection = yamlSection(lefthook, "pre-commit");
+    const prePushSection = yamlSection(lefthook, "pre-push");
+    lefthookHasPreCommitGuard = /run:\s*node\s+\.agents\/hooks\/pre-commit-guard\.mjs\b/.test(
+      preCommitSection,
+    );
+    lefthookHasPrePushGuard = /run:\s*node\s+scripts\/pre-push-guard\.mjs\b/.test(prePushSection);
+    if (!/run:\s*node\s+scripts\/gitleaks-protect\.mjs\b/.test(preCommitSection)) {
+      addGap(
+        sharedGaps,
+        "missing-lefthook-gitleaks",
+        "lefthook.yml pre-commit does not wire scripts/gitleaks-protect.mjs.",
+      );
+    }
+    if (!lefthookHasPreCommitGuard) {
+      addGap(
+        sharedGaps,
+        "missing-lefthook-pre-commit-guard",
+        "lefthook.yml pre-commit does not wire .agents/hooks/pre-commit-guard.mjs.",
+      );
+    } else {
+      sharedEnforced.push("git:pre-commit");
+    }
+    if (!lefthookHasPrePushGuard) {
+      addGap(
+        sharedGaps,
+        "missing-lefthook-pre-push-guard",
+        "lefthook.yml pre-push does not wire scripts/pre-push-guard.mjs.",
+      );
+    } else {
+      sharedEnforced.push("git:pre-push");
+    }
+  }
+
+  const providers = {};
+
+  // 1. Claude Code (.claude/settings.json)
+  {
+    const enforced = [...sharedEnforced];
+    const gaps = [...sharedGaps];
+    const settingsFile = join(root, ".claude/settings.json");
+    if (!existsSync(settingsFile)) {
+      addGap(
+        gaps,
+        "missing-pre-tool-use-config",
+        ".claude/settings.json is missing; Claude PreToolUse guards are not configured.",
+      );
+    } else {
+      const parsed = readJsonSafe(settingsFile);
+      if (!parsed.ok) {
+        addGap(
+          gaps,
+          "invalid-pre-tool-use-config",
+          `.claude/settings.json could not be parsed (${parsed.error}).`,
+        );
+      } else {
+        const pre = parsed.value?.hooks?.PreToolUse;
+        const missing = checkToolClassHooks(pre, CLAUDE_TOOL_CLASSES, { requireClaudeFlag: true });
+        if (missing.length > 0) {
+          addGap(
+            gaps,
+            "incomplete-pre-tool-use-hooks",
+            `.claude/settings.json does not wire run-guards.mjs --claude for: ${missing.join(", ")}.`,
+          );
+        } else {
+          enforced.push("pre-tool-use:read", "pre-tool-use:write", "pre-tool-use:shell");
+        }
+        const deny = Array.isArray(parsed.value?.permissions?.deny)
+          ? parsed.value.permissions.deny
+          : [];
+        if (!deny.includes("Read(**/.env*)") || !deny.includes("Edit(**/.env*)")) {
+          addGap(
+            gaps,
+            "missing-env-permission-deny",
+            ".claude/settings.json permissions.deny must block Read(**/.env*) and Edit(**/.env*).",
+          );
+        } else {
+          enforced.push("permissions:deny-env");
+        }
+      }
+    }
+    providers.claude = {
+      provider: "claude",
+      sessionRecognized: PROVIDER_ENV_VARS.claude.length > 0,
+      sessionVars: [...PROVIDER_ENV_VARS.claude],
+      interactiveOnly: false,
+      enforced,
+      gaps,
+      unattendedReady: gaps.length === 0,
+    };
+  }
+
+  // 2. Codex CLI (.codex/hooks.json)
+  {
+    const enforced = [...sharedEnforced];
+    const gaps = [...sharedGaps];
+    const codexHooksFile = join(root, ".codex/hooks.json");
+    if (!existsSync(codexHooksFile)) {
+      addGap(
+        gaps,
+        "missing-pre-tool-use-config",
+        ".codex/hooks.json is missing: none of the 8 PreToolUse guards (protect-env, worktree-guard, no-main-commit, protect-intent, pin-guard, test-lock, pr-body-guard, no-agent-merge) run on Codex tool calls.",
+      );
+      addGap(
+        gaps,
+        "unblocked-merge-and-hook-bypass",
+        "Without Codex PreToolUse shell hooks, gh pr merge, gh api merge/ref-write calls, and --no-verify / LEFTHOOK=0 / core.hooksPath bypasses are not blocked before execution.",
+      );
+      addGap(
+        gaps,
+        "lefthook-pre-push-empty-diff-skip",
+        "Lefthook 2.2.2 skips pre-push hooks when git diff HEAD @{push} is empty (e.g. git push origin HEAD:main right after pushing a branch), leaving a gap whenever PreToolUse no-agent-merge is absent.",
+      );
+    } else {
+      const parsed = readJsonSafe(codexHooksFile);
+      if (!parsed.ok) {
+        addGap(
+          gaps,
+          "invalid-pre-tool-use-config",
+          `.codex/hooks.json could not be parsed (${parsed.error}).`,
+        );
+      } else {
+        const pre = parsed.value?.hooks?.PreToolUse;
+        const missing = checkToolClassHooks(pre, { shell: ["Bash"], write: ["apply_patch"] });
+        if (missing.length > 0) {
+          addGap(
+            gaps,
+            "incomplete-pre-tool-use-hooks",
+            `.codex/hooks.json does not wire run-guards.mjs for: ${missing.join(", ")}.`,
+          );
+        } else {
+          enforced.push("pre-tool-use:shell", "pre-tool-use:write");
+        }
+        if (!runGuardsSource.includes("apply_patch")) {
+          addGap(
+            gaps,
+            "missing-codex-patch-adapter",
+            ".agents/hooks/run-guards.mjs has no adapter for Codex apply_patch payloads.",
+          );
+        }
+        if (!codexHookTrustVerified) {
+          addGap(
+            gaps,
+            "codex-hook-trust-unverified",
+            "Codex requires persisted hook trust (.hook-trust) before project hooks execute; verify hook trust on the target machine before unattended use.",
+          );
+        }
+      }
+    }
+    providers.codex = {
+      provider: "codex",
+      sessionRecognized: PROVIDER_ENV_VARS.codex.length > 0,
+      sessionVars: [...PROVIDER_ENV_VARS.codex],
+      interactiveOnly: false,
+      enforced,
+      gaps,
+      unattendedReady: gaps.length === 0,
+    };
+  }
+
+  // 3. Antigravity (.agents/hooks.json)
+  {
+    const enforced = [...sharedEnforced];
+    const gaps = [...sharedGaps];
+    const agyHooksFile = join(root, ".agents/hooks.json");
+    if (!existsSync(agyHooksFile)) {
+      addGap(
+        gaps,
+        "missing-pre-tool-use-config",
+        ".agents/hooks.json is missing; Antigravity PreToolUse guards are not configured.",
+      );
+    } else {
+      const parsed = readJsonSafe(agyHooksFile);
+      if (!parsed.ok) {
+        addGap(
+          gaps,
+          "invalid-pre-tool-use-config",
+          `.agents/hooks.json could not be parsed (${parsed.error}).`,
+        );
+      } else {
+        const pre = parsed.value?.["bloodtower-guards"]?.PreToolUse;
+        const missing = checkToolClassHooks(pre, ANTIGRAVITY_TOOL_CLASSES);
+        if (missing.length > 0) {
+          addGap(
+            gaps,
+            "incomplete-pre-tool-use-hooks",
+            `.agents/hooks.json does not wire run-guards.mjs for: ${missing.join(", ")}.`,
+          );
+        } else {
+          enforced.push("pre-tool-use:read", "pre-tool-use:write", "pre-tool-use:shell");
+        }
+      }
+    }
+    addGap(
+      gaps,
+      "interactive-only-policy",
+      "Antigravity is interactive-only in Bloodtower (AGENTS.md R3; no Hammer allowlist) and must not be dispatched unattended.",
+    );
+    providers.antigravity = {
+      provider: "antigravity",
+      sessionRecognized: PROVIDER_ENV_VARS.antigravity.length > 0,
+      sessionVars: [...PROVIDER_ENV_VARS.antigravity],
+      interactiveOnly: true,
+      enforced,
+      gaps,
+      unattendedReady: false,
+    };
+  }
+
+  return { sharedEnforced, sharedGaps, providers };
+};
+
+/**
+ * Checks whether `provider` has verified safeguard enforcement for unattended execution in `root`.
+ * Unknown providers fail closed (`unattendedReady: false`).
+ */
+export const checkUnattendedReadiness = (root, provider, options = {}) => {
+  const normalized = String(provider ?? "")
+    .trim()
+    .toLowerCase();
+  if (!AGENT_PROVIDERS.includes(normalized)) {
+    return {
+      provider: normalized || "(empty)",
+      sessionRecognized: false,
+      sessionVars: [],
+      interactiveOnly: false,
+      enforced: [],
+      gaps: [
+        {
+          code: "unsupported-provider",
+          message: `Unknown provider "${provider}" (supported: ${AGENT_PROVIDERS.join(", ")}). Unattended use refused.`,
+        },
+      ],
+      unattendedReady: false,
+    };
+  }
+  return auditSafeguards(root, options).providers[normalized];
+};
+
+const formatSafeguardReport = (audit) => {
+  const lines = [];
+  for (const name of AGENT_PROVIDERS) {
+    const info = audit.providers[name];
+    const status = info.unattendedReady ? "READY" : "BLOCKED";
+    lines.push(`${name}: ${status} (session vars: ${info.sessionVars.join(", ")})`);
+    lines.push(`  enforced: ${info.enforced.length > 0 ? info.enforced.join(", ") : "none"}`);
+    if (info.gaps.length === 0) {
+      lines.push("  gaps: none");
+    } else {
+      for (const gap of info.gaps) lines.push(`  gap [${gap.code}]: ${gap.message}`);
+    }
+  }
+  return lines.join("\n");
+};
+
+const isMain = () => {
+  try {
+    return realpathSync(process.argv[1] ?? "") === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+};
+
+if (isMain()) {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const args = process.argv.slice(2);
+  const asJson = args.includes("--json");
+  const unattendedIndex = args.indexOf("--unattended");
+
+  if (unattendedIndex !== -1) {
+    const provider = args[unattendedIndex + 1];
+    const report = checkUnattendedReadiness(root, provider);
+    if (asJson) {
+      console.log(JSON.stringify(report, null, 2));
+    } else if (report.unattendedReady) {
+      console.log(`${report.provider}: READY for unattended execution`);
+    } else {
+      console.error(`${report.provider}: BLOCKED for unattended execution`);
+      for (const gap of report.gaps) console.error(`  [${gap.code}] ${gap.message}`);
+    }
+    process.exit(report.unattendedReady ? 0 : 1);
+  }
+
+  if (args.includes("--safeguards")) {
+    const audit = auditSafeguards(root);
+    console.log(asJson ? JSON.stringify(audit, null, 2) : formatSafeguardReport(audit));
+    process.exit(0);
+  }
+
+  const result = checkAgentConfig(root);
   for (const problem of result.problems) console.error(problem);
   process.exit(result.ok ? 0 : 1);
 }

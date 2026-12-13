@@ -7,21 +7,20 @@
 //   <local ref> <local sha> <remote ref> <remote sha>
 // An all-zero local sha deletes the remote ref; an all-zero remote sha creates it.
 //
-// Agent sessions are detected the way scripts/land.mjs detects them, by environment variable. A
+// Agent sessions are detected via scripts/agent-session.mjs (Claude, Codex, Antigravity). A
 // person pushing from their own terminal is not checked.
 import { spawnSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { isAgentSession } from "./agent-session.mjs";
 
-const AGENT_ENV_VARS = ["CLAUDECODE", "ANTIGRAVITY_AGENT", "ANTIGRAVITY_CONVERSATION_ID"];
 const ZERO = /^0+$/;
 const MAIN = "refs/heads/main";
 
 const WHY =
   "Agents never force-push or push to main (AGENTS.md, Rules). Push your own branch with new commits on top and open a PR.";
 
-export const isAgentSession = (env = process.env) =>
-  AGENT_ENV_VARS.some((name) => Boolean(env[name]));
+export { isAgentSession };
 
 /**
  * Whether `remoteSha` is an ancestor of `localSha` in the repo at `cwd`: `{ ok: true }`,
