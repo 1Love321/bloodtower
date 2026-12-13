@@ -63,6 +63,17 @@ describe("AssetIdLabel (A1-07)", () => {
     }
   });
 
+  it("positions the debug label top-right in CSS, clear of the bottom-left lantern (#1056)", () => {
+    const markup = label("ts-keeper-001", "1");
+    expect(markup).toContain('data-position="top-right"');
+    const css = readFileSync(join(import.meta.dirname, "board.css"), "utf8");
+    const rule = /\.bt-board\s+\.bt-asset-id\s*\{([^}]*)\}/u.exec(css)?.[1] ?? "";
+    expect(rule).toMatch(/\btop\s*:/u);
+    expect(rule).toMatch(/\bright\s*:/u);
+    expect(rule).not.toMatch(/\bbottom\s*:/u);
+    expect(rule).not.toMatch(/\bleft\s*:/u);
+  });
+
   it("is never rendered or imported by the device pages", () => {
     const dir = join(import.meta.dirname, "../device");
     for (const name of readdirSync(dir)) {

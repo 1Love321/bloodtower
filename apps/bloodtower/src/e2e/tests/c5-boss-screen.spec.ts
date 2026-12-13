@@ -142,8 +142,8 @@ const meetTheWarden = async (game: Seats) => {
   await expect(towerButton(game, "fight")).toHaveCount(0, { timeout: WAIT_MS });
   await expectPainting(game, 1);
   await expect(chooseButton(game.pad, "fight")).toBeEnabled({ timeout: WAIT_MS });
-  // His battle is one card of its own, not the Tower's two halves (Bob, 2026-12-07).
-  await expect(game.board.locator("main.bt-board > .bt-battle[data-boss]")).toHaveCount(1);
+  // His battle is one card of its own inside the v4.1 art frame, not the Tower's two halves (Bob, 2026-12-07; #1056).
+  await expect(game.board.locator("main.bt-board .bt-v4-art .bt-battle[data-boss]")).toHaveCount(1);
   await expect(game.board.locator("[data-tower]")).toHaveCount(0);
 };
 

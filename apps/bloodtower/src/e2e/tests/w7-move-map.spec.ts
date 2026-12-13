@@ -273,15 +273,14 @@ test("W7 acting iPad move map spends one space and loses leftover moves", async 
       const bottomGap = mainBox.y + mainBox.height - (bandBox.y + bandBox.height);
       expect(topGap).toBeLessThan(bottomGap);
     }
-    // One health mark per seated hero (W6).
+    // One live health mark per seated hero (#1054, #1056).
     const health = band.locator("[data-health]");
     await expect(health).toHaveCount(HERO_IDS.length);
     for (const mark of await health.all()) {
-      await expect(mark).toHaveText(/unavailable/);
-      expect(await mark.innerText()).not.toMatch(/\b0\b/);
+      await expect(mark).toHaveText(/HP \d+\/\d+/);
+      await expect(mark).toHaveAttribute("data-health", /^\d+\/\d+$/);
     }
-    await expect(band.locator("[data-purse]")).toHaveText(/unavailable/);
-    expect(await band.locator("[data-purse]").innerText()).not.toMatch(/\b0\b/);
+    await expect(band.locator("[data-purse]")).toHaveText(/Purse (\d+|unavailable)/);
     await expect(board.locator("[data-chapter]")).toHaveText("The Ruined Keep");
     await expect(board.locator("[data-day]")).toHaveText(/^Day \d+$/);
     await expect(board.locator("[data-acting]")).toHaveText(heroName(now.hero));
@@ -289,7 +288,11 @@ test("W7 acting iPad move map spends one space and loses leftover moves", async 
     await expect(waiting).toHaveAttribute("role", "status");
     await expect(waiting).toHaveClass(/bt-waiting-pulse/);
     await expect(waiting).toHaveText(new RegExp(`${heroName(now.hero)} is choosing`));
-    await expect(board.locator("main.bt-board img")).toHaveCount(0);
+    await expect(
+      board.locator(
+        "main.bt-board img:not([data-board-art-stage] img):not([data-board-lantern] img)",
+      ),
+    ).toHaveCount(0);
     await expect(board.locator("[data-still]")).toHaveCount(0);
     await expect(board.locator("[data-place]")).toHaveCount(0);
     await expect(board.locator("[data-waiting-dialog]")).toHaveCount(0);
@@ -473,11 +476,11 @@ test("W7 Enter shows the place still on the story board and Leave is always a pl
         for (const label of labels) {
           expect(label).not.toMatch(/search|fight|talk|event|foe|battle/i);
         }
-        // The place still fills the board, so the band and the waiting line hide (DEC-190, W6).
+        // Locked v4.1 (game-look.md §4b): place screens keep the top strip and side rails; waiting hides.
         await expect(board.locator("main.bt-board")).toHaveAttribute("data-board-layer", "place");
         await expect(board.locator("[data-waiting]")).toHaveCount(0);
         await expect(board.locator("[data-waiting-dialog]")).toHaveCount(0);
-        await expect(board.locator("[data-band]")).toHaveCount(0);
+        await expect(board.locator("[data-chapter]")).toHaveText("The Ruined Keep");
         const moves = now.moves;
         await act(device, `leave--${now.hero}`, "leave");
         await settle(device, before);
@@ -490,7 +493,11 @@ test("W7 Enter shows the place still on the story board and Leave is always a pl
           await expect(device.locator("[data-move-map]")).toBeVisible();
           await expect(board.locator("[data-still]")).toHaveCount(0);
           await expect(board.locator("[data-place]")).toHaveCount(0);
-          await expect(board.locator("main.bt-board img")).toHaveCount(0);
+          await expect(
+            board.locator(
+              "main.bt-board img:not([data-board-art-stage] img):not([data-board-lantern] img)",
+            ),
+          ).toHaveCount(0);
         } else {
           // Entered with no moves left: Leave ends the group's turn, and the next
           // offer is the next move roll or the skull prompt (W7-step-1 l.36).
@@ -630,9 +637,9 @@ test("W7 continue keeps an entered place and Leave returns to the move map", asy
     expect(restored.moves).toBe(snapshot?.moves);
     expect(restored.day).toBe(snapshot?.day);
     expect(restored.hero).toBe(snapshot?.hero);
-    // Inside a place the band, and its chapter, hide behind the still (DEC-190, W6).
+    // Locked v4.1 (game-look.md §4b): place screens keep the v4.1 shell and top strip chapter.
     await expect(board.locator("main.bt-board")).toHaveAttribute("data-board-layer", "place");
-    await expect(board.locator("[data-chapter]")).toHaveCount(0);
+    await expect(board.locator("[data-chapter]")).toHaveText("The Ruined Keep");
     await expect.poll(() => frames.some((frame) => frame.includes('"screen":"play"'))).toBe(true);
     const held = frames
       .map(

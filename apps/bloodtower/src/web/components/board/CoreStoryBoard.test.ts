@@ -1,8 +1,16 @@
+import { readFileSync } from "node:fs";
+import { join as joinPath } from "node:path";
 import type { BoardView } from "bloodtower-protocols";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { CORRUPTION_LOSS_LIMIT } from "../../../engine/loops/day/rules.ts";
+import {
+  LANTERN_EXTINGUISHED_ASSET_ID,
+  LANTERN_LIT_ASSET_ID,
+  lanternAssetUrl,
+} from "./BoardLantern.tsx";
+import { balanceLedgerGroups } from "./BoardLedger.tsx";
 import { CoreStoryBoard } from "./CoreStoryBoard.tsx";
 
 // CU/10 EV-03 second case: the web reads the limit through the engine module, so a mock of it
@@ -331,7 +339,7 @@ describe("story board startup chrome", () => {
       place: null,
     } as BoardView);
     for (const id of ids) {
-      expect(markup).toMatch(new RegExp(`<span data-hero-panel="${id}"><span data-health="7/9">`));
+      expect(markup).toContain(`data-hero-panel="${id}"`);
     }
     expect(markup.match(/data-health="7\/9"/g)).toHaveLength(4);
   });
@@ -651,11 +659,10 @@ describe("corruption mark on the band", () => {
   it("EV-10: a non-lead hero's mark sits in the lead's span, one per hero", () => {
     const markup = band({ a: 0, b: 2 });
     expect(marks(markup)).toEqual(['data-corruption-mark="hero-b"']);
-    const span = /<span data-hero-panel="hero-a">.*?<\/span><span data-hero-panel="hero-c">/.exec(
-      markup,
-    )?.[0];
-    expect(span).toContain('data-corruption-mark="hero-b"');
-    expect(span).toContain("Hero B has two corruptions");
+    const groupA =
+      /data-hero-panel="hero-a"[\s\S]*?(?=data-hero-panel="hero-c")/.exec(markup)?.[0] ?? "";
+    expect(groupA).toContain('data-corruption-mark="hero-b"');
+    expect(groupA).toContain("Hero B has two corruptions");
     expect(marks(band({ a: 2, b: 2 }))).toEqual([
       'data-corruption-mark="hero-a"',
       'data-corruption-mark="hero-b"',
@@ -746,5 +753,284 @@ describe("corruption mark on the band", () => {
     expect(marks(markup)).toEqual([]);
     expect(markup).toContain('data-health="unavailable"');
     expect(markup).not.toMatch(/0 corruptions/);
+  });
+});
+
+describe("Story board v4.1 shell (#1056)", () => {
+  const mkHero = (
+    heroId: string,
+    heroName: string,
+    hp: { hp: number; max: number } | null,
+    corruptions = 0,
+    out = hp !== null && hp.hp === 0,
+  ) => ({
+    heroId,
+    heroName,
+    hp,
+    out,
+    corruptions,
+  });
+
+  const mkGroup = (
+    heroId: string,
+    heroName: string,
+    groupHeroes?: ReturnType<typeof mkHero>[],
+  ) => ({
+    heroId,
+    heroName,
+    kingdom: "N" as const,
+    kingdomLabel: "Arisilon (N)",
+    spaceId: "n-citadel",
+    spaceName: "Radiant Mountains",
+    building: "citadel",
+    inside: false,
+    alone: (groupHeroes?.length ?? 1) === 1,
+    ...(groupHeroes ? { heroes: groupHeroes } : {}),
+  });
+
+  const playView = (tableOverrides: Partial<NonNullable<BoardView["table"]>> = {}): BoardView =>
+    ({
+      screen: "play",
+      levels: [join, { id: "play", label: "play", shows: "Day 3" }],
+      heroes,
+      narration: null,
+      actions: [],
+      table: {
+        chapter: "The Ruined Keep",
+        chapterTitle: "Chapter 1: The Roads",
+        day: 3,
+        phase: "turn",
+        seals: { broken: 2, total: 4 },
+        quests: { completed: 1, total: 3 },
+        health: { hp: 23, max: 28 },
+        purse: 14,
+        actingGroup: "Brutal Warlord",
+        actingHeroId: "hero-a",
+        movesLeft: 3,
+        moveRoll: 4,
+        modifier: "none",
+        waitingFor: null,
+        groups: [
+          mkGroup("hero-a", "Brutal Warlord", [
+            mkHero("hero-a", "Brutal Warlord", { hp: 7, max: 10 }, 1),
+            mkHero("hero-b", "Orphaned Scion", { hp: 0, max: 9 }, 2, true),
+            mkHero("hero-c", "Spymaster", null, 0, false),
+            mkHero("hero-d", "Relic Hunter", { hp: 9, max: 9 }, 0),
+          ]),
+        ],
+        ...tableOverrides,
+      },
+      place: null,
+    }) as BoardView;
+
+  it("renders play screens in the bronze v4.1 shell with faded map backdrop, while startup keeps BoardBackdrop", () => {
+    const play = html(playView());
+    expect(play).toContain('data-board-frame="v4.1"');
+    expect(play).toContain("data-board-art-stage");
+    expect(play).toContain("bt-v4-backdrop");
+    expect(play).toContain("data-caption-band");
+    expect(play).toContain("data-board-lantern");
+    expect(play).toContain("data-board-flourish");
+    expect(play).not.toContain("data-tower-glow");
+
+    const startup = html(splashView);
+    expect(startup).toContain("data-tower-glow");
+    expect(startup).not.toContain('data-board-frame="v4.1"');
+  });
+
+  it("renders the slim top global status strip with chapter title, day/phase, seals, quests, and shared purse", () => {
+    const markup = html(playView());
+    expect(markup).toContain("Chapter 1: The Roads");
+    expect(markup).toContain('data-chapter=""');
+    expect(markup).toContain(">Day 3<");
+    expect(markup).toContain('data-day-phase="turn"');
+    expect(markup).toContain('data-seals="2/4"');
+    expect(markup).toContain("Seals 2/4");
+    expect(markup).toContain('data-quests="1/3"');
+    expect(markup).toContain("Quests 1/3");
+    expect(markup).toContain('data-purse="14"');
+    expect(markup).toContain("Purse 14");
+
+    const unknownPurse = html(playView({ purse: null, seals: null, quests: null }));
+    expect(unknownPurse).toContain('data-purse="unavailable"');
+    expect(unknownPurse).toContain("Purse unavailable");
+    expect(unknownPurse).not.toContain("Purse 0");
+    expect(unknownPurse).not.toContain("data-seals");
+    expect(unknownPurse).not.toContain("data-quests");
+  });
+
+  it("balances 1, 2, 3 (2-hero left / two 1-hero stacked right), and 4 groups across left and right rails", () => {
+    const g1 = mkGroup("hero-a", "Warlord", [mkHero("hero-a", "Warlord", { hp: 7, max: 10 })]);
+    const g2 = mkGroup("hero-b", "Scion", [mkHero("hero-b", "Scion", { hp: 5, max: 9 })]);
+    const g3 = mkGroup("hero-c", "Spymaster", [mkHero("hero-c", "Spymaster", { hp: 6, max: 8 })]);
+    const g4 = mkGroup("hero-d", "Hunter", [mkHero("hero-d", "Hunter", { hp: 9, max: 9 })]);
+    const gPair = mkGroup("hero-b", "Pair", [
+      mkHero("hero-b", "Scion", { hp: 5, max: 9 }),
+      mkHero("hero-d", "Hunter", { hp: 9, max: 9 }),
+    ]);
+
+    expect(balanceLedgerGroups([g1])).toEqual({ left: [g1], right: [] });
+    expect(balanceLedgerGroups([g1, g2])).toEqual({ left: [g1], right: [g2] });
+    // Even when the 2-hero group is second in the array, 3 groups puts it on the left rail.
+    expect(balanceLedgerGroups([g1, gPair, g3])).toEqual({ left: [gPair], right: [g1, g3] });
+    expect(balanceLedgerGroups([g1, g2, g3, g4])).toEqual({ left: [g1, g2], right: [g3, g4] });
+
+    const threeGroupsMarkup = html(playView({ groups: [g1, gPair, g3] }));
+    const leftRail =
+      /<aside[^>]*data-rail="left"[^>]*>(.*?)<\/aside>/u.exec(threeGroupsMarkup)?.[1] ?? "";
+    const rightRail =
+      /<aside[^>]*data-rail="right"[^>]*>(.*?)<\/aside>/u.exec(threeGroupsMarkup)?.[1] ?? "";
+    expect(leftRail).toContain("Scion");
+    expect(leftRail).toContain("Hunter");
+    expect(leftRail).not.toContain("Warlord");
+    expect(rightRail).toContain("Warlord");
+    expect(rightRail).toContain("Spymaster");
+  });
+
+  it("shows Out pill and dimmed slot on hp===0, unavailable (never 0) when unknown, and corruption pips", () => {
+    const markup = html(playView());
+    expect(markup).toContain("HP 7/10");
+    expect(markup).toContain("HP 9/9");
+    expect(markup).toContain('data-hero-out="true"');
+    expect(markup).toContain('data-out-pill=""');
+    expect(markup).toContain(">Out<");
+    expect(markup).toContain('data-health="unavailable"');
+    expect(markup).toContain("unavailable");
+    expect(markup).not.toContain("HP 0/");
+    expect(markup).toContain("✠ none");
+    expect(markup).toContain("✠✠");
+  });
+
+  it("renders captions in the dedicated bottom caption band (capped at 2 lines) without overlaying art", () => {
+    const markup = html({
+      ...playView(),
+      hint: {
+        id: "hint.first-turn",
+        text: "Move along the roads to reach the keep.",
+        caption: true,
+        holdMs: 4000,
+        voiceId: null,
+      },
+    });
+    const bandHtml =
+      /<footer[^>]*data-caption-band=""[^>]*>(.*?)<\/footer>/u.exec(markup)?.[1] ?? "";
+    expect(bandHtml).toContain("Move along the roads to reach the keep.");
+    expect(bandHtml.match(/data-caption-line/gu)).toHaveLength(1);
+  });
+
+  it("renders lit lantern during play/vote/win, extinguished on loss, with fallback and Base-pack asset URLs", () => {
+    expect(LANTERN_LIT_ASSET_ID).toBe("board.lantern");
+    expect(LANTERN_EXTINGUISHED_ASSET_ID).toBe("board.lantern~extinguished");
+    expect(lanternAssetUrl(true, "")).toBe("/packs/base/by-id/board.lantern");
+    expect(lanternAssetUrl(false, "")).toBe("/packs/base/by-id/board.lantern~extinguished");
+
+    const play = html(playView());
+    expect(play).toContain('data-lantern-state="lit"');
+    expect(play).toContain('data-lantern-source="fallback"');
+
+    const win = html(
+      playView({
+        outcome: {
+          stage: "scene",
+          outcome: "won",
+          reason: null,
+          sceneId: "win.dawn",
+          caption: "The bells ring for the living.",
+          closingId: null,
+          summary: null,
+          cue: null,
+          tick: "Next",
+          holdMs: 4000,
+          lineId: null,
+          clip: false,
+        },
+      }),
+    );
+    expect(win).toContain('data-lantern-state="lit"');
+    expect(win).not.toContain("data-band");
+    expect(win).not.toContain('data-rail="left"');
+
+    const loss = html(
+      playView({
+        outcome: {
+          stage: "scene",
+          outcome: "lost",
+          reason: "skulls",
+          sceneId: "loss.dark",
+          caption: "No one comes down from the tower.",
+          closingId: null,
+          summary: null,
+          cue: null,
+          tick: "Next",
+          holdMs: 4000,
+          lineId: null,
+          clip: false,
+        },
+      }),
+    );
+    expect(loss).toContain('data-lantern-state="extinguished"');
+    expect(loss).not.toContain("data-band");
+    expect(loss).not.toContain('data-rail="left"');
+  });
+
+  it("defines bronze tokens, TV >=28px floor, scoped dialog badge outline, and reduced-motion lantern steady glow in board.css", () => {
+    const css = readFileSync(joinPath(import.meta.dirname, "board.css"), "utf8");
+    expect(css).toContain("--bt-bronze: #6b4a26;");
+    expect(css).toContain("--bt-bronze-hi: #a9814a;");
+    expect(css).toContain("--bt-bronze-dark: #2b1c0e;");
+    expect(css).toContain("max(28px,");
+    expect(css).toContain("prefers-reduced-motion: reduce");
+    expect(css).toContain(".bt-v4-lantern");
+    // Finding 1: .bt-dialog-frame .bt-badge--outline stays scoped so dark-strip badges keep candle gold.
+    expect(css).toContain(".bt-dialog-frame .bt-badge--outline {");
+    expect(css).not.toContain(".bt-dialog-frame .bt-board .bt-badge");
+  });
+
+  it("encodes out=true with unknown hp as data-health=unavailable, never 0/0", () => {
+    const markup = html(
+      playView({
+        groups: [
+          mkGroup("hero-a", "Brutal Warlord", [mkHero("hero-a", "Brutal Warlord", null, 0, true)]),
+        ],
+      }),
+    );
+    expect(markup).toContain('data-hero-out="true"');
+    expect(markup).toContain('data-health="unavailable"');
+    expect(markup).not.toContain('data-health="0/0"');
+  });
+
+  it("scopes each [data-hero-panel] to its individual hero with exactly one [data-health]", () => {
+    const ids = ["hero-a", "hero-b", "hero-c", "hero-d"];
+    const markup = html(
+      playView({
+        event: {
+          groupId: "hero-a",
+          heroIds: ids,
+          type: "hazard",
+          hazard: "storm",
+          offer: null,
+          stage: "result",
+          options: [],
+          result: { kind: "hit-points", amount: -2 },
+          line: null,
+          heroes: ids.map((heroId) => ({
+            heroId,
+            name: `Hero ${heroId.slice(-1).toUpperCase()}`,
+            hp: { hp: 7, max: 9 },
+            gold: 1,
+          })),
+          purse: 4,
+        },
+      }),
+    );
+    for (const id of ids) {
+      const panelMatch = new RegExp(
+        `<div[^>]*data-hero-panel="${id}"[^>]*>[\\s\\S]*?(?=<div[^>]*data-ledger-hero=|<\\/div><\\/aside>|$)`,
+        "u",
+      ).exec(markup);
+      expect(panelMatch, `panel for ${id}`).not.toBeNull();
+      const healthMatches = panelMatch?.[0].match(/data-health="/gu) ?? [];
+      expect(healthMatches, `${id} should have exactly one data-health`).toHaveLength(1);
+    }
   });
 });
