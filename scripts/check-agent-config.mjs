@@ -23,16 +23,20 @@ import { AGENT_PROVIDERS, PROVIDER_ENV_VARS } from "./agent-session.mjs";
 export const MAX_SKILL_BYTES = 24_000;
 export const MAX_SKILL_LINES = 800;
 
-export const REQUIRED_GUARDS = Object.freeze([
-  "protect-env",
-  "worktree-guard",
-  "no-main-commit",
-  "protect-intent",
-  "pin-guard",
-  "test-lock",
-  "pr-body-guard",
-  "no-agent-merge",
-]);
+export const VALID_TOOL_CLASSES = Object.freeze(["read", "write", "shell"]);
+
+export const REQUIRED_GUARD_CLASSES = Object.freeze({
+  "protect-env": Object.freeze(["read", "write", "shell"]),
+  "worktree-guard": Object.freeze(["write", "shell"]),
+  "no-main-commit": Object.freeze(["shell"]),
+  "protect-intent": Object.freeze(["write", "shell"]),
+  "pin-guard": Object.freeze(["write", "shell"]),
+  "test-lock": Object.freeze(["write", "shell"]),
+  "pr-body-guard": Object.freeze(["shell"]),
+  "no-agent-merge": Object.freeze(["shell"]),
+});
+
+export const REQUIRED_GUARDS = Object.freeze(Object.keys(REQUIRED_GUARD_CLASSES));
 
 const CLAUDE_TOOL_CLASSES = Object.freeze({
   read: ["Read"],
@@ -356,13 +360,304 @@ const checkToolClassHooks = (entries, classMap, { requireClaudeFlag = false } = 
   return missing;
 };
 
-/** Extracts one top-level YAML block (`<name>:`) up to the next top-level key. */
-const yamlSection = (text, name) => {
-  const start = text.search(new RegExp(`^${name}:[ \\t]*$`, "m"));
-  if (start === -1) return "";
-  const after = text.slice(start).replace(new RegExp(`^${name}:[ \\t]*\\r?\\n?`), "");
-  const next = after.search(/^[A-Za-z0-9_-]+:/m);
-  return next === -1 ? after : after.slice(0, next);
+/** Strips YAML comments (`#...` at start-of-line or preceded by whitespace outside quotes). */
+const stripYamlComment = (line) => {
+  let quote = null;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (quote === "'") {
+      if (ch === "'") {
+        if (line[i + 1] === "'") i += 1;
+        else quote = null;
+      }
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === "\\") {
+        i += 1;
+      } else if (ch === '"') {
+        quote = null;
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+    } else if (ch === "#" && (i === 0 || /\s/.test(line[i - 1]))) {
+      return line.slice(0, i);
+    }
+  }
+  return line;
+};
+
+const unquoteYamlScalar = (raw) => {
+  const trimmed = raw.trim();
+  if (trimmed.length >= 2 && trimmed.startsWith("'") && trimmed.endsWith("'")) {
+    return trimmed.slice(1, -1).replaceAll("''", "'");
+  }
+  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    try {
+      return JSON.parse(trimmed);
+    } catch {
+      return trimmed.slice(1, -1);
+    }
+  }
+  return trimmed;
+};
+
+/**
+ * Extracts active (uncommented, non-skipped) `run:` command strings from `<hookName>.commands`
+ * in a `lefthook.yml` file. Ignores commented lines, inline comments, and skipped hooks/commands.
+ */
+const lefthookActiveRunCommands = (text, hookName) => {
+  const lines = text.split(/\r?\n/);
+  let inHook = false;
+  let hookSkipped = false;
+  let commandsIndent = null;
+  let cmdNameIndent = null;
+  const commands = [];
+  let current = null;
+
+  for (const rawLine of lines) {
+    const uncommented = stripYamlComment(rawLine).replace(/[ \t]+$/, "");
+    if (!uncommented.trim()) continue;
+    const indent = uncommented.length - uncommented.trimStart().length;
+    const content = uncommented.trimStart();
+
+    if (indent === 0) {
+      if (inHook) break;
+      if (content === `${hookName}:`) {
+        inHook = true;
+      }
+      continue;
+    }
+
+    if (!inHook) continue;
+
+    if (commandsIndent !== null && indent <= commandsIndent) {
+      commandsIndent = null;
+      cmdNameIndent = null;
+      current = null;
+    }
+
+    if (commandsIndent === null) {
+      const skipMatch = /^skip:\s*(.*)$/.exec(content);
+      if (skipMatch) {
+        if (unquoteYamlScalar(skipMatch[1]).toLowerCase() !== "false") hookSkipped = true;
+      } else if (content === "commands:") {
+        commandsIndent = indent;
+      }
+      continue;
+    }
+
+    if (cmdNameIndent === null || indent === cmdNameIndent) {
+      if (content.endsWith(":")) {
+        cmdNameIndent = indent;
+        current = { name: content.slice(0, -1).trim(), run: null, skipped: false };
+        commands.push(current);
+      }
+      continue;
+    }
+
+    if (indent < cmdNameIndent) {
+      cmdNameIndent = null;
+      current = null;
+      continue;
+    }
+
+    if (!current) continue;
+    const runMatch = /^run:\s*(.+)$/.exec(content);
+    if (runMatch) {
+      current.run = unquoteYamlScalar(runMatch[1]);
+      continue;
+    }
+    const skipMatch = /^skip:\s*(.*)$/.exec(content);
+    if (skipMatch && unquoteYamlScalar(skipMatch[1]).toLowerCase() !== "false") {
+      current.skipped = true;
+    }
+  }
+
+  if (hookSkipped) return [];
+  return commands
+    .filter((cmd) => !cmd.skipped && typeof cmd.run === "string")
+    .map((cmd) => cmd.run);
+};
+
+const runsNodeScript = (commands, scriptPath) => {
+  const escaped = scriptPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(`^node\\s+(?:["'])?${escaped}(?:["'])?(?:\\s|$)`);
+  return commands.some((command) => pattern.test(command.trim()));
+};
+
+const REGEX_PRECEDERS = new Set([
+  "(",
+  "[",
+  "{",
+  ",",
+  ";",
+  ":",
+  "=",
+  "!",
+  "?",
+  "&",
+  "|",
+  "^",
+  "~",
+  "+",
+  "-",
+  "*",
+  "%",
+  "<",
+  ">",
+]);
+
+/**
+ * Strips JS comments (`//` and block comments), skips regex literals, and blanks out string
+ * literals other than the exact `"apply_patch"` token so comments and prose strings cannot
+ * satisfy adapter checks.
+ */
+const normalizeJsForAdapterCheck = (source) => {
+  let out = "";
+  let i = 0;
+  let lastSig = "";
+  const templateBraceDepths = [];
+
+  const prevWord = () => {
+    const m = /([A-Za-z_$][A-Za-z0-9_$]*)\s*$/.exec(out);
+    return m ? m[1] : "";
+  };
+
+  const scanTemplateChunk = (isStart) => {
+    let inner = "";
+    while (i < source.length) {
+      const c = source[i];
+      i += 1;
+      if (c === "\\" && i < source.length) {
+        inner += source[i];
+        i += 1;
+        continue;
+      }
+      if (c === "$" && source[i] === "{") {
+        i += 1;
+        out += '""';
+        templateBraceDepths.push(0);
+        lastSig = "{";
+        return;
+      }
+      if (c === "`") {
+        out += isStart && inner === "apply_patch" ? '"apply_patch"' : '""';
+        lastSig = "`";
+        return;
+      }
+      inner += c;
+    }
+    out += '""';
+  };
+
+  while (i < source.length) {
+    const ch = source[i];
+    const next = source[i + 1];
+
+    if (ch === "/" && next === "/") {
+      i += 2;
+      while (i < source.length && source[i] !== "\n") i += 1;
+      continue;
+    }
+
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i < source.length && !(source[i] === "*" && source[i + 1] === "/")) {
+        if (source[i] === "\n") out += "\n";
+        i += 1;
+      }
+      i += 2;
+      out += " ";
+      continue;
+    }
+
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      let inner = "";
+      i += 1;
+      while (i < source.length) {
+        const c = source[i];
+        i += 1;
+        if (c === "\\" && i < source.length) {
+          inner += source[i];
+          i += 1;
+          continue;
+        }
+        if (c === quote) break;
+        inner += c;
+      }
+      out += inner === "apply_patch" ? '"apply_patch"' : '""';
+      lastSig = quote;
+      continue;
+    }
+
+    if (ch === "`") {
+      i += 1;
+      scanTemplateChunk(true);
+      continue;
+    }
+
+    if (templateBraceDepths.length > 0) {
+      if (ch === "{") {
+        templateBraceDepths[templateBraceDepths.length - 1] += 1;
+      } else if (ch === "}") {
+        if (templateBraceDepths[templateBraceDepths.length - 1] === 0) {
+          templateBraceDepths.pop();
+          i += 1;
+          scanTemplateChunk(false);
+          continue;
+        }
+        templateBraceDepths[templateBraceDepths.length - 1] -= 1;
+      }
+    }
+
+    if (
+      ch === "/" &&
+      (lastSig === "" ||
+        REGEX_PRECEDERS.has(lastSig) ||
+        ["return", "case", "throw", "in", "of", "typeof", "void", "delete"].includes(prevWord()))
+    ) {
+      out += "/";
+      i += 1;
+      let inClass = false;
+      while (i < source.length && source[i] !== "\n") {
+        const c = source[i];
+        out += c;
+        i += 1;
+        if (c === "\\" && i < source.length) {
+          out += source[i];
+          i += 1;
+          continue;
+        }
+        if (c === "[") inClass = true;
+        else if (c === "]") inClass = false;
+        else if (c === "/" && !inClass) break;
+      }
+      lastSig = "/";
+      continue;
+    }
+
+    out += ch;
+    if (!/\s/.test(ch)) lastSig = ch;
+    i += 1;
+  }
+  return out;
+};
+
+const CODEX_PATCH_ADAPTER_PATTERNS = [
+  /(?:===?|!==?)\s*"apply_patch"/,
+  /"apply_patch"\s*(?:===?|!==?)/,
+  /\bcase\s+"apply_patch"\s*:/,
+  /(?:"apply_patch"|\bapply_patch)\s*(?::|\()/,
+  /\.(?:has|includes)\s*\(\s*"apply_patch"\s*\)/,
+];
+
+const hasCodexPatchAdapter = (source) => {
+  const normalized = normalizeJsForAdapterCheck(source);
+  return CODEX_PATCH_ADAPTER_PATTERNS.some((pattern) => pattern.test(normalized));
 };
 
 /**
@@ -403,7 +698,7 @@ export const auditSafeguards = (root, options = {}) => {
       );
     } else {
       const listed = parsed.value.guards;
-      for (const guard of REQUIRED_GUARDS) {
+      for (const [guard, requiredClasses] of Object.entries(REQUIRED_GUARD_CLASSES)) {
         const classes = listed[guard];
         if (!Array.isArray(classes) || classes.length === 0) {
           addGap(
@@ -411,17 +706,47 @@ export const auditSafeguards = (root, options = {}) => {
             `missing-guard-${guard}`,
             `.agents/hooks/guards.json does not register required guard "${guard}".`,
           );
-        } else if (!existsSync(join(root, ".agents/hooks", `${guard}.mjs`))) {
-          addGap(
-            sharedGaps,
-            `missing-guard-script-${guard}`,
-            `.agents/hooks/${guard}.mjs is missing on disk.`,
+        } else {
+          const invalidClasses = classes.filter(
+            (cls) => typeof cls !== "string" || !VALID_TOOL_CLASSES.includes(cls),
           );
+          if (invalidClasses.length > 0) {
+            addGap(
+              sharedGaps,
+              `invalid-guard-classes-${guard}`,
+              `.agents/hooks/guards.json registers unknown tool class(es) for "${guard}": ${invalidClasses.join(", ")}.`,
+            );
+          }
+          const missingClasses = requiredClasses.filter((cls) => !classes.includes(cls));
+          if (missingClasses.length > 0) {
+            addGap(
+              sharedGaps,
+              `incomplete-guard-classes-${guard}`,
+              `.agents/hooks/guards.json does not register "${guard}" for required tool class(es): ${missingClasses.join(", ")}.`,
+            );
+          }
+          if (!existsSync(join(root, ".agents/hooks", `${guard}.mjs`))) {
+            addGap(
+              sharedGaps,
+              `missing-guard-script-${guard}`,
+              `.agents/hooks/${guard}.mjs is missing on disk.`,
+            );
+          }
         }
       }
-      for (const name of Object.keys(listed)) {
-        if (!existsSync(join(root, ".agents/hooks", `${name}.mjs`))) {
-          if (!REQUIRED_GUARDS.includes(name)) {
+      for (const [name, classes] of Object.entries(listed)) {
+        if (!REQUIRED_GUARDS.includes(name)) {
+          if (
+            !Array.isArray(classes) ||
+            classes.some((cls) => typeof cls !== "string" || !VALID_TOOL_CLASSES.includes(cls))
+          ) {
+            addGap(
+              sharedGaps,
+              `invalid-guard-classes-${name}`,
+              `.agents/hooks/guards.json has invalid tool class list for "${name}".`,
+            );
+          }
+          if (!existsSync(join(root, ".agents/hooks", `${name}.mjs`))) {
             addGap(
               sharedGaps,
               `missing-guard-script-${name}`,
@@ -460,13 +785,11 @@ export const auditSafeguards = (root, options = {}) => {
     );
   } else {
     const lefthook = readFileSync(lefthookFile, "utf8");
-    const preCommitSection = yamlSection(lefthook, "pre-commit");
-    const prePushSection = yamlSection(lefthook, "pre-push");
-    lefthookHasPreCommitGuard = /run:\s*node\s+\.agents\/hooks\/pre-commit-guard\.mjs\b/.test(
-      preCommitSection,
-    );
-    lefthookHasPrePushGuard = /run:\s*node\s+scripts\/pre-push-guard\.mjs\b/.test(prePushSection);
-    if (!/run:\s*node\s+scripts\/gitleaks-protect\.mjs\b/.test(preCommitSection)) {
+    const preCommitRuns = lefthookActiveRunCommands(lefthook, "pre-commit");
+    const prePushRuns = lefthookActiveRunCommands(lefthook, "pre-push");
+    lefthookHasPreCommitGuard = runsNodeScript(preCommitRuns, ".agents/hooks/pre-commit-guard.mjs");
+    lefthookHasPrePushGuard = runsNodeScript(prePushRuns, "scripts/pre-push-guard.mjs");
+    if (!runsNodeScript(preCommitRuns, "scripts/gitleaks-protect.mjs")) {
       addGap(
         sharedGaps,
         "missing-lefthook-gitleaks",
@@ -592,7 +915,7 @@ export const auditSafeguards = (root, options = {}) => {
         } else {
           enforced.push("pre-tool-use:shell", "pre-tool-use:write");
         }
-        if (!runGuardsSource.includes("apply_patch")) {
+        if (!hasCodexPatchAdapter(runGuardsSource)) {
           addGap(
             gaps,
             "missing-codex-patch-adapter",

@@ -10,6 +10,7 @@ import {
   checkAgentConfig,
   checkUnattendedReadiness,
   githubSlug,
+  REQUIRED_GUARD_CLASSES,
   REQUIRED_GUARDS,
 } from "./check-agent-config.mjs";
 
@@ -183,7 +184,9 @@ describe("githubSlug", () => {
 
 /** Builds an isolated repo fixture with complete safeguard wiring that can be selectively broken. */
 const safeguardFixture = (overrides = {}) => {
-  const guards = Object.fromEntries(REQUIRED_GUARDS.map((name) => [name, ["shell"]]));
+  const guards = Object.fromEntries(
+    Object.entries(REQUIRED_GUARD_CLASSES).map(([name, classes]) => [name, [...classes]]),
+  );
   const base = {
     ".agents/hooks/guards.json": JSON.stringify({ guards }, null, 2),
     ".agents/hooks/run-guards.mjs": "// runner\n",
@@ -339,9 +342,24 @@ describe("safeguard enforcement audit and unattended readiness", () => {
       ["missing-codex-patch-adapter", "codex-hook-trust-unverified"],
     );
 
+    const commentOnly = safeguardFixture({
+      ".codex/hooks.json": stubCodexHooks,
+      ".agents/hooks/run-guards.mjs":
+        '// handles apply_patch\n/* if (name === "apply_patch") {} */\nthrow new Error("apply_patch: unsupported");\n',
+    });
+    const commentReport = checkUnattendedReadiness(commentOnly, "codex", {
+      codexHookTrustVerified: true,
+    });
+    assert.equal(commentReport.unattendedReady, false);
+    assert.deepEqual(
+      commentReport.gaps.map((gap) => gap.code),
+      ["missing-codex-patch-adapter"],
+    );
+
     const complete = safeguardFixture({
       ".codex/hooks.json": stubCodexHooks,
-      ".agents/hooks/run-guards.mjs": "// handles apply_patch\n",
+      ".agents/hooks/run-guards.mjs":
+        'export const translatePayload = (input) => {\n  if (input.tool_name === "apply_patch") return { tool_name: "Write" };\n};\n',
     });
     assert.equal(
       checkUnattendedReadiness(complete, "codex", { codexHookTrustVerified: false })
@@ -351,6 +369,110 @@ describe("safeguard enforcement audit and unattended readiness", () => {
     assert.equal(
       checkUnattendedReadiness(complete, "codex", { codexHookTrustVerified: true }).unattendedReady,
       true,
+    );
+  });
+
+  it("rejects commented-out or skipped lefthook guard lines and incomplete guard class lists", () => {
+    const commentedLefthook = safeguardFixture({
+      "lefthook.yml": [
+        "pre-commit:",
+        "  commands:",
+        "    agent-commit-guard:",
+        "      # run: node .agents/hooks/pre-commit-guard.mjs",
+        '      run: "true"',
+        "    gitleaks:",
+        '      run: "true" # run: node scripts/gitleaks-protect.mjs',
+        "pre-push:",
+        "  commands:",
+        "    no-agent-merge:",
+        "      use_stdin: true",
+        "      # run: node scripts/pre-push-guard.mjs",
+        '      run: "true"',
+        "",
+      ].join("\n"),
+    });
+    const commentedReport = checkUnattendedReadiness(commentedLefthook, "claude");
+    assert.equal(commentedReport.unattendedReady, false);
+    const commentedCodes = commentedReport.gaps.map((gap) => gap.code);
+    assert.ok(commentedCodes.includes("missing-lefthook-gitleaks"));
+    assert.ok(commentedCodes.includes("missing-lefthook-pre-commit-guard"));
+    assert.ok(commentedCodes.includes("missing-lefthook-pre-push-guard"));
+    assert.equal(run(commentedLefthook).ok, false);
+
+    const skippedLefthook = safeguardFixture({
+      "lefthook.yml": [
+        "pre-commit:",
+        "  commands:",
+        "    agent-commit-guard:",
+        "      skip: true",
+        "      run: node .agents/hooks/pre-commit-guard.mjs",
+        "    gitleaks:",
+        "      run: node scripts/gitleaks-protect.mjs",
+        "pre-push:",
+        "  commands:",
+        "    no-agent-merge:",
+        "      use_stdin: true",
+        "      run: node scripts/pre-push-guard.mjs",
+        "",
+      ].join("\n"),
+    });
+    const skippedReport = checkUnattendedReadiness(skippedLefthook, "claude");
+    assert.equal(skippedReport.unattendedReady, false);
+    assert.ok(skippedReport.gaps.some((gap) => gap.code === "missing-lefthook-pre-commit-guard"));
+
+    const quotedLefthook = safeguardFixture({
+      "lefthook.yml": [
+        "pre-commit:",
+        "  commands:",
+        "    agent-commit-guard:",
+        '      run: "node .agents/hooks/pre-commit-guard.mjs"',
+        "    gitleaks:",
+        "      run: 'node scripts/gitleaks-protect.mjs'",
+        "pre-push:",
+        "  commands:",
+        "    no-agent-merge:",
+        "      use_stdin: true",
+        '      run: "node scripts/pre-push-guard.mjs"',
+        "",
+      ].join("\n"),
+    });
+    assert.equal(checkUnattendedReadiness(quotedLefthook, "claude").unattendedReady, true);
+
+    const shellOnlyGuards = safeguardFixture({
+      ".agents/hooks/guards.json": JSON.stringify(
+        { guards: Object.fromEntries(REQUIRED_GUARDS.map((name) => [name, ["shell"]])) },
+        null,
+        2,
+      ),
+    });
+    const shellOnlyReport = checkUnattendedReadiness(shellOnlyGuards, "claude");
+    assert.equal(shellOnlyReport.unattendedReady, false);
+    const shellOnlyCodes = shellOnlyReport.gaps.map((gap) => gap.code);
+    assert.ok(shellOnlyCodes.includes("incomplete-guard-classes-protect-env"));
+    assert.ok(shellOnlyCodes.includes("incomplete-guard-classes-worktree-guard"));
+    assert.ok(shellOnlyCodes.includes("incomplete-guard-classes-protect-intent"));
+    assert.ok(shellOnlyCodes.includes("incomplete-guard-classes-pin-guard"));
+    assert.ok(shellOnlyCodes.includes("incomplete-guard-classes-test-lock"));
+    assert.equal(run(shellOnlyGuards).ok, false);
+
+    const unknownClassGuards = safeguardFixture({
+      ".agents/hooks/guards.json": JSON.stringify(
+        {
+          guards: {
+            ...Object.fromEntries(
+              Object.entries(REQUIRED_GUARD_CLASSES).map(([name, classes]) => [name, [...classes]]),
+            ),
+            "protect-env": ["read", "write", "shell", "network"],
+          },
+        },
+        null,
+        2,
+      ),
+    });
+    assert.ok(
+      checkUnattendedReadiness(unknownClassGuards, "claude").gaps.some(
+        (gap) => gap.code === "invalid-guard-classes-protect-env",
+      ),
     );
   });
 
