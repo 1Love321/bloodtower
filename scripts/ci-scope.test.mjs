@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { classify, describe as describeScope } from "./ci-scope.mjs";
+import { classify, describe as describeScope, mainNeedsE2e } from "./ci-scope.mjs";
 
 const flags = (paths) => {
   const { needs_full_ci, needs_cards, needs_packs, needs_e2e } = classify(paths);
@@ -152,5 +152,52 @@ describe("ci-scope", () => {
       "needs_e2e=true",
     ]);
     assert.match(out, /^detail=Every changed path is docs/m);
+  });
+});
+
+describe("main push coverage", () => {
+  const before = "a".repeat(40);
+  const after = "b".repeat(40);
+  const needs = (raw) => mainNeedsE2e(before, after, () => raw);
+  it("skips only paths safe for Bloodtower", () => {
+    assert.equal(needs("apps/artdesign/src/page.tsx\0docs/a.md\0"), false);
+    for (const path of [
+      "apps/bloodtower/src/web/page.tsx",
+      "packages/core/index.ts",
+      "pnpm-lock.yaml",
+      "packs/base/pack.json",
+      "unknown/path",
+    ]) {
+      assert.equal(needs(`${path}\0`), true);
+      assert.equal(needs(`apps/artdesign/a.ts\0${path}\0`), true);
+    }
+  });
+  it("checks both sides of a rename across the whole push", () => {
+    const result = mainNeedsE2e(before, after, (cmd, args) => {
+      assert.equal(cmd, "git");
+      assert.deepEqual(args, ["diff", "--no-renames", "--name-only", "-z", before, after, "--"]);
+      return "apps/bloodtower/a.ts\0apps/artdesign/a.ts\0";
+    });
+    assert.equal(result, true);
+  });
+  it("runs on missing or malformed ranges and ambiguous output", () => {
+    for (const sha of [undefined, "", "0".repeat(40), "bad"]) {
+      assert.equal(
+        mainNeedsE2e(sha, after, () => "docs/a\0"),
+        true,
+      );
+    }
+    for (const raw of ["", "docs/a", " docs/a\0", "docs/a\nfile\0", "\0"])
+      assert.equal(needs(raw), true);
+  });
+  it("runs when git cannot resolve the range", (t) => {
+    const log = t.mock.method(console, "error", () => undefined);
+    assert.equal(
+      mainNeedsE2e(before, after, () => {
+        throw new Error("missing object");
+      }),
+      true,
+    );
+    assert.equal(log.mock.callCount(), 1);
   });
 });

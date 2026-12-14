@@ -150,3 +150,47 @@ None of the quantities below are directly reported by GitHub Actions as exact me
 - **#1076 (B7 — Rebalance Playwright shards):** Bloodtower e2e uses ~88% of PR runner minutes and sets the wall clock via `e2e (3)` (14.2m–14.6m wall vs 7.9m–11.1m on shards 2 and 4; mean spread 5m 08s). Rebalancing `PWTEST_SHARD_WEIGHTS` against measured per-test worker times (~92m total worker-time ÷ 4 ≈ 23m worker-time / ~11.5m wall per shard) has ~2.5–3 min wall-clock headroom without changing test coverage.
 - **#1077 (B9 — Align post-merge `e2e-main.yml` scope):** `e2e-main.yml` currently runs full 4-shard Bloodtower e2e (~19m elapsed) on non-Bloodtower app merges like PR #1066 (`artdesign`-only).
 - **#1078 (B10 — Audit browser coverage & slow specs):** The top 12 specs above account for ~44m (~48%) of all Bloodtower Playwright worker-time, led by `c3-building.spec.ts`, `c3-day.spec.ts`, `c4-battle.spec.ts`, and multi-viewport `area-077.spec.ts` / `w7-move-map.spec.ts`.
+
+## Wave 2 shard decision (#1076, 2026-12-14)
+
+Keep `97:57:89:100` in both workflows. The candidate `135:102:74:179` improves
+the replay on every input, but no equivalent hosted candidate run establishes
+a wall-time gain. The same five successful runs supplied both the cut points
+and the estimates. Runner contention, startup and worker scheduling can change
+the result.
+
+Each cell gives **slowest shard / spread** in seconds. Observed times come
+from Playwright footers. Both replay columns use the same per-test measurements
+for each row, summing worker seconds per actual shard and dividing by two.
+Skipped tests remain in the inventory and contribute no measured time.
+
+| Workflow and run | Observed current | Replay current | Replay candidate |
+| --- | ---: | ---: | ---: |
+| PR [48984775986](https://github.com/bpaksi/bloodtower/actions/runs/48984775986) | 852 / 378 | 844 / 381 | 761 / 157 |
+| PR [48992892915](https://github.com/bpaksi/bloodtower/actions/runs/48992892915) | 858 / 246 | 851 / 251 | 757 / 87 |
+| PR [48995870672](https://github.com/bpaksi/bloodtower/actions/runs/48995870672) | 876 / 300 | 868 / 309 | 739 / 107 |
+| main [49121429753](https://github.com/bpaksi/bloodtower/actions/runs/49121429753) | 858 / 408 | 850 / 407 | 674 / 91 |
+| main [49317160628](https://github.com/bpaksi/bloodtower/actions/runs/49317160628) | 1038 / 522 | 1023 / 515 | 800 / 194 |
+
+The [#1078 inventory baseline](https://github.com/bpaksi/bloodtower/issues/1078#issuecomment-7704813006)
+is main `2a249486`. Each run matches all 490 distinct project, spec and title
+combinations across 66 files (61 phone, 319 ipad, 101 desktop, 9 webkit).
+The script uses #1082's log parser and cuts the ordered list at each quarter
+of cumulative worker time. Playwright's four lists concatenate exactly to
+the unsharded order for both splits. Actual counts are 140/81/127/142 and
+136/102/74/178. Playwright accounts for static skips when sizing shards.
+
+Reproduce from the repo root in an idle worktree while GitHub retains the logs.
+Playwright list mode runs the usual fixture setup and resets the worktree's e2e data.
+
+```sh
+logs=$(mktemp -d)
+for id in 48984775986 48992892915 48995870672 49121429753 49317160628; do
+  gh run view "$id" --log > "$logs/$id.log" || exit 1
+done
+node scripts/shard-weights.mjs "$logs"/*.log
+```
+
+For #1077, main now runs a scope job for every push. Only a known safe diff
+skips the build and all four shards. Manual dispatch runs them all. Independent
+pushes may overlap so an unrelated change cannot cancel earlier coverage.
