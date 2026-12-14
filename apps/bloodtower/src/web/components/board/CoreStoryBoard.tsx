@@ -1,7 +1,6 @@
 "use client";
 
 import { type BoardView, isOpeningMomentId } from "bloodtower-protocols";
-import { Fragment } from "react";
 import { joinWarning, pauseText } from "../../lib/boardView";
 import { packStillImageUrl, placeStillFile } from "../../lib/packAsset";
 import { reportPageLog } from "../../lib/pageLog.ts";
@@ -10,18 +9,13 @@ import { claimCount, isStartupScreen } from "../../lib/startupBoard";
 import { FightTowerMark } from "../device/TowerMark.tsx";
 import { AssetIdLabel } from "./AssetIdLabel";
 import { BattleHorn, BattleScene } from "./BattleScene";
-import { BoardBackdrop } from "./BoardBackdrop.tsx";
+import { BoardBackdropV4, BoardFrame } from "./BoardFrame.tsx";
+import { BoardLedger } from "./BoardLedger.tsx";
 import { BoardLineCue, boardCueOf } from "./BoardLineCue";
 import { BuildingBoardPanel } from "./BuildingBoardPanel";
 import { ChanceSpin } from "./ChanceSpin";
 import { ChapterCard } from "./ChapterCard";
-import {
-  DayBandExtras,
-  DayPanel,
-  HeroCorruptionMarks,
-  HeroCorruptions,
-  ThreatBar,
-} from "./DayPanels";
+import { DayBandExtras, DayPanel, ThreatBar } from "./DayPanels";
 import { DialogFrame } from "./DialogFrame";
 import { EventScene } from "./EventScene";
 import { GearBoardPanel } from "./GearBoardPanel.tsx";
@@ -36,22 +30,16 @@ import { TombBoard } from "./TombBoard";
 import { TowerBoard } from "./TowerBoard.tsx";
 import { VirtuePanel } from "./VirtuePanel";
 
-/** A hero's hit points on the edge band; unknown ones read unavailable, never zero. */
-function BandHealth({
-  name,
-  hp,
-}: {
-  name: string;
-  hp: { hp: number; max: number } | null | undefined;
-}) {
-  return hp ? (
-    <span data-health={`${hp.hp}/${hp.max}`}>
-      {name} {hp.hp}/{hp.max}
-    </span>
-  ) : (
-    <span data-health="unavailable">{name} unavailable</span>
-  );
-}
+type DayPhase = NonNullable<NonNullable<BoardView["table"]>["phase"]>;
+
+const DAY_PHASE_LABELS: Record<DayPhase, string> = {
+  regroup: "Regroup",
+  roll: "Dawn",
+  turn: "Day",
+  skull: "Dusk",
+  "skull-sim": "Dusk",
+  effects: "Night",
+};
 
 /** The mockup's tower mark, small enough that the pause dialog stays a typical frame. */
 function TowerMark() {
@@ -101,7 +89,7 @@ export const storyBoardVariant = (
   return layer;
 };
 
-/** v2 story board. Startup is a centred dialog. Play is the move band or the place still. Display only. */
+/** v2 story board. Startup is a centred dialog. Play uses the v4.1 bronze frame shell. Display only. */
 export function CoreStoryBoard({
   view,
   debug,
@@ -148,12 +136,13 @@ export function CoreStoryBoard({
   // A quest in progress replaces the building's still and panel with its own scene (C3/14), and
   // takes the board at a wild space too, which has no still.
   const quest = table?.building?.quest ?? null;
-  // What the top bar knows: an event's heroes and purse, else a fight's or the Tower's (#673).
+  // What the ledger knows: an event's heroes and purse, else a fight's or the Tower's (#673).
   const party = showMove && !event ? (table?.party ?? null) : null;
   const present = event?.heroes ?? party?.heroes.filter((hero) => hero.present) ?? [];
   const bandHero = (heroId: string) =>
     (event?.heroes ?? party?.heroes)?.find((hero) => hero.heroId === heroId);
-  const purse = (event ?? party)?.purse ?? null;
+  const livePurse =
+    typeof table?.purse === "number" ? table.purse : ((event ?? party)?.purse ?? null);
   // The chapter's beats (C3/15) replace the day panels while one shows.
   const beat = showMove && !paused ? (table?.chapterBeat ?? null) : null;
   // The outcome scene (C3/16) replaces the play board while it shows.
@@ -161,6 +150,20 @@ export function CoreStoryBoard({
   // The last choice (C5/09) takes the board the same way; `ending` hides what either replaces.
   const lastChoice = showMove && !paused ? (table?.lastChoice ?? null) : null;
   const ending = outcome !== null || lastChoice !== null;
+  const showHud = Boolean(table && !ending && (showMove || layer === "place"));
+  const lanternLit = outcome?.outcome !== "lost";
+
+  const captionHint = hint?.caption && !paused ? { id: hint.id, holdMs: hint.holdMs } : null;
+  const captions: string[] = captionHint
+    ? [hint?.text ?? ""]
+    : layer === "place" && place && !quest
+      ? [place.caption]
+      : view.stage?.stage.captions && view.stage.stage.captions.length > 0
+        ? view.stage.stage.captions.slice(0, 2)
+        : view.narration && !momentId
+          ? [view.narration.text]
+          : [];
+
   return (
     <main
       {...screenMark(STORY_BOARD_SCREEN, storyBoardVariant(paused, holding, momentId, layer), {
@@ -171,7 +174,7 @@ export function CoreStoryBoard({
         groups: table?.groups.length,
         gear: view.gear?.panel,
       })}
-      className="bt-board"
+      className="bt-board bt-board--v4"
       data-screen={view.screen}
       data-board-mode="play"
       data-board-layer={layer}
@@ -184,62 +187,69 @@ export function CoreStoryBoard({
       data-gear-opens={view.gear?.opens ?? 0}
       data-volume={view.gear?.volume ?? undefined}
     >
-      <BoardBackdrop towerConnected={Boolean(view.gear?.towerConnected)} />
+      <BoardBackdropV4 />
       {/* @bt-visual-ignore: the join warning is an overlay on any look; it is in its own text */}
       {warning ? (
         <p className="bt-board-warning" role="status">
           {warning}
         </p>
       ) : null}
-      {paused ? (
-        <DialogFrame size="compact" className="bt-ink-in" data-tower-quiet="" role="status">
-          <TowerMark />
-          {towerLost ? (
-            <p className="bt-label" data-tower-lost="">
-              Tower lost
-            </p>
-          ) : null}
-          {rePick ? (
-            <p className="bt-startup-cue" data-pick-status={claimCount(view)}>
-              {claimCount(view)}
-            </p>
-          ) : (
-            <p className="bt-startup-cue">The tower has gone quiet. The game waits.</p>
-          )}
-        </DialogFrame>
-      ) : null}
-      {/* @bt-visual-ignore: the band is part of the "move" look; the outcome scene stamps itself */}
-      {showMove && table && !ending ? (
-        <header className="bt-band" id="band" data-band>
-          {table.groups.map((group) => (
-            <Fragment key={group.heroId}>
-              <span data-hero-panel={group.heroId}>
-                <BandHealth name={group.heroName} hp={bandHero(group.heroId)?.hp} />
-                {/* The foe panel carries each hero's mark while it is drawn (C4/09 EV-20, EV-22). */}
-                {foePanel ? null : <HeroCorruptionMarks table={table} heroId={group.heroId} />}
-                <HeroCorruptions table={table} heroId={group.heroId} />
+      {/* @bt-visual-ignore: the v4.1 top strip and side rails; hidden on ending screens */}
+      {showHud && table ? (
+        <header
+          className="bt-band bt-v4-strip"
+          id={showMove ? "band" : undefined}
+          data-band={showMove ? "" : undefined}
+          data-hud=""
+        >
+          {table.chapterTitle && table.chapterTitle !== table.chapter ? (
+            <>
+              <b className="bt-v4-strip-chapter" data-chapter-title="">
+                {table.chapterTitle}
+              </b>
+              <span className="bt-visually-hidden" data-chapter="">
+                {table.chapter}
               </span>
-              {/* The other present heroes of the acting group get their own panel while an event, a
-                  fight or the Tower shows (EV-01, #673). */}
-              {present.some((hero) => hero.heroId === group.heroId)
-                ? present
-                    .filter((hero) => !table.groups.some((other) => other.heroId === hero.heroId))
-                    .map((hero) => (
-                      <span key={hero.heroId} data-hero-panel={hero.heroId}>
-                        <BandHealth name={hero.name} hp={hero.hp} />
-                      </span>
-                    ))
-                : null}
-            </Fragment>
-          ))}
-          {purse !== null ? (
-            <span data-purse={purse}>{purse} gold</span>
+            </>
           ) : (
-            <span data-purse="unavailable">unavailable</span>
+            <b className="bt-v4-strip-chapter" data-chapter-title="" data-chapter="">
+              {table.chapterTitle ?? table.chapter}
+            </b>
           )}
-          <span data-chapter>{table.chapter}</span>
-          <span data-day>Day {table.day}</span>
-          <span className="bt-band-tower" data-band-tower="">
+          <span className="bt-v4-strip-item" data-day="">
+            Day {table.day}
+          </span>
+          {table.phase ? (
+            <span className="bt-v4-strip-item" data-day-phase={table.phase}>
+              {DAY_PHASE_LABELS[table.phase]}
+            </span>
+          ) : null}
+          {table.seals ? (
+            <span
+              className="bt-v4-strip-item"
+              data-seals={`${table.seals.broken}/${table.seals.total}`}
+            >
+              Seals {table.seals.broken}/{table.seals.total}
+            </span>
+          ) : null}
+          {table.quests ? (
+            <span
+              className="bt-v4-strip-item"
+              data-quests={`${table.quests.completed}/${table.quests.total}`}
+            >
+              Quests {table.quests.completed}/{table.quests.total}
+            </span>
+          ) : null}
+          {livePurse !== null ? (
+            <span className="bt-v4-strip-item" data-purse={livePurse}>
+              Purse {livePurse}
+            </span>
+          ) : (
+            <span className="bt-v4-strip-item" data-purse="unavailable">
+              Purse unavailable
+            </span>
+          )}
+          <span className="bt-band-tower" data-band-tower={showMove ? "" : undefined}>
             <svg viewBox="0 0 30 40" width="18" height="24" role="img" aria-label="The Tower">
               <path d="M15 1 L18 10 L12 10 Z" fill="#2a2420" stroke="#c9a85a" strokeWidth="0.9" />
               <circle cx="15" cy="6.5" r="1.3" fill="#d4543a" />
@@ -281,19 +291,165 @@ export function CoreStoryBoard({
             ) : null}
           </span>
           <DayBandExtras table={table} />
-          {table.actingGroup ? <span data-acting>{table.actingGroup}</span> : null}
-          <span data-moves={table.movesLeft ?? "unavailable"}>
+          {table.actingGroup ? (
+            <span className="bt-v4-strip-meta" data-acting="">
+              {table.actingGroup}
+            </span>
+          ) : null}
+          <span className="bt-v4-strip-meta" data-moves={table.movesLeft ?? "unavailable"}>
             {table.movesLeft == null ? "unavailable" : table.movesLeft}
           </span>
+          <BoardLedger table={table} present={present} bandHero={bandHero} foePanel={foePanel} />
         </header>
       ) : null}
-      {/* @bt-visual-ignore: the threat bar is part of the "move" look, with the band */}
-      {showMove && table && !ending ? <ThreatBar table={table} /> : null}
-      {lastChoice && !holding ? <OutcomeVote choice={lastChoice} /> : null}
-      {outcome && !holding ? (
-        <OutcomeScene outcome={outcome} volume={voiceVolume} onLineEnd={onNarrationEnd} />
-      ) : null}
-      {event && !outcome && !paused && !holding ? <EventScene scene={event} /> : null}
+
+      <BoardFrame lanternLit={lanternLit} captions={captions} captionHint={captionHint}>
+        {paused ? (
+          <DialogFrame size="compact" className="bt-ink-in" data-tower-quiet="" role="status">
+            <TowerMark />
+            {towerLost ? (
+              <p className="bt-label" data-tower-lost="">
+                Tower lost
+              </p>
+            ) : null}
+            {rePick ? (
+              <p className="bt-startup-cue" data-pick-status={claimCount(view)}>
+                {claimCount(view)}
+              </p>
+            ) : (
+              <p className="bt-startup-cue">The tower has gone quiet. The game waits.</p>
+            )}
+          </DialogFrame>
+        ) : null}
+        {/* @bt-visual-ignore: the threat bar is part of the "move" look, with the band */}
+        {showMove && table && !ending ? <ThreatBar table={table} /> : null}
+        {lastChoice && !holding ? <OutcomeVote choice={lastChoice} /> : null}
+        {outcome && !holding ? (
+          <OutcomeScene outcome={outcome} volume={voiceVolume} onLineEnd={onNarrationEnd} />
+        ) : null}
+        {event && !outcome && !paused && !holding ? <EventScene scene={event} /> : null}
+        {/* The Warden's battle is a card of its own, out of the Tower's halves (C5/08; Bob, 2026-12-07). */}
+        {battle && !tomb && (!tower || battle.foe.boss) && !outcome && !paused && !holding ? (
+          <BattleScene scene={battle} volume={voiceVolume} onLineEnd={onNarrationEnd} />
+        ) : null}
+        {tomb && !outcome && !paused && !holding ? (
+          <TombBoard
+            tomb={tomb}
+            battle={
+              battle ? (
+                <BattleScene scene={battle} volume={voiceVolume} onLineEnd={onNarrationEnd} />
+              ) : null
+            }
+          />
+        ) : null}
+        {tower && !battle?.foe.boss && !outcome && !paused && !holding ? (
+          <TowerBoard
+            tower={tower}
+            battle={
+              battle ? (
+                <BattleScene
+                  scene={battle}
+                  framed={false}
+                  volume={voiceVolume}
+                  onLineEnd={onNarrationEnd}
+                />
+              ) : null
+            }
+          />
+        ) : null}
+        {beat && !ending && !holding ? (
+          beat.stage === "reveal" || beat.stage === "seal" ? (
+            <SealBreak beat={beat} volume={voiceVolume} onLineEnd={onNarrationEnd} />
+          ) : (
+            <ChapterCard beat={beat} />
+          )
+        ) : null}
+        {/* @bt-visual-ignore: the card shown while freed skulls are placed (C4/13 mockup tabs 3, 4) */}
+        {table?.skullsNote && !outcome && !paused && !holding ? (
+          <DialogFrame className="bt-ink-in bt-freed-skulls" role="status">
+            <FightTowerMark />
+            <p className="bt-freed-skulls__line" data-skulls-note="" data-dialog-line="">
+              {table.skullsNote}
+            </p>
+          </DialogFrame>
+        ) : null}
+        {showMove &&
+        table &&
+        !ending &&
+        !event &&
+        !battle &&
+        !tomb &&
+        !tower &&
+        !quest &&
+        !beat &&
+        !table.skullsNote &&
+        !paused &&
+        !holding ? (
+          <DayPanel table={table} />
+        ) : null}
+        {showMove &&
+        table?.virtue &&
+        !ending &&
+        !event &&
+        !battle &&
+        !tomb &&
+        !tower &&
+        !paused &&
+        !holding ? (
+          <VirtuePanel table={table} />
+        ) : null}
+        {momentId && layer !== "place" ? <OpeningMoment momentId={momentId} /> : null}
+        {showMove &&
+        table?.waitingFor &&
+        !ending &&
+        !table.virtue &&
+        !event &&
+        !battle &&
+        !tomb &&
+        !tower &&
+        !quest &&
+        !table.skullsNote &&
+        !paused &&
+        !holding ? (
+          <DialogFrame size="compact" className="bt-ink-in" data-play-waiting="" role="status">
+            <p className="bt-waiting-pulse" data-waiting role="status">
+              {table.waitingFor}
+            </p>
+          </DialogFrame>
+        ) : null}
+        {layer === "place" && place && !quest ? (
+          <figure className="bt-place-still" data-place={place.building} data-still={place.stillId}>
+            {/* biome-ignore lint/performance/noImgElement: pack stills are static files on the session host */}
+            <img
+              src={packStillImageUrl(placeStillFile(place.stillId))}
+              alt=""
+              onError={() => {
+                const src = packStillImageUrl(placeStillFile(place.stillId));
+                void reportPageLog({
+                  level: "error",
+                  code: PLACE_STILL,
+                  message: `The place still ${place.stillId} could not be loaded from ${src}.`,
+                  source: "board",
+                });
+              }}
+            />
+            <figcaption className="bt-visually-hidden">{place.caption}</figcaption>
+          </figure>
+        ) : null}
+        {quest && !battle && !outcome && !paused ? (
+          <QuestScene
+            quest={quest}
+            holdMs={table?.building?.holdMs}
+            volume={voiceVolume}
+            onLineEnd={onNarrationEnd}
+          />
+        ) : null}
+        {layer === "place" && table?.building && !quest && !paused ? (
+          <BuildingBoardPanel table={table} />
+        ) : null}
+        {hint && !hint.caption && !paused ? <HintScroll hint={hint} /> : null}
+      </BoardFrame>
+
       <BattleHorn battleId={battle && !paused ? battle.battleId : null} />
       {/* #463: a press step's voiced line (a quest's or the Warden's opening, the last choice). */}
       <BoardLineCue
@@ -305,127 +461,7 @@ export function CoreStoryBoard({
         hold={paused !== null || holding}
         volume={voiceVolume ?? 1}
       />
-      {/* The Warden's battle is a card of its own, out of the Tower's halves (C5/08; Bob, 2026-12-07). */}
-      {battle && !tomb && (!tower || battle.foe.boss) && !outcome && !paused && !holding ? (
-        <BattleScene scene={battle} volume={voiceVolume} onLineEnd={onNarrationEnd} />
-      ) : null}
-      {tomb && !outcome && !paused && !holding ? (
-        <TombBoard
-          tomb={tomb}
-          battle={
-            battle ? (
-              <BattleScene scene={battle} volume={voiceVolume} onLineEnd={onNarrationEnd} />
-            ) : null
-          }
-        />
-      ) : null}
-      {tower && !battle?.foe.boss && !outcome && !paused && !holding ? (
-        <TowerBoard
-          tower={tower}
-          battle={
-            battle ? (
-              <BattleScene
-                scene={battle}
-                framed={false}
-                volume={voiceVolume}
-                onLineEnd={onNarrationEnd}
-              />
-            ) : null
-          }
-        />
-      ) : null}
-      {beat && !ending && !holding ? (
-        beat.stage === "reveal" || beat.stage === "seal" ? (
-          <SealBreak beat={beat} volume={voiceVolume} onLineEnd={onNarrationEnd} />
-        ) : (
-          <ChapterCard beat={beat} />
-        )
-      ) : null}
-      {/* @bt-visual-ignore: the card shown while freed skulls are placed (C4/13 mockup tabs 3, 4) */}
-      {table?.skullsNote && !outcome && !paused && !holding ? (
-        <DialogFrame className="bt-ink-in bt-freed-skulls" role="status">
-          <FightTowerMark />
-          <p className="bt-freed-skulls__line" data-skulls-note="" data-dialog-line="">
-            {table.skullsNote}
-          </p>
-        </DialogFrame>
-      ) : null}
-      {showMove &&
-      table &&
-      !ending &&
-      !event &&
-      !battle &&
-      !tomb &&
-      !tower &&
-      !quest &&
-      !beat &&
-      !table.skullsNote &&
-      !paused &&
-      !holding ? (
-        <DayPanel table={table} />
-      ) : null}
-      {showMove &&
-      table?.virtue &&
-      !ending &&
-      !event &&
-      !battle &&
-      !tomb &&
-      !tower &&
-      !paused &&
-      !holding ? (
-        <VirtuePanel table={table} />
-      ) : null}
-      {momentId && layer !== "place" ? <OpeningMoment momentId={momentId} /> : null}
-      {showMove &&
-      table?.waitingFor &&
-      !ending &&
-      !table.virtue &&
-      !event &&
-      !battle &&
-      !tomb &&
-      !tower &&
-      !quest &&
-      !table.skullsNote &&
-      !paused &&
-      !holding ? (
-        <DialogFrame size="compact" className="bt-ink-in" data-play-waiting="" role="status">
-          <p className="bt-waiting-pulse" data-waiting role="status">
-            {table.waitingFor}
-          </p>
-        </DialogFrame>
-      ) : null}
-      {layer === "place" && place && !quest ? (
-        <figure className="bt-place-still" data-place={place.building} data-still={place.stillId}>
-          {/* biome-ignore lint/performance/noImgElement: pack stills are static files on the session host */}
-          <img
-            src={packStillImageUrl(placeStillFile(place.stillId))}
-            alt=""
-            onError={() => {
-              const src = packStillImageUrl(placeStillFile(place.stillId));
-              void reportPageLog({
-                level: "error",
-                code: PLACE_STILL,
-                message: `The place still ${place.stillId} could not be loaded from ${src}.`,
-                source: "board",
-              });
-            }}
-          />
-          <figcaption>{place.caption}</figcaption>
-        </figure>
-      ) : null}
       {layer === "place" && place && !quest ? <AssetIdLabel assetId={place.stillId} /> : null}
-      {quest && !battle && !outcome && !paused ? (
-        <QuestScene
-          quest={quest}
-          holdMs={table?.building?.holdMs}
-          volume={voiceVolume}
-          onLineEnd={onNarrationEnd}
-        />
-      ) : null}
-      {layer === "place" && table?.building && !quest && !paused ? (
-        <BuildingBoardPanel table={table} />
-      ) : null}
-      {hint && !paused ? <HintScroll hint={hint} /> : null}
       {/* @bt-visual-ignore: the gear panel is an overlay on any look; its panel is in meta */}
       {view.gear ? <GearBoardPanel gear={view.gear} /> : null}
       {/* @bt-visual-ignore: ?debug=1 only, never in a capture */}

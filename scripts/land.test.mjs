@@ -4,6 +4,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { PROVIDER_ENV_VARS } from "./agent-session.mjs";
 import { land } from "./land.mjs";
 
 // Git sets GIT_DIR and GIT_INDEX_FILE when it runs a hook, and the pre-commit hook runs these
@@ -135,11 +136,28 @@ describe("land", () => {
     assert.match(git("status", "--porcelain"), /\?\? notes\.txt/);
   });
 
-  it("refuses inside a Claude or Antigravity session, even when the variable is empty", () => {
-    refuses({ branch: "work", env: { CLAUDECODE: "1" } }, /Bob's to do/);
-    refuses({ branch: "work", env: { CLAUDECODE: "" } }, /Bob's to do/);
-    refuses({ branch: "work", env: { ANTIGRAVITY_AGENT: "1" } }, /Bob's to do/);
-    refuses({ branch: "work", env: { ANTIGRAVITY_CONVERSATION_ID: "abc" } }, /Bob's to do/);
+  it("refuses inside a Claude, Codex, or Antigravity session, even when the variable is empty", () => {
+    for (const [provider, vars] of Object.entries(PROVIDER_ENV_VARS)) {
+      for (const name of vars) {
+        refuses({ branch: "work", env: { [name]: "1" } }, /Bob's to do/);
+        refuses({ branch: "work", env: { [name]: "" } }, /Bob's to do/);
+      }
+      assert.ok(vars.length > 0, provider);
+    }
+  });
+
+  it("allows an ordinary human session even with config or credential variables set", () => {
+    const tip = head("work");
+    run({
+      branch: "work",
+      env: {
+        CODEX_HOME: "/Users/bob/.codex",
+        CODEX_API_KEY: "sk-test",
+        OPENAI_API_KEY: "sk-test",
+        CLAUDE_AGENT_SDK_VERSION: "0.2.0",
+      },
+    });
+    assert.equal(head("main"), tip);
   });
 
   it("refuses with no branch, with main, and with a branch that does not exist", () => {

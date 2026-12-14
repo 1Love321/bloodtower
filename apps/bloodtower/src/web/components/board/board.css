@@ -15,6 +15,15 @@
   --bt-blood: #8e1b1b;
   --bt-verdigris: #4f7a6a;
   --bt-bone: #f3ead2;
+  /* Story board v4.1 dark-bronze frame & ornament tokens (game-look.md §4b, #1056) */
+  --bt-bronze: #6b4a26;
+  --bt-bronze-hi: #a9814a;
+  --bt-bronze-dark: #2b1c0e;
+  /* 1920x1080 reference stage unit and >=28px TV type floor */
+  --u: min(100vw / 1920, 100vh / 1080);
+  --bt-v4-type: max(28px, 28 * var(--u));
+  --bt-v4-type-title: max(28px, 30 * var(--u));
+  --bt-v4-type-caption: max(28px, 34 * var(--u));
   /* type: next/font variables from app/fonts.ts, with the draft family names as fallback */
   --bt-font-body:
     var(--font-cormorant-garamond), "Cormorant Garamond", "IM Fell English", Georgia, serif;
@@ -2284,9 +2293,10 @@
 }
 
 /* Day on the board (C3 feature 11): threat bar under the band (UI-047), day panels centred. */
-.bt-board[data-board-layer="move"] > .bt-threat {
+.bt-board[data-board-layer="move"] > .bt-threat,
+.bt-v4-art-content > .bt-threat {
   position: absolute;
-  top: 4rem;
+  top: 0;
   right: 0;
   left: 0;
   z-index: 3;
@@ -2294,10 +2304,10 @@
   align-items: center;
   justify-content: center;
   gap: 0.6rem;
-  padding: 0.2rem 1.25rem;
-  background: rgb(11 8 6 / 0.6);
+  padding: 0.25rem 1.25rem;
+  background: rgb(11 8 6 / 0.72);
   color: var(--bt-bone);
-  font-size: 1rem;
+  font-size: var(--bt-v4-type, 1.75rem);
 }
 
 /* CU/10: the corruption mark sits in the lead's panel span, a hero one corruption from defeat. */
@@ -2305,7 +2315,7 @@
   display: inline-flex;
   align-items: center;
   margin: 0 0.3rem;
-  font-size: 26px; /* the mockup's 26px mark; the band line stays 1.2rem */
+  font-size: var(--bt-v4-type, 1.75rem);
   line-height: 1;
   vertical-align: middle;
 }
@@ -2981,18 +2991,23 @@
   background: #c9a85a;
 }
 
-/* Asset id label (A1-07, D46). Debug only: rendered when the build has SHOW_ASSET_IDS=1. */
+/* Asset id label (A1-07, D46, #1056). Debug only: top-right, clear of the bottom-left lantern. */
 .bt-board .bt-asset-id {
   position: fixed;
-  bottom: var(--bt-safe-y);
-  left: var(--bt-safe-x);
+  top: 4px;
+  right: 4px;
   z-index: 20;
+  max-width: calc(270 * var(--u, 1px));
   margin: 0;
-  color: var(--bt-parchment-dark);
-  font-family: var(--bt-font-label);
+  padding: 2px 6px;
+  overflow-wrap: anywhere;
+  background: rgb(0 0 0 / 0.7);
+  color: var(--bt-bone);
+  font-family: ui-monospace, monospace;
   font-size: var(--bt-size-asset-id);
-  line-height: 1;
+  line-height: 1.2;
   letter-spacing: 0.04em;
+  text-align: right;
   pointer-events: none;
 }
 
@@ -3333,6 +3348,10 @@
   font-size: 0.85rem;
   font-weight: 700;
   line-height: 1.2;
+}
+
+.bt-board .bt-badge {
+  font-size: var(--bt-v4-type, 1.75rem);
 }
 
 .bt-badge--outline {
@@ -4174,10 +4193,456 @@
   font-size: 2rem;
 }
 
-/* The StagePlayer (#956): behind the Story board, full screen, never in the way of a press. */
+/* The StagePlayer (#956): behind the Story board, or framed inside the v4.1 1312x738 art box (#1056). */
 .bt-stage-layer {
   position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
+}
+
+.bt-stage-layer--framed {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   Story board v4.1 shell (#1056, docs/art-direction/game-look.md §4b)
+   1920x1080 reference stage scaling proportionally via --u with >=28px TV floor.
+   ========================================================================== */
+
+.bt-board.bt-board--v4 {
+  display: block;
+  padding: 0;
+  background: var(--bt-void);
+  font-size: var(--bt-v4-type);
+  line-height: 1.3;
+}
+
+.bt-v4-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: var(--bt-void);
+}
+
+.bt-v4-map,
+.bt-v4-fog,
+.bt-v4-corners {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.bt-v4-map {
+  opacity: 0.34;
+}
+
+.bt-v4-fog {
+  background:
+    radial-gradient(ellipse 45% 22% at 18% 78%, rgb(190 176 150 / 0.2), transparent 70%),
+    radial-gradient(ellipse 50% 18% at 82% 30%, rgb(190 176 150 / 0.14), transparent 70%),
+    radial-gradient(ellipse 70% 25% at 55% 102%, rgb(190 176 150 / 0.22), transparent 70%);
+}
+
+.bt-v4-corners {
+  background: radial-gradient(ellipse at center, transparent 45%, rgb(0 0 0 / 0.88) 100%);
+}
+
+/* Centred 1920x1080 reference stage for frame, caption band, lantern, and flourish. */
+.bt-v4-stage {
+  position: absolute;
+  left: calc(50% - 960 * var(--u));
+  top: calc(50% - 540 * var(--u));
+  z-index: 1;
+  width: calc(1920 * var(--u));
+  height: calc(1080 * var(--u));
+}
+
+/* Slim top global status strip: x 290, y 14, 1340 x 58 on the 1920x1080 reference stage. */
+.bt-board.bt-board--v4 > .bt-band.bt-v4-strip,
+.bt-board.bt-board--v4[data-board-layer="move"] > .bt-band.bt-v4-strip {
+  position: absolute;
+  left: calc(50% - 960 * var(--u) + 290 * var(--u));
+  top: calc(50% - 540 * var(--u) + 14 * var(--u));
+  right: auto;
+  z-index: 4;
+  box-sizing: border-box;
+  width: calc(1340 * var(--u));
+  height: max(46px, 58 * var(--u));
+  max-height: none;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(10 * var(--u));
+  margin: 0;
+  padding: 0 calc(12 * var(--u));
+  overflow: visible;
+  background: rgb(26 19 16 / 0.92);
+  border: 2px solid var(--bt-bronze);
+  color: var(--bt-parchment-dark);
+  font-family: var(--bt-font-label);
+  font-size: var(--bt-v4-type);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.bt-v4-strip-chapter {
+  font-family: var(--bt-font-title);
+  font-size: var(--bt-v4-type-title);
+  font-weight: 700;
+  color: var(--bt-candle);
+}
+
+.bt-v4-strip-item {
+  color: var(--bt-parchment-dark);
+}
+
+.bt-v4-strip-meta {
+  color: var(--bt-bone);
+}
+
+/* Left & right side-border group stats: 262u wide, 14u from edges, top at y 86u (72u below strip y 14u). */
+.bt-v4-rail {
+  position: absolute;
+  top: calc(72 * var(--u));
+  width: calc(262 * var(--u));
+  display: flex;
+  flex-direction: column;
+  gap: calc(14 * var(--u));
+  white-space: normal;
+  font-family: var(--bt-font-body);
+  font-size: var(--bt-v4-type);
+}
+
+.bt-v4-rail--left {
+  left: calc(-276 * var(--u));
+}
+
+.bt-v4-rail--right {
+  right: calc(-276 * var(--u));
+}
+
+.bt-v4-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px;
+  background: rgb(26 19 16 / 0.92);
+  border: 2px solid var(--bt-bronze);
+}
+
+.bt-v4-group-title {
+  margin: 0;
+  color: var(--bt-parchment-dark);
+  font-family: var(--bt-font-label);
+  font-size: var(--bt-v4-type);
+  font-weight: 400;
+  line-height: 1.05;
+  text-align: center;
+}
+
+.bt-v4-hero {
+  border-top: 1px solid var(--bt-bronze-dark);
+  padding: 2px 4px;
+  text-align: center;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.bt-v4-hero-name {
+  color: var(--bt-bone);
+  font-family: var(--bt-font-title);
+  font-size: var(--bt-v4-type-title);
+}
+
+.bt-v4-hero-hp {
+  color: var(--bt-candle);
+  font-size: var(--bt-v4-type);
+}
+
+.bt-v4-hero-cor {
+  color: var(--bt-flame);
+  font-size: var(--bt-v4-type);
+}
+
+.bt-v4-unknown {
+  color: var(--bt-parchment-dark);
+  font-style: italic;
+}
+
+.bt-v4-hero.is-out {
+  background: rgb(11 8 6 / 0.7);
+}
+
+.bt-v4-hero.is-out .bt-v4-hero-name,
+.bt-v4-hero.is-out .bt-v4-hero-cor {
+  opacity: 0.5;
+}
+
+.bt-v4-out-pill {
+  display: inline-block;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--bt-blood);
+  border: 2px solid var(--bt-bronze-hi);
+  color: var(--bt-bone);
+  font-family: var(--bt-font-label);
+  font-size: var(--bt-v4-type);
+}
+
+.bt-v4-group-marks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 6px;
+  color: var(--bt-flame);
+  font-size: var(--bt-v4-type);
+}
+
+.bt-v4-group-marks:empty {
+  display: none;
+}
+
+/* Dark-bronze ornate frame: 1340x766 outside with 14u rule -> exact 1312x738 (16:9) art inside. */
+.bt-v4-frame {
+  position: absolute;
+  left: calc(290 * var(--u));
+  top: calc(86 * var(--u));
+  box-sizing: border-box;
+  width: calc(1340 * var(--u));
+  height: calc(766 * var(--u));
+  border: calc(14 * var(--u)) solid var(--bt-bronze);
+  border-image: linear-gradient(
+      135deg,
+      var(--bt-bronze-hi),
+      var(--bt-bronze-dark) 30%,
+      var(--bt-bronze) 55%,
+      var(--bt-bronze-dark) 80%,
+      var(--bt-bronze)
+    )
+    1;
+  background: var(--bt-soot);
+}
+
+.bt-v4-art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bt-soot);
+}
+
+.bt-v4-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  box-shadow: inset 0 0 calc(90 * var(--u)) rgb(0 0 0 / 0.75);
+}
+
+.bt-v4-stage-slot {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.bt-v4-art-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.bt-v4-art-content > .bt-place-still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+.bt-v4-art-content > .bt-place-still img {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  object-fit: cover;
+}
+
+/* Dedicated bottom caption band: below the bronze frame, 2 lines max, >= 28px at 1080p. */
+.bt-v4-caption-band {
+  position: absolute;
+  left: calc(290 * var(--u));
+  top: calc(862 * var(--u));
+  width: calc(1340 * var(--u));
+  height: max(84px, 120 * var(--u));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+  color: var(--bt-bone);
+  font-family: var(--bt-font-body);
+  font-size: var(--bt-v4-type-caption);
+  font-style: italic;
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.bt-v4-caption-line {
+  margin: 0;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* Bottom-left lantern (60x129 at 1920x1080) and bottom-right flourish (130x90). */
+.bt-v4-lantern {
+  position: absolute;
+  left: calc(24 * var(--u));
+  bottom: calc(18 * var(--u));
+  width: calc(60 * var(--u));
+  height: calc(129 * var(--u));
+  overflow: visible;
+  pointer-events: none;
+}
+
+.bt-v4-lantern-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.bt-v4-lantern-art {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+}
+
+.bt-v4-lantern-halo {
+  position: absolute;
+  inset: -40%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgb(245 196 81 / 0.65) 0%,
+    rgb(232 137 43 / 0.28) 45%,
+    transparent 72%
+  );
+  pointer-events: none;
+}
+
+.bt-v4-lantern .bt-v4-lantern-glow {
+  opacity: 0.85;
+}
+
+.bt-v4-lantern.is-lit .bt-v4-lantern-glow,
+.bt-v4-lantern.is-lit .bt-v4-lantern-flame,
+.bt-v4-lantern.is-lit .bt-v4-lantern-halo {
+  animation: bt-v4-flicker 2.3s steps(1, end) infinite;
+  transform-origin: 30px 88px;
+}
+
+.bt-v4-lantern.is-lit.is-flare .bt-v4-lantern-glow,
+.bt-v4-lantern.is-lit.is-flare .bt-v4-lantern-flame,
+.bt-v4-lantern.is-lit.is-flare .bt-v4-lantern-halo {
+  animation: bt-v4-flare 0.9s ease-out;
+}
+
+.bt-v4-lantern.is-off .bt-v4-lantern-glow,
+.bt-v4-lantern.is-off .bt-v4-lantern-flame,
+.bt-v4-lantern.is-off .bt-v4-lantern-halo {
+  display: none;
+}
+
+.bt-v4-flourish {
+  position: absolute;
+  right: calc(20 * var(--u));
+  bottom: calc(20 * var(--u));
+  width: calc(130 * var(--u));
+  height: calc(90 * var(--u));
+  pointer-events: none;
+}
+
+@keyframes bt-v4-flicker {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  9% {
+    opacity: 0.55;
+    transform: scale(0.92);
+  }
+  17% {
+    opacity: 0.95;
+    transform: scale(1.04);
+  }
+  38% {
+    opacity: 0.65;
+    transform: scale(0.95);
+  }
+  52% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+  71% {
+    opacity: 0.75;
+    transform: scale(0.97);
+  }
+  86% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+}
+
+@keyframes bt-v4-flare {
+  0% {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1.35);
+  }
+  55% {
+    opacity: 0.6;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-v4-lantern.is-lit .bt-v4-lantern-glow,
+  .bt-v4-lantern.is-lit .bt-v4-lantern-flame,
+  .bt-v4-lantern.is-lit .bt-v4-lantern-halo,
+  .bt-v4-lantern.is-lit.is-flare .bt-v4-lantern-glow,
+  .bt-v4-lantern.is-lit.is-flare .bt-v4-lantern-flame,
+  .bt-v4-lantern.is-lit.is-flare .bt-v4-lantern-halo {
+    animation: none;
+    opacity: 0.85;
+    transform: none;
+  }
 }

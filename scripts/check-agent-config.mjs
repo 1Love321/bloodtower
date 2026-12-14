@@ -15,12 +15,46 @@
 // Archived plans, specs and cards are not in the scanned list.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { AGENT_PROVIDERS, PROVIDER_ENV_VARS } from "./agent-session.mjs";
 
 export const MAX_SKILL_BYTES = 24_000;
 export const MAX_SKILL_LINES = 800;
+
+export const VALID_TOOL_CLASSES = Object.freeze(["read", "write", "shell"]);
+
+export const REQUIRED_GUARD_CLASSES = Object.freeze({
+  "protect-env": Object.freeze(["read", "write", "shell"]),
+  "worktree-guard": Object.freeze(["write", "shell"]),
+  "no-main-commit": Object.freeze(["shell"]),
+  "protect-intent": Object.freeze(["write", "shell"]),
+  "pin-guard": Object.freeze(["write", "shell"]),
+  "test-lock": Object.freeze(["write", "shell"]),
+  "pr-body-guard": Object.freeze(["shell"]),
+  "no-agent-merge": Object.freeze(["shell"]),
+});
+
+export const REQUIRED_GUARDS = Object.freeze(Object.keys(REQUIRED_GUARD_CLASSES));
+
+const CLAUDE_TOOL_CLASSES = Object.freeze({
+  read: ["Read"],
+  write: ["Edit", "Write", "MultiEdit", "NotebookEdit"],
+  shell: ["Bash"],
+});
+
+const ANTIGRAVITY_TOOL_CLASSES = Object.freeze({
+  read: ["read_file", "view_file"],
+  write: [
+    "write_file",
+    "edit_file",
+    "write_to_file",
+    "replace_file_content",
+    "multi_replace_file_content",
+  ],
+  shell: ["run_command"],
+});
 
 const TOP_FOLDERS = ["apps", "packages", "packs", "design", "docs", "scripts", "assets"];
 const DOT_FOLDERS = [".agents", ".claude", ".github"];
@@ -253,6 +287,25 @@ export const checkAgentConfig = (root, { exceptions = KNOWN_EXCEPTIONS } = {}) =
     }
   }
 
+  // When hook infrastructure is present in `root`, verify its configured wiring stays intact.
+  if (existsSync(join(root, ".agents/hooks/guards.json"))) {
+    const audit = auditSafeguards(root);
+    for (const gap of audit.sharedGaps) {
+      problems.push(`safeguards (${gap.code}): ${gap.message}`);
+    }
+    if (existsSync(join(root, ".claude/settings.json"))) {
+      for (const gap of audit.providers.claude.gaps) {
+        problems.push(`claude safeguards (${gap.code}): ${gap.message}`);
+      }
+    }
+    if (existsSync(join(root, ".agents/hooks.json"))) {
+      for (const gap of audit.providers.antigravity.gaps) {
+        if (gap.code === "interactive-only-policy") continue;
+        problems.push(`antigravity safeguards (${gap.code}): ${gap.message}`);
+      }
+    }
+  }
+
   const reported = found.filter((p) => !exceptions.some((e) => e.pattern.test(p)));
   for (const e of exceptions) {
     if (!found.some((p) => e.pattern.test(p))) {
@@ -262,8 +315,844 @@ export const checkAgentConfig = (root, { exceptions = KNOWN_EXCEPTIONS } = {}) =
   return { ok: reported.length === 0, problems: reported };
 };
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const result = checkAgentConfig(resolve(dirname(fileURLToPath(import.meta.url)), ".."));
+const readJsonSafe = (file) => {
+  try {
+    return { ok: true, value: JSON.parse(readFileSync(file, "utf8")) };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+};
+
+const matcherCoversTool = (matcher, tool) => {
+  if (typeof matcher !== "string" || !matcher) return false;
+  if (matcher.split("|").includes(tool)) return true;
+  try {
+    return new RegExp(`^(?:${matcher})$`).test(tool);
+  } catch {
+    return false;
+  }
+};
+
+const commandsForTool = (entries, tool) => {
+  if (!Array.isArray(entries)) return [];
+  return entries
+    .filter((entry) => matcherCoversTool(entry?.matcher, tool))
+    .flatMap((entry) => (Array.isArray(entry?.hooks) ? entry.hooks : []))
+    .map((hook) => hook?.command)
+    .filter((command) => typeof command === "string");
+};
+
+const checkToolClassHooks = (entries, classMap, { requireClaudeFlag = false } = {}) => {
+  const missing = [];
+  for (const [toolClass, tools] of Object.entries(classMap)) {
+    const expected = new RegExp(
+      requireClaudeFlag
+        ? `run-guards\\.mjs["']?\\s+${toolClass}\\s+--claude(?:\\s*\\|\\|\\s*exit\\s+[1-9]\\d*)?\\s*$`
+        : `run-guards\\.mjs["']?\\s+${toolClass}(?:\\s+--claude)?(?:\\s*\\|\\|\\s*exit\\s+[1-9]\\d*)?\\s*$`,
+    );
+    for (const tool of tools) {
+      const commands = commandsForTool(entries, tool);
+      if (!commands.some((command) => !/[\r\n]/.test(command) && expected.test(command))) {
+        missing.push(`${toolClass}:${tool}`);
+      }
+    }
+  }
+  return missing;
+};
+
+/** Strips YAML comments (`#...` at start-of-line or preceded by whitespace outside quotes). */
+const stripYamlComment = (line) => {
+  let quote = null;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (quote === "'") {
+      if (ch === "'") {
+        if (line[i + 1] === "'") i += 1;
+        else quote = null;
+      }
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === "\\") {
+        i += 1;
+      } else if (ch === '"') {
+        quote = null;
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+    } else if (ch === "#" && (i === 0 || /\s/.test(line[i - 1]))) {
+      return line.slice(0, i);
+    }
+  }
+  return line;
+};
+
+const unquoteYamlScalar = (raw) => {
+  const trimmed = raw.trim();
+  if (trimmed.length >= 2 && trimmed.startsWith("'") && trimmed.endsWith("'")) {
+    return trimmed.slice(1, -1).replaceAll("''", "'");
+  }
+  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    try {
+      return JSON.parse(trimmed);
+    } catch {
+      return trimmed.slice(1, -1);
+    }
+  }
+  return trimmed;
+};
+
+/**
+ * Extracts active, unconditional `commands` entries from `<hookName>.commands` in `lefthook.yml`.
+ * Ignores commented lines, inline comments, and any hook or command restricted by `skip`, `only`,
+ * `glob`, `exclude`, `file_types`, `files`, `root`, or excluded `tags`.
+ */
+const lefthookActiveCommands = (text, hookName) => {
+  const lines = text.split(/\r?\n/);
+  let inHook = false;
+  let hookRestricted = false;
+  let hookHasExcludeTags = false;
+  let hookPropIndent = null;
+  let commandsIndent = null;
+  let cmdNameIndent = null;
+  let propIndent = null;
+  const commands = [];
+  let current = null;
+
+  for (const rawLine of lines) {
+    const uncommented = stripYamlComment(rawLine).replace(/[ \t]+$/, "");
+    if (!uncommented.trim()) continue;
+    const indent = uncommented.length - uncommented.trimStart().length;
+    const content = uncommented.trimStart();
+
+    if (indent === 0) {
+      if (inHook) break;
+      if (content === `${hookName}:`) {
+        inHook = true;
+      }
+      continue;
+    }
+
+    if (!inHook) continue;
+
+    if (commandsIndent !== null && indent <= commandsIndent) {
+      commandsIndent = null;
+      cmdNameIndent = null;
+      propIndent = null;
+      current = null;
+    }
+
+    if (commandsIndent === null) {
+      if (hookPropIndent === null) hookPropIndent = indent;
+      if (indent !== hookPropIndent) continue;
+
+      const skipMatch = /^skip:\s*(.*)$/.exec(content);
+      if (skipMatch) {
+        const val = unquoteYamlScalar(skipMatch[1]).toLowerCase();
+        if (val !== "false" && val !== "[]") hookRestricted = true;
+        continue;
+      }
+      const onlyMatch = /^only:\s*(.*)$/.exec(content);
+      if (onlyMatch) {
+        if (unquoteYamlScalar(onlyMatch[1]).toLowerCase() !== "true") hookRestricted = true;
+        continue;
+      }
+      const excludeMatch = /^exclude:\s*(.*)$/.exec(content);
+      if (excludeMatch) {
+        if (unquoteYamlScalar(excludeMatch[1]) !== "[]") hookRestricted = true;
+        continue;
+      }
+      const excludeTagsMatch = /^exclude_tags:\s*(.*)$/.exec(content);
+      if (excludeTagsMatch) {
+        if (unquoteYamlScalar(excludeTagsMatch[1]) !== "[]") hookHasExcludeTags = true;
+        continue;
+      }
+      if (content === "commands:") {
+        commandsIndent = indent;
+      }
+      continue;
+    }
+
+    if (cmdNameIndent === null || indent === cmdNameIndent) {
+      if (content.endsWith(":")) {
+        cmdNameIndent = indent;
+        propIndent = null;
+        current = {
+          name: content.slice(0, -1).trim(),
+          run: null,
+          useStdin: false,
+          restricted: false,
+          hasTags: false,
+        };
+        commands.push(current);
+      }
+      continue;
+    }
+
+    if (indent < cmdNameIndent) {
+      cmdNameIndent = null;
+      propIndent = null;
+      current = null;
+      continue;
+    }
+
+    if (!current) continue;
+    if (propIndent === null) propIndent = indent;
+    if (indent !== propIndent) continue;
+
+    const runMatch = /^run:\s*(.+)$/.exec(content);
+    if (runMatch) {
+      current.run = unquoteYamlScalar(runMatch[1]);
+      continue;
+    }
+    const stdinMatch = /^use_stdin:\s*(.*)$/.exec(content);
+    if (stdinMatch) {
+      current.useStdin = unquoteYamlScalar(stdinMatch[1]).toLowerCase() === "true";
+      continue;
+    }
+    const skipMatch = /^skip:\s*(.*)$/.exec(content);
+    if (skipMatch) {
+      const val = unquoteYamlScalar(skipMatch[1]).toLowerCase();
+      if (val !== "false" && val !== "[]") current.restricted = true;
+      continue;
+    }
+    const onlyMatch = /^only:\s*(.*)$/.exec(content);
+    if (onlyMatch) {
+      if (unquoteYamlScalar(onlyMatch[1]).toLowerCase() !== "true") current.restricted = true;
+      continue;
+    }
+    const filterMatch = /^(?:glob|exclude|file_types):\s*(.*)$/.exec(content);
+    if (filterMatch) {
+      if (unquoteYamlScalar(filterMatch[1]) !== "[]") current.restricted = true;
+      continue;
+    }
+    if (/^files:\s*/.test(content)) {
+      current.restricted = true;
+      continue;
+    }
+    const rootMatch = /^root:\s*(.*)$/.exec(content);
+    if (rootMatch) {
+      const val = unquoteYamlScalar(rootMatch[1]);
+      if (val !== "." && val !== "./") current.restricted = true;
+      continue;
+    }
+    const tagsMatch = /^tags:\s*(.*)$/.exec(content);
+    if (tagsMatch && unquoteYamlScalar(tagsMatch[1]) !== "[]") {
+      current.hasTags = true;
+    }
+  }
+
+  if (hookRestricted) return [];
+  return commands.filter(
+    (cmd) => !cmd.restricted && !(hookHasExcludeTags && cmd.hasTags) && typeof cmd.run === "string",
+  );
+};
+
+const runsNodeScript = (commands, scriptPath, { requireStdin = false } = {}) => {
+  const escaped = scriptPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(`^node\\s+(?:"${escaped}"|'${escaped}'|${escaped})$`);
+  return commands.some(
+    (command) =>
+      (!requireStdin || command.useStdin) &&
+      !/[\r\n]/.test(command.run) &&
+      pattern.test(command.run.trim()),
+  );
+};
+
+const REGEX_PRECEDERS = new Set([
+  "(",
+  "[",
+  "{",
+  ",",
+  ";",
+  ":",
+  "=",
+  "!",
+  "?",
+  "&",
+  "|",
+  "^",
+  "~",
+  "+",
+  "-",
+  "*",
+  "%",
+  "<",
+  ">",
+]);
+
+/**
+ * Strips JS comments (`//` and block comments), skips regex literals, and blanks out string
+ * literals other than the exact `"apply_patch"` token so comments and prose strings cannot
+ * satisfy adapter checks.
+ */
+const normalizeJsForAdapterCheck = (source) => {
+  let out = "";
+  let i = 0;
+  let lastSig = "";
+  const templateBraceDepths = [];
+
+  const prevWord = () => {
+    const m = /([A-Za-z_$][A-Za-z0-9_$]*)\s*$/.exec(out);
+    return m ? m[1] : "";
+  };
+
+  const scanTemplateChunk = (isStart) => {
+    let inner = "";
+    while (i < source.length) {
+      const c = source[i];
+      i += 1;
+      if (c === "\\" && i < source.length) {
+        inner += source[i];
+        i += 1;
+        continue;
+      }
+      if (c === "$" && source[i] === "{") {
+        i += 1;
+        out += '""';
+        templateBraceDepths.push(0);
+        lastSig = "{";
+        return;
+      }
+      if (c === "`") {
+        out += isStart && inner === "apply_patch" ? '"apply_patch"' : '""';
+        lastSig = "`";
+        return;
+      }
+      inner += c;
+    }
+    out += '""';
+  };
+
+  while (i < source.length) {
+    const ch = source[i];
+    const next = source[i + 1];
+
+    if (ch === "/" && next === "/") {
+      i += 2;
+      while (i < source.length && source[i] !== "\n") i += 1;
+      continue;
+    }
+
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i < source.length && !(source[i] === "*" && source[i + 1] === "/")) {
+        if (source[i] === "\n") out += "\n";
+        i += 1;
+      }
+      i += 2;
+      out += " ";
+      continue;
+    }
+
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      let inner = "";
+      i += 1;
+      while (i < source.length) {
+        const c = source[i];
+        i += 1;
+        if (c === "\\" && i < source.length) {
+          inner += source[i];
+          i += 1;
+          continue;
+        }
+        if (c === quote) break;
+        inner += c;
+      }
+      out += inner === "apply_patch" ? '"apply_patch"' : '""';
+      lastSig = quote;
+      continue;
+    }
+
+    if (ch === "`") {
+      i += 1;
+      scanTemplateChunk(true);
+      continue;
+    }
+
+    if (templateBraceDepths.length > 0) {
+      if (ch === "{") {
+        templateBraceDepths[templateBraceDepths.length - 1] += 1;
+      } else if (ch === "}") {
+        if (templateBraceDepths[templateBraceDepths.length - 1] === 0) {
+          templateBraceDepths.pop();
+          i += 1;
+          scanTemplateChunk(false);
+          continue;
+        }
+        templateBraceDepths[templateBraceDepths.length - 1] -= 1;
+      }
+    }
+
+    if (
+      ch === "/" &&
+      (lastSig === "" ||
+        REGEX_PRECEDERS.has(lastSig) ||
+        ["return", "case", "throw", "in", "of", "typeof", "void", "delete"].includes(prevWord()))
+    ) {
+      out += "/";
+      i += 1;
+      let inClass = false;
+      while (i < source.length && source[i] !== "\n") {
+        const c = source[i];
+        out += c;
+        i += 1;
+        if (c === "\\" && i < source.length) {
+          out += source[i];
+          i += 1;
+          continue;
+        }
+        if (c === "[") inClass = true;
+        else if (c === "]") inClass = false;
+        else if (c === "/" && !inClass) break;
+      }
+      lastSig = "/";
+      continue;
+    }
+
+    out += ch;
+    if (!/\s/.test(ch)) lastSig = ch;
+    i += 1;
+  }
+  return out;
+};
+
+const CODEX_PATCH_ADAPTER_PATTERNS = [
+  /(?:===?|!==?)\s*"apply_patch"/,
+  /"apply_patch"\s*(?:===?|!==?)/,
+  /\bcase\s+"apply_patch"\s*:/,
+  /(?:"apply_patch"|\bapply_patch)\s*(?::|\()/,
+  /\.(?:has|includes)\s*\(\s*"apply_patch"\s*\)/,
+  /\[\s*(?:(?:""|[\w$.]+)\s*,\s*)*"apply_patch"\s*(?:,\s*(?:""|[\w$.]+)\s*)*\]/,
+];
+
+const hasCodexPatchAdapter = (source) => {
+  const normalized = normalizeJsForAdapterCheck(source);
+  return CODEX_PATCH_ADAPTER_PATTERNS.some((pattern) => pattern.test(normalized));
+};
+
+/**
+ * Inspects actual safeguard enforcement paths on disk in `root` for every supported provider
+ * (Claude, Codex, Antigravity). Fails closed: missing configs, missing guard scripts, missing
+ * git hooks, or unverified runtime enforcement are reported as explicit gaps and set
+ * `unattendedReady: false`.
+ */
+export const auditSafeguards = (root, options = {}) => {
+  const { codexHookTrustVerified = false } = options;
+  const sharedGaps = [];
+  const sharedEnforced = [];
+  const addGap = (list, code, message) => list.push({ code, message });
+
+  const guardsFile = join(root, ".agents/hooks/guards.json");
+  const runGuardsFile = join(root, ".agents/hooks/run-guards.mjs");
+  const runGuardsSource = existsSync(runGuardsFile) ? readFileSync(runGuardsFile, "utf8") : "";
+
+  if (!existsSync(runGuardsFile)) {
+    addGap(
+      sharedGaps,
+      "missing-run-guards",
+      ".agents/hooks/run-guards.mjs is missing; PreToolUse guards cannot execute.",
+    );
+  } else {
+    sharedEnforced.push("hooks:run-guards");
+  }
+
+  if (!existsSync(guardsFile)) {
+    addGap(sharedGaps, "missing-guards-manifest", ".agents/hooks/guards.json is missing.");
+  } else {
+    const parsed = readJsonSafe(guardsFile);
+    if (!parsed.ok || !parsed.value?.guards || typeof parsed.value.guards !== "object") {
+      addGap(
+        sharedGaps,
+        "invalid-guards-manifest",
+        `.agents/hooks/guards.json could not be parsed (${parsed.ok ? "missing guards object" : parsed.error}).`,
+      );
+    } else {
+      const listed = parsed.value.guards;
+      for (const [guard, requiredClasses] of Object.entries(REQUIRED_GUARD_CLASSES)) {
+        const classes = listed[guard];
+        if (!Array.isArray(classes) || classes.length === 0) {
+          addGap(
+            sharedGaps,
+            `missing-guard-${guard}`,
+            `.agents/hooks/guards.json does not register required guard "${guard}".`,
+          );
+        } else {
+          const invalidClasses = classes.filter(
+            (cls) => typeof cls !== "string" || !VALID_TOOL_CLASSES.includes(cls),
+          );
+          if (invalidClasses.length > 0) {
+            addGap(
+              sharedGaps,
+              `invalid-guard-classes-${guard}`,
+              `.agents/hooks/guards.json registers unknown tool class(es) for "${guard}": ${invalidClasses.join(", ")}.`,
+            );
+          }
+          const missingClasses = requiredClasses.filter((cls) => !classes.includes(cls));
+          if (missingClasses.length > 0) {
+            addGap(
+              sharedGaps,
+              `incomplete-guard-classes-${guard}`,
+              `.agents/hooks/guards.json does not register "${guard}" for required tool class(es): ${missingClasses.join(", ")}.`,
+            );
+          }
+          if (!existsSync(join(root, ".agents/hooks", `${guard}.mjs`))) {
+            addGap(
+              sharedGaps,
+              `missing-guard-script-${guard}`,
+              `.agents/hooks/${guard}.mjs is missing on disk.`,
+            );
+          }
+        }
+      }
+      for (const [name, classes] of Object.entries(listed)) {
+        if (!REQUIRED_GUARDS.includes(name)) {
+          if (
+            !Array.isArray(classes) ||
+            classes.some((cls) => typeof cls !== "string" || !VALID_TOOL_CLASSES.includes(cls))
+          ) {
+            addGap(
+              sharedGaps,
+              `invalid-guard-classes-${name}`,
+              `.agents/hooks/guards.json has invalid tool class list for "${name}".`,
+            );
+          }
+          if (!existsSync(join(root, ".agents/hooks", `${name}.mjs`))) {
+            addGap(
+              sharedGaps,
+              `missing-guard-script-${name}`,
+              `.agents/hooks/${name}.mjs is listed in guards.json but missing on disk.`,
+            );
+          }
+        }
+      }
+      if (sharedGaps.length === 0) sharedEnforced.push("hooks:guards-manifest");
+    }
+  }
+
+  // Verify centralized session recognition and git/local backstops on disk.
+  const requiredBackstops = [
+    ["scripts/agent-session.mjs", "session:centralized"],
+    ["scripts/pre-push-guard.mjs", "git:pre-push-script"],
+    [".agents/hooks/pre-commit-guard.mjs", "git:pre-commit-script"],
+    ["scripts/land.mjs", "script:land"],
+  ];
+  for (const [rel, tag] of requiredBackstops) {
+    if (!existsSync(join(root, rel))) {
+      addGap(sharedGaps, `missing-${tag}`, `${rel} is missing.`);
+    } else {
+      sharedEnforced.push(tag);
+    }
+  }
+
+  const lefthookFile = join(root, "lefthook.yml");
+  if (!existsSync(lefthookFile)) {
+    addGap(
+      sharedGaps,
+      "missing-lefthook",
+      "lefthook.yml is missing; git pre-commit, commit-msg, and pre-push backstops are not wired.",
+    );
+  } else {
+    const lefthook = readFileSync(lefthookFile, "utf8");
+    const preCommitCmds = lefthookActiveCommands(lefthook, "pre-commit");
+    const commitMsgCmds = lefthookActiveCommands(lefthook, "commit-msg");
+    const prePushCmds = lefthookActiveCommands(lefthook, "pre-push");
+
+    if (!runsNodeScript(preCommitCmds, "scripts/gitleaks-protect.mjs")) {
+      addGap(
+        sharedGaps,
+        "missing-lefthook-gitleaks",
+        "lefthook.yml pre-commit does not unconditionally wire scripts/gitleaks-protect.mjs.",
+      );
+    }
+    if (!runsNodeScript(preCommitCmds, ".agents/hooks/pre-commit-guard.mjs")) {
+      addGap(
+        sharedGaps,
+        "missing-lefthook-pre-commit-guard",
+        "lefthook.yml pre-commit does not unconditionally wire .agents/hooks/pre-commit-guard.mjs.",
+      );
+    } else {
+      sharedEnforced.push("git:pre-commit");
+    }
+    if (!runsNodeScript(commitMsgCmds, ".agents/hooks/pre-commit-guard.mjs")) {
+      addGap(
+        sharedGaps,
+        "missing-lefthook-commit-msg-guard",
+        "lefthook.yml commit-msg does not unconditionally wire .agents/hooks/pre-commit-guard.mjs (required because Lefthook 2.2.2 skips pre-commit commands when staged diff against HEAD is empty, and Git writes MERGE_HEAD before commit-msg on clean merges).",
+      );
+    } else {
+      sharedEnforced.push("git:commit-msg");
+    }
+    if (!runsNodeScript(prePushCmds, "scripts/pre-push-guard.mjs", { requireStdin: true })) {
+      addGap(
+        sharedGaps,
+        "missing-lefthook-pre-push-guard",
+        "lefthook.yml pre-push does not unconditionally wire scripts/pre-push-guard.mjs with use_stdin: true.",
+      );
+    } else {
+      sharedEnforced.push("git:pre-push");
+    }
+  }
+
+  const providers = {};
+
+  // 1. Claude Code (.claude/settings.json)
+  {
+    const enforced = [...sharedEnforced];
+    const gaps = [...sharedGaps];
+    const settingsFile = join(root, ".claude/settings.json");
+    if (!existsSync(settingsFile)) {
+      addGap(
+        gaps,
+        "missing-pre-tool-use-config",
+        ".claude/settings.json is missing; Claude PreToolUse guards are not configured.",
+      );
+    } else {
+      const parsed = readJsonSafe(settingsFile);
+      if (!parsed.ok) {
+        addGap(
+          gaps,
+          "invalid-pre-tool-use-config",
+          `.claude/settings.json could not be parsed (${parsed.error}).`,
+        );
+      } else {
+        const pre = parsed.value?.hooks?.PreToolUse;
+        const missing = checkToolClassHooks(pre, CLAUDE_TOOL_CLASSES, { requireClaudeFlag: true });
+        if (missing.length > 0) {
+          addGap(
+            gaps,
+            "incomplete-pre-tool-use-hooks",
+            `.claude/settings.json does not wire run-guards.mjs --claude for: ${missing.join(", ")}.`,
+          );
+        } else {
+          enforced.push("pre-tool-use:read", "pre-tool-use:write", "pre-tool-use:shell");
+        }
+        const deny = Array.isArray(parsed.value?.permissions?.deny)
+          ? parsed.value.permissions.deny
+          : [];
+        if (!deny.includes("Read(**/.env*)") || !deny.includes("Edit(**/.env*)")) {
+          addGap(
+            gaps,
+            "missing-env-permission-deny",
+            ".claude/settings.json permissions.deny must block Read(**/.env*) and Edit(**/.env*).",
+          );
+        } else {
+          enforced.push("permissions:deny-env");
+        }
+      }
+    }
+    providers.claude = {
+      provider: "claude",
+      sessionRecognized: PROVIDER_ENV_VARS.claude.length > 0,
+      sessionVars: [...PROVIDER_ENV_VARS.claude],
+      interactiveOnly: false,
+      enforced,
+      gaps,
+      unattendedReady: gaps.length === 0,
+    };
+  }
+
+  // 2. Codex CLI (.codex/hooks.json)
+  {
+    const enforced = [...sharedEnforced];
+    const gaps = [...sharedGaps];
+    const codexHooksFile = join(root, ".codex/hooks.json");
+    if (!existsSync(codexHooksFile)) {
+      addGap(
+        gaps,
+        "missing-pre-tool-use-config",
+        ".codex/hooks.json is missing: none of the 8 PreToolUse guards (protect-env, worktree-guard, no-main-commit, protect-intent, pin-guard, test-lock, pr-body-guard, no-agent-merge) run on Codex tool calls.",
+      );
+      addGap(
+        gaps,
+        "unblocked-merge-and-hook-bypass",
+        "Without Codex PreToolUse shell hooks, gh pr merge, gh api merge/ref-write calls, and --no-verify / LEFTHOOK=0 / core.hooksPath bypasses are not blocked before execution.",
+      );
+      addGap(
+        gaps,
+        "lefthook-pre-push-empty-diff-skip",
+        "Lefthook 2.2.2 skips pre-push hooks when git diff HEAD @{push} is empty (e.g. git push origin HEAD:main right after pushing a branch), leaving a gap whenever PreToolUse no-agent-merge is absent.",
+      );
+    } else {
+      const parsed = readJsonSafe(codexHooksFile);
+      if (!parsed.ok) {
+        addGap(
+          gaps,
+          "invalid-pre-tool-use-config",
+          `.codex/hooks.json could not be parsed (${parsed.error}).`,
+        );
+      } else {
+        const pre = parsed.value?.hooks?.PreToolUse;
+        const missing = checkToolClassHooks(pre, { shell: ["Bash"], write: ["apply_patch"] });
+        if (missing.length > 0) {
+          addGap(
+            gaps,
+            "incomplete-pre-tool-use-hooks",
+            `.codex/hooks.json does not wire run-guards.mjs for: ${missing.join(", ")}.`,
+          );
+        } else {
+          enforced.push("pre-tool-use:shell", "pre-tool-use:write");
+        }
+        if (!hasCodexPatchAdapter(runGuardsSource)) {
+          addGap(
+            gaps,
+            "missing-codex-patch-adapter",
+            ".agents/hooks/run-guards.mjs has no adapter for Codex apply_patch payloads.",
+          );
+        }
+        if (!codexHookTrustVerified) {
+          addGap(
+            gaps,
+            "codex-hook-trust-unverified",
+            "Codex requires persisted hook trust (.hook-trust) before project hooks execute; verify hook trust on the target machine before unattended use.",
+          );
+        }
+      }
+    }
+    providers.codex = {
+      provider: "codex",
+      sessionRecognized: PROVIDER_ENV_VARS.codex.length > 0,
+      sessionVars: [...PROVIDER_ENV_VARS.codex],
+      interactiveOnly: false,
+      enforced,
+      gaps,
+      unattendedReady: gaps.length === 0,
+    };
+  }
+
+  // 3. Antigravity (.agents/hooks.json)
+  {
+    const enforced = [...sharedEnforced];
+    const gaps = [...sharedGaps];
+    const agyHooksFile = join(root, ".agents/hooks.json");
+    if (!existsSync(agyHooksFile)) {
+      addGap(
+        gaps,
+        "missing-pre-tool-use-config",
+        ".agents/hooks.json is missing; Antigravity PreToolUse guards are not configured.",
+      );
+    } else {
+      const parsed = readJsonSafe(agyHooksFile);
+      if (!parsed.ok) {
+        addGap(
+          gaps,
+          "invalid-pre-tool-use-config",
+          `.agents/hooks.json could not be parsed (${parsed.error}).`,
+        );
+      } else {
+        const pre = parsed.value?.["bloodtower-guards"]?.PreToolUse;
+        const missing = checkToolClassHooks(pre, ANTIGRAVITY_TOOL_CLASSES);
+        if (missing.length > 0) {
+          addGap(
+            gaps,
+            "incomplete-pre-tool-use-hooks",
+            `.agents/hooks.json does not wire run-guards.mjs for: ${missing.join(", ")}.`,
+          );
+        } else {
+          enforced.push("pre-tool-use:read", "pre-tool-use:write", "pre-tool-use:shell");
+        }
+      }
+    }
+    addGap(
+      gaps,
+      "interactive-only-policy",
+      "Antigravity is interactive-only in Bloodtower (AGENTS.md R3; no Hammer allowlist) and must not be dispatched unattended.",
+    );
+    providers.antigravity = {
+      provider: "antigravity",
+      sessionRecognized: PROVIDER_ENV_VARS.antigravity.length > 0,
+      sessionVars: [...PROVIDER_ENV_VARS.antigravity],
+      interactiveOnly: true,
+      enforced,
+      gaps,
+      unattendedReady: false,
+    };
+  }
+
+  return { sharedEnforced, sharedGaps, providers };
+};
+
+/**
+ * Checks whether `provider` has verified safeguard enforcement for unattended execution in `root`.
+ * Unknown providers fail closed (`unattendedReady: false`).
+ */
+export const checkUnattendedReadiness = (root, provider, options = {}) => {
+  const normalized = String(provider ?? "")
+    .trim()
+    .toLowerCase();
+  if (!AGENT_PROVIDERS.includes(normalized)) {
+    return {
+      provider: normalized || "(empty)",
+      sessionRecognized: false,
+      sessionVars: [],
+      interactiveOnly: false,
+      enforced: [],
+      gaps: [
+        {
+          code: "unsupported-provider",
+          message: `Unknown provider "${provider}" (supported: ${AGENT_PROVIDERS.join(", ")}). Unattended use refused.`,
+        },
+      ],
+      unattendedReady: false,
+    };
+  }
+  return auditSafeguards(root, options).providers[normalized];
+};
+
+const formatSafeguardReport = (audit) => {
+  const lines = [];
+  for (const name of AGENT_PROVIDERS) {
+    const info = audit.providers[name];
+    const status = info.unattendedReady ? "READY" : "BLOCKED";
+    lines.push(`${name}: ${status} (session vars: ${info.sessionVars.join(", ")})`);
+    lines.push(`  enforced: ${info.enforced.length > 0 ? info.enforced.join(", ") : "none"}`);
+    if (info.gaps.length === 0) {
+      lines.push("  gaps: none");
+    } else {
+      for (const gap of info.gaps) lines.push(`  gap [${gap.code}]: ${gap.message}`);
+    }
+  }
+  return lines.join("\n");
+};
+
+const isMain = () => {
+  try {
+    return realpathSync(process.argv[1] ?? "") === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+};
+
+if (isMain()) {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const args = process.argv.slice(2);
+  const asJson = args.includes("--json");
+  const unattendedIndex = args.indexOf("--unattended");
+
+  if (unattendedIndex !== -1) {
+    const provider = args[unattendedIndex + 1];
+    const report = checkUnattendedReadiness(root, provider);
+    if (asJson) {
+      console.log(JSON.stringify(report, null, 2));
+    } else if (report.unattendedReady) {
+      console.log(`${report.provider}: READY for unattended execution`);
+    } else {
+      console.error(`${report.provider}: BLOCKED for unattended execution`);
+      for (const gap of report.gaps) console.error(`  [${gap.code}] ${gap.message}`);
+    }
+    process.exit(report.unattendedReady ? 0 : 1);
+  }
+
+  if (args.includes("--safeguards")) {
+    const audit = auditSafeguards(root);
+    console.log(asJson ? JSON.stringify(audit, null, 2) : formatSafeguardReport(audit));
+    process.exit(0);
+  }
+
+  const result = checkAgentConfig(root);
   for (const problem of result.problems) console.error(problem);
   process.exit(result.ok ? 0 : 1);
 }

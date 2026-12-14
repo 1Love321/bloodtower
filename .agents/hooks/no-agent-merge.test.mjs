@@ -1,5 +1,5 @@
-// no-agent-merge (issue #977): inside an agent session, no merging a PR and no forced push or push
-// to main. Outside one (no CLAUDECODE, ANTIGRAVITY_AGENT or ANTIGRAVITY_CONVERSATION_ID) it allows all.
+// no-agent-merge (issues #977, #1070): inside an agent session (Claude, Codex, Antigravity), no
+// merging a PR and no forced push or push to main. Outside one it allows all.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { AGENT_ENV_VARS, PROVIDER_ENV_VARS, stripAgentEnv } from "../../scripts/agent-session.mjs";
 
 // The pre-commit hook runs these tests with GIT_DIR set; the guard's git calls must not follow it.
 for (const name of Object.keys(process.env)) {
@@ -16,7 +17,6 @@ for (const name of Object.keys(process.env)) {
 const HOOKS = dirname(fileURLToPath(import.meta.url));
 const BLOCKED = 2;
 const ALLOWED = 0;
-const AGENT_VARS = ["CLAUDECODE", "ANTIGRAVITY_AGENT", "ANTIGRAVITY_CONVERSATION_ID"];
 
 let tmp;
 let onMain;
@@ -44,10 +44,12 @@ before(() => {
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 /** Runs the guard on a shell command. `agent` names the agent variable to set, or none. */
-const guard = (command, { cwd = onBranch, agent = "CLAUDECODE" } = {}) => {
-  const env = { ...process.env };
-  for (const name of AGENT_VARS) delete env[name];
-  if (agent) env[agent] = "1";
+const guard = (
+  command,
+  { cwd = onBranch, agent = "CLAUDECODE", value = "1", extraEnv = {} } = {},
+) => {
+  const env = { ...stripAgentEnv(process.env), ...extraEnv };
+  if (agent) env[agent] = value;
   return spawnSync(process.execPath, [join(HOOKS, "no-agent-merge.mjs")], {
     input: JSON.stringify({ tool_name: "Bash", cwd, tool_input: { command } }),
     encoding: "utf8",
@@ -249,9 +251,27 @@ describe("no-agent-merge outside an agent session", () => {
     });
   }
 
-  it("treats each agent variable as a session", () => {
-    for (const agent of AGENT_VARS) {
-      assert.equal(status("gh pr merge 12", { agent }), BLOCKED, agent);
+  it("allows human sessions even with config or credential variables set", () => {
+    const extraEnv = {
+      CODEX_HOME: "/Users/bob/.codex",
+      OPENAI_API_KEY: "sk-test",
+      CLAUDE_AGENT_SDK_VERSION: "0.2.0",
+      CI: "true",
+    };
+    assert.equal(status("gh pr merge 12 --squash", { agent: null, extraEnv }), ALLOWED);
+    assert.equal(
+      status("git push --force origin plan/12-example", { agent: null, extraEnv }),
+      ALLOWED,
+    );
+  });
+
+  it("treats every verified Claude, Codex, and Antigravity session variable as an agent session", () => {
+    for (const agent of AGENT_ENV_VARS) {
+      assert.equal(status("gh pr merge 12", { agent }), BLOCKED, `gh pr merge for ${agent}`);
+      assert.equal(status("git push origin main", { agent }), BLOCKED, `push main for ${agent}`);
+    }
+    for (const agent of PROVIDER_ENV_VARS.codex) {
+      assert.equal(status("gh pr merge 12", { agent, value: "" }), BLOCKED, `empty ${agent}`);
     }
   });
 });

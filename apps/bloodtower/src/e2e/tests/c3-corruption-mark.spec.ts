@@ -161,15 +161,23 @@ test.describe("CU/10 the corruption mark on the band", { tag: "@ipad-only" }, ()
         0,
       );
 
-      // EV-07: the band is one row at 1920x1080 and the mark is inside the viewport.
+      // EV-07: the v4.1 top status strip is one row at 1920x1080 and the mark sits inside its side-rail hero panel within the viewport.
       const bandBox = await band.boundingBox();
+      const panelBox = await band.locator('[data-hero-panel="hero-b"]').boundingBox();
       const markBox = await mark.boundingBox();
       expect(bandBox?.height).toBeLessThanOrEqual(72);
+      expect(panelBox).not.toBeNull();
       expect(markBox).not.toBeNull();
       expect(markBox?.width).toBeGreaterThan(8);
-      expect(markBox?.x ?? 0).toBeGreaterThanOrEqual(bandBox?.x ?? 0);
+      expect(markBox?.x ?? 0).toBeGreaterThanOrEqual(0);
       expect((markBox?.x ?? 0) + (markBox?.width ?? 0)).toBeLessThanOrEqual(1920);
-      const overflow = await band.evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(markBox?.x ?? 0).toBeGreaterThanOrEqual((panelBox?.x ?? 0) - 1);
+      expect((markBox?.x ?? 0) + (markBox?.width ?? 0)).toBeLessThanOrEqual(
+        (panelBox?.x ?? 0) + (panelBox?.width ?? 0) + 1,
+      );
+      const overflow = await board.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
       expect(overflow).toBeLessThanOrEqual(0);
       await shot(board, testInfo, "ev07-board-band");
 

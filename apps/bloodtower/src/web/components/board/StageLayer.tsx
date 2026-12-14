@@ -3,7 +3,8 @@
 import type { Pool, Presentation, RuntimeAsset, RuntimePack } from "@dark-tower/pack-core";
 import { type StageErrorCode, type StageLibrary, StagePlayer } from "@dark-tower/stage-player";
 import type { StageBeatView } from "bloodtower-protocols";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { reportAudioStartRefused } from "../../lib/audio/audioError.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { pageServerOrigin } from "../../lib/serverOrigin.ts";
@@ -22,6 +23,35 @@ import { pageServerOrigin } from "../../lib/serverOrigin.ts";
  */
 
 export const STAGE_MANIFEST_LOAD = "stage-manifest-load";
+
+/**
+ * Active v4.1 art-frame slot registered by `BoardFrame` (#1056). When present, `StageLayer`
+ * portals its `StagePlayer` directly inside the 1312x738 bronze frame instead of behind the full
+ * viewport, without mounting a second `StagePlayer` or interrupting audio.
+ */
+let stageSlot: HTMLElement | null = null;
+const slotListeners = new Set<() => void>();
+
+export function registerStageSlot(element: HTMLElement | null): void {
+  if (stageSlot === element) return;
+  stageSlot = element;
+  for (const listener of slotListeners) listener();
+}
+
+export function unregisterStageSlot(element: HTMLElement | null): void {
+  if (!element || stageSlot !== element) return;
+  stageSlot = null;
+  for (const listener of slotListeners) listener();
+}
+
+const subscribeStageSlot = (listener: () => void) => {
+  slotListeners.add(listener);
+  return () => {
+    slotListeners.delete(listener);
+  };
+};
+const getStageSlot = () => stageSlot;
+const getServerStageSlot = () => null;
 
 type Loaded = { packId: string; manifest: RuntimePack } | null;
 
@@ -158,9 +188,15 @@ export function StageLayer({ stage, muted }: { stage: StageBeatView | null; mute
     [library, seq],
   );
 
+  const slot = useSyncExternalStore(subscribeStageSlot, getStageSlot, getServerStageSlot);
+
   if (!stage || !pinned || loaded?.packId !== stage.packId) return null;
-  return (
-    <div className="bt-stage-layer" data-beat={stage.beat} data-binding={stage.binding ?? ""}>
+  const layer = (
+    <div
+      className={slot ? "bt-stage-layer bt-stage-layer--framed" : "bt-stage-layer"}
+      data-beat={stage.beat}
+      data-binding={stage.binding ?? ""}
+    >
       <StagePlayer
         library={pinned}
         beat={{ id: stage.beat, ref: stage.ref ?? undefined, key: stage.seq }}
@@ -179,4 +215,5 @@ export function StageLayer({ stage, muted }: { stage: StageBeatView | null; mute
       />
     </div>
   );
+  return slot ? createPortal(layer, slot) : layer;
 }

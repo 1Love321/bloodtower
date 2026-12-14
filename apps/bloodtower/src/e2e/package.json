@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "e2e": "playwright test",
+    "e2e:target": "node ../../../../scripts/e2e-target.mjs",
     "e2e:install": "playwright install chromium webkit",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --dir unit"
