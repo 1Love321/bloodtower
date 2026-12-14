@@ -2851,12 +2851,6 @@
   transform: translate(-50%, -50%);
 }
 
-/* C5/09: the last choice and the ending's lines, a wide centred card (mockup `.bt-frame`, 80%). */
-.bt-board[data-board-mode="play"] > .bt-dialog-frame.bt-last-choice {
-  width: 74%;
-  text-align: center;
-}
-
 .bt-last-choice__line {
   margin: 0.6rem 0;
   font-size: 1.6em;
@@ -3377,24 +3371,6 @@
   border: 0;
 }
 
-/* C4/09 (UI-026): the battle is the foe panel and the heroes on a Scroll, centred in the move layer. */
-.bt-board[data-board-layer="move"] > .bt-battle {
-  position: absolute;
-  top: 54%;
-  left: 50%;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: min(74%, 1426px);
-  transform: translate(-50%, -50%);
-}
-
-/* C4/09 mockup: the frame spans the layer, as wide as the mockup draws it. */
-.bt-board[data-board-layer="move"] > .bt-battle > .bt-dialog-frame {
-  width: 100%;
-}
-
 .bt-foe-panel {
   display: flex;
   flex-direction: column;
@@ -3520,11 +3496,7 @@
   opacity: 0.45;
 }
 
-/* C5/08 mockup: his battle is one card 80% of the board, the strength line and its bar on one row. */
-.bt-board[data-board-layer="move"] > .bt-battle[data-boss] {
-  width: 80%;
-}
-
+/* C5/08 mockup: his strength line and its bar sit on one row. */
 /* His paintings are 16:9; the box takes their shape, so the wide card cuts nothing off them. */
 .bt-foe-panel[data-foe-phase] .bt-foe-painting {
   flex: 0 0 auto;
@@ -3643,22 +3615,6 @@
   gap: 0.4rem;
   align-items: baseline;
   padding: 0;
-}
-
-/* C4/12 (DEC-583): the Tomb's map and view, side by side under the threat bar. */
-.bt-board > .bt-tomb {
-  position: absolute;
-  top: 13%;
-  right: 5%;
-  bottom: 4%;
-  left: 5%;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 0;
-  color: var(--bt-parchment, #e8dcc0);
-  text-align: center;
 }
 
 .bt-tomb p {
@@ -4645,4 +4601,360 @@
     opacity: 0.85;
     transform: none;
   }
+}
+
+/* ==========================================================================
+   Scenes inside the v4.1 art (#1057). The art is 1312u x 738u and type never
+   drops below 28px, so every scene takes its size from the art (flex and --u),
+   not from the viewport, and its pictures give up height before its words.
+   ========================================================================== */
+
+/* The threat bar keeps the top of the art: the cards sit under it. */
+.bt-board .bt-v4-art-content:has(> .bt-threat):has(> :is(.bt-tomb, .bt-battle, .bt-dialog-frame)) {
+  box-sizing: border-box;
+  padding-top: calc(var(--bt-v4-type) * 1.3 + 8px);
+}
+
+.bt-v4-art-content > .bt-threat {
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.bt-board .bt-v4-art-content > :is(.bt-tomb, .bt-battle) {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  width: calc(100% - 16 * var(--u));
+  min-height: 0;
+  max-height: calc(100% - 8 * var(--u));
+  font-size: var(--bt-v4-type);
+  line-height: 1.25;
+}
+
+.bt-board .bt-v4-art-content > .bt-tomb {
+  flex: 1 1 0;
+  color: var(--bt-parchment, #e8dcc0);
+  text-align: center;
+}
+
+.bt-board .bt-v4-art-content .bt-dialog-frame {
+  --bt-dialog-frame-width: calc(24 * var(--u));
+  box-sizing: border-box;
+  padding: calc(2 * var(--u)) calc(8 * var(--u));
+  font-size: var(--bt-v4-type);
+  line-height: 1.25;
+}
+
+.bt-board
+  .bt-v4-art-content
+  :is(.bt-tomb, .bt-battle, .bt-dialog-frame)
+  :is(p, .bt-label, .bt-caption, .bt-chip, .bt-row, .bt-tomb-cell) {
+  margin-block: 0;
+  font-size: var(--bt-v4-type);
+  line-height: 1.25;
+}
+
+/* Tomb and Tower: the framed page fills the art, the two halves take what the words leave. */
+.bt-board .bt-v4-art-content .bt-tomb > .bt-tomb-page {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+  max-height: 100%;
+}
+
+/*
+ * Type never drops below 28px, so on a screen smaller than the TV the strip needs more than its
+ * 1340u: it widens over the empty corners (the rails sit under it) and the rails keep their place.
+ */
+.bt-board.bt-board--v4 > .bt-band.bt-v4-strip,
+.bt-board.bt-board--v4[data-board-layer="move"] > .bt-band.bt-v4-strip {
+  --bt-v4-strip-w: max(calc(1340 * var(--u)), min(100vw - 24px, 1200px));
+  left: calc(50% - var(--bt-v4-strip-w) / 2);
+  width: var(--bt-v4-strip-w);
+}
+
+.bt-board .bt-v4-strip .bt-v4-rail--left {
+  left: calc((var(--bt-v4-strip-w) - 1340 * var(--u)) / 2 - 276 * var(--u));
+}
+
+.bt-board .bt-v4-strip .bt-v4-rail--right {
+  right: calc((var(--bt-v4-strip-w) - 1340 * var(--u)) / 2 - 276 * var(--u));
+}
+
+/* A chapter title too long even then gives up its tail, never the day's numbers. */
+.bt-board .bt-v4-strip .bt-v4-strip-chapter {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The Tower mark hangs in the card's corner, so it costs no height. */
+.bt-board .bt-v4-art-content :is(.bt-tomb-page, .bt-foe-panel) {
+  position: relative;
+}
+
+.bt-board .bt-v4-art-content :is(.bt-tomb-page, .bt-foe-panel) > .bt-tower-band {
+  position: absolute;
+  top: 0;
+  right: 0;
+  margin: 0;
+}
+
+.bt-board .bt-v4-art-content :is(.bt-tomb-page, .bt-foe-panel) > .bt-tower-band svg {
+  width: calc(30 * var(--u));
+  height: calc(40 * var(--u));
+}
+
+.bt-board .bt-v4-art-content .bt-tomb-halves {
+  flex: 1 1 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: calc(16 * var(--u));
+  min-height: 0;
+}
+
+/* A battle's panel needs the wider half: the level's three rooms fit the narrower one. */
+.bt-board .bt-v4-art-content .bt-tower[data-tower-state="battle"] .bt-tomb-halves {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+.bt-board .bt-v4-art-content .bt-tomb-map {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+}
+
+.bt-board .bt-v4-art-content .bt-tomb-map .bt-tomb-grid {
+  flex: 0 1 calc(400 * var(--u));
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  gap: calc(4 * var(--u));
+  min-height: 0;
+}
+
+.bt-board .bt-v4-art-content .bt-tomb-view {
+  justify-content: center;
+  gap: calc(4 * var(--u));
+  overflow: hidden;
+}
+
+.bt-board .bt-v4-art-content .bt-tomb-view > * {
+  min-height: 0;
+}
+
+.bt-board .bt-v4-art-content .bt-tomb-pan {
+  flex: 0 1 auto;
+  max-height: 100%;
+}
+
+.bt-board .bt-v4-art-content .bt-tomb-view :is(.bt-tomb-still, .bt-tower-room-art) {
+  flex: 1 1 0;
+  width: 100%;
+  height: auto;
+  max-height: calc(320 * var(--u));
+  object-fit: cover;
+}
+
+.bt-board .bt-v4-art-content .bt-tower-painting {
+  flex: 1 1 0;
+  height: auto;
+}
+
+.bt-board .bt-v4-art-content [data-signet-reveal] {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+}
+
+.bt-board .bt-v4-art-content [data-signet-reveal] .bt-tomb-item {
+  flex: 1 1 0;
+  width: auto;
+  max-width: 100%;
+  min-height: 0;
+}
+
+/* A trap lists every hero: two to a row, name and hit points on one line. */
+.bt-board .bt-v4-art-content .bt-tomb-view[data-view="trap"] > .bt-list,
+.bt-board .bt-v4-art-content .bt-tower-group .bt-list {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: calc(8 * var(--u));
+}
+
+.bt-board .bt-v4-art-content .bt-tomb .bt-hero-row,
+.bt-board .bt-v4-art-content .bt-tomb-view[data-view="trap"] > .bt-list > .bt-row {
+  gap: calc(8 * var(--u));
+  padding: 0;
+  font-size: var(--bt-v4-type);
+}
+
+.bt-board .bt-v4-art-content .bt-tomb .bt-row__main {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: calc(8 * var(--u));
+}
+
+.bt-board .bt-v4-art-content .bt-tomb .bt-hero-icon {
+  display: none;
+}
+
+.bt-board .bt-v4-art-content [data-tower-line="trap"] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: calc(8 * var(--u));
+}
+
+.bt-board .bt-v4-art-content .bt-tower-chart {
+  flex: 1 1 0;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  aspect-ratio: auto;
+  padding-inline: calc(8 * var(--u));
+}
+
+.bt-board .bt-v4-art-content .bt-tower-map .bt-tomb-cell {
+  min-height: calc(64 * var(--u));
+}
+
+.bt-board .bt-v4-art-content .bt-tower-group {
+  margin-top: calc(4 * var(--u));
+}
+
+/* Battle: the painting beside the facts, the heroes two to a row. */
+.bt-board .bt-v4-art-content > .bt-battle > .bt-dialog-frame {
+  width: 100%;
+  min-height: 0;
+  max-height: 100%;
+}
+
+.bt-board .bt-v4-art-content .bt-foe-panel {
+  gap: calc(4 * var(--u));
+}
+
+.bt-board .bt-v4-art-content .bt-foe-halves {
+  gap: calc(16 * var(--u));
+}
+
+.bt-board .bt-v4-art-content .bt-foe-panel .bt-foe-painting {
+  flex: 0 0 auto;
+  height: calc(170 * var(--u));
+  aspect-ratio: 16 / 9;
+}
+
+.bt-board .bt-v4-art-content .bt-foe-panel .bt-foe-traits {
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+.bt-board .bt-v4-art-content .bt-foe-panel .bt-foe-strength-row {
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+}
+
+.bt-board .bt-v4-art-content .bt-foe-panel .bt-foe-bar {
+  flex: 1;
+  min-width: calc(80 * var(--u));
+}
+
+.bt-board .bt-v4-art-content .bt-foe-panel :is(.bt-foe-strength, .bt-foe-sub, .bt-foe-heading p) {
+  margin: 0;
+  font-size: var(--bt-v4-type);
+  line-height: 1.25;
+}
+
+.bt-board .bt-v4-art-content .bt-foe-panel [data-foe-caption] {
+  font-size: var(--bt-v4-type);
+}
+
+.bt-board .bt-v4-art-content .bt-foe-heroes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: calc(16 * var(--u));
+}
+
+.bt-board .bt-v4-art-content .bt-foe-panel .bt-foe-hero {
+  gap: calc(8 * var(--u));
+  padding: 0;
+  font-size: var(--bt-v4-type);
+}
+
+.bt-board .bt-v4-art-content :is(.bt-battle-lines, .bt-battle-end) {
+  gap: 0;
+  margin-top: calc(4 * var(--u));
+}
+
+/* A battle in the view half: a small painting, and the lines run together. */
+.bt-board .bt-v4-art-content .bt-tomb-view .bt-battle {
+  min-height: 0;
+}
+
+.bt-board .bt-v4-art-content .bt-tomb-view .bt-foe-panel .bt-foe-painting {
+  height: calc(90 * var(--u));
+}
+
+/* The strength line takes the panel's full width, under the painting and the foe's name. */
+.bt-board .bt-v4-art-content .bt-tomb-view .bt-foe-halves {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  row-gap: 0;
+}
+
+.bt-board .bt-v4-art-content .bt-tomb-view .bt-foe-facts {
+  display: contents;
+}
+
+.bt-board .bt-v4-art-content .bt-tomb-view .bt-foe-painting {
+  grid-area: 1 / 1 / span 2;
+}
+
+.bt-board .bt-v4-art-content .bt-tomb-view .bt-foe-strength-row {
+  grid-column: 1 / -1;
+}
+
+/* In the Tomb's battle the line "Something wakes" heads the view, so the label steps aside. */
+.bt-board
+  .bt-v4-art-content
+  .bt-tomb[data-tomb-state="battle"]
+  .bt-tomb-half
+  + .bt-tomb-half
+  > .bt-label {
+  display: none;
+}
+
+/* Vote and outcome cards stay inside the art; a painting gives up height to the words. */
+.bt-board .bt-v4-art-content > .bt-dialog-frame {
+  max-width: calc(100% - 32 * var(--u));
+  max-height: calc(100% - 16 * var(--u));
+}
+
+.bt-board .bt-v4-art-content > .bt-dialog-frame.bt-last-choice {
+  width: 84%;
+  text-align: center;
+}
+
+.bt-board .bt-v4-art-content > .bt-dialog-frame [data-painting] {
+  max-height: calc(360 * var(--u));
+  object-fit: cover;
+}
+
+.bt-board .bt-v4-art-content .bt-last-choice__line {
+  font-size: var(--bt-v4-type-title);
+}
+
+.bt-board .bt-v4-art-content .bt-last-choice .bt-row {
+  padding-block: 0;
+}
+
+.bt-board .bt-v4-art-content .bt-last-choice .bt-row__title {
+  font-size: var(--bt-v4-type);
 }
