@@ -49,12 +49,26 @@ Steps:
 1. **Tools.** Node, pnpm and git-lfs. A missing one, or one that is there but fails to run (its real error is shown), stops the run before anything changes. An older Node is a warning.
 2. **Folders.** Makes `work/`, `data/`, `asset-studio-work/`, `packs-src/` and `packs/` when missing; leaves existing ones alone.
 3. **Repos.** Clones `bpaksi/bloodtower` into `bloodtower/`, the three `bpaksi/bloodtower-pack-*` repos into `packs-src/`, and `bpaksi/asset-studio` into `asset-studio/`, then runs `git lfs pull` in each pack repo. A repo already there is fetched and, when clean and only behind, fast-forwarded. It is never reset, checked out or merged. It is skipped and reported when it has uncommitted or untracked changes, unpushed commits, a branch with no upstream, a detached HEAD or a diverged branch, when it is not the expected repo, or when it is the checkout the command runs from. The dry run applies the same rules against the upstream as last fetched. A git error in one repo is reported and that repo is skipped; the run goes on. A clone that fails after making its folder removes that folder.
-4. **Install.** `pnpm install --frozen-lockfile` in `bloodtower/` and `asset-studio/`.
+4. **Install.** `pnpm install --frozen-lockfile` in `bloodtower/` and `asset-studio/`, then `pnpm run build` in `asset-studio/`.
 5. **Packs.** Release-compiles base, ruined-keep and dracula with pack-core's `compilePack` into `packs/<pack id>/`. A pack that fails (a draft asset, missing media) is reported and the others still compile. A skipped pack repo is not compiled (nor are the stories when the base repo is skipped), so its compiled pack stays as it was.
-6. **Env template.** Writes `bloodtower.env.example` with `BLOODTOWER_HOME`, `PACKS_DIR`, `ARTDESIGN_PACKS_ROOT` and `PACK_STUDIO_RENDERER` pointing under the root, plus `GAMEFOUNDRY_URL='http://127.0.0.1:8000'` (the optional Gamefoundry service, below), only when the file is missing. Values are single-quoted, so a root with a space works in a shell profile. Paths and a local URL only; it never holds a secret. It never overwrites an existing file: on a machine that already has one, rename `GAMEFOUNDRY_PACKS_ROOT` to `ARTDESIGN_PACKS_ROOT` and add `GAMEFOUNDRY_URL='http://127.0.0.1:8000'` by hand.
+6. **Env template.** Writes `bloodtower.env.example` with `BLOODTOWER_HOME`, `PACKS_DIR`, `ARTDESIGN_PACKS_ROOT` and `PACK_STUDIO_RENDERER` (the renderer program, below) pointing under the root, plus `GAMEFOUNDRY_URL='http://127.0.0.1:8000'` (the optional Gamefoundry service, below), only when the file is missing. Values are single-quoted, so a root with a space works in a shell profile. Paths and a local URL only; it never holds a secret. It never overwrites an existing file: on a machine that already has one, rename `GAMEFOUNDRY_PACKS_ROOT` to `ARTDESIGN_PACKS_ROOT` and add `GAMEFOUNDRY_URL='http://127.0.0.1:8000'` by hand.
 7. **Table.** Warns when port 4787 (Bloodtower), 3000 (the web page in `pnpm dev`) or 4799 (artdesign, `apps/artdesign`) is busy, or when `bloodtower/` has no build yet. Then prints how to start Bloodtower and artdesign (`pnpm --dir apps/artdesign dev`), and what the TV (`/board`) and the iPads (`/join`) open.
 
-It exits non-zero for no root, a missing or broken tool, a failed clone, fetch, git query, `git lfs pull`, install or release compile. Skipped repos and warnings do not fail it. The end of the output lists every skipped repo with its reason and every error again. A rerun with nothing new upstream and nothing skipped ends with "Nothing changed." A port that cannot be checked (EACCES, say) is a warning with its error, not "busy". `--root` needs a folder: `--root --dry-run` is refused.
+It exits non-zero for no root, a missing or broken tool, a failed clone, fetch, git query, `git lfs pull`, install, build or release compile. Skipped repos and warnings do not fail it. The end of the output lists every skipped repo with its reason and every error again. A rerun with nothing new upstream and nothing skipped ends with "Nothing changed." A port that cannot be checked (EACCES, say) is a warning with its error, not "busy". `--root` needs a folder: `--root --dry-run` is refused.
+
+### The renderer (`PACK_STUDIO_RENDERER`)
+
+artdesign's Render and `pnpm assets:render` run it once per asset, as `<program> <request.json> [--ai]`. It is `bloodtower/packages/pack-core/src/studio/asset-studio-renderer.ts` (Node 22.18 or newer runs it as it is). A machine whose `bloodtower.env.example` still names the `asset-studio/` folder changes that line by hand.
+
+It runs the built asset-studio CLI from `ASSET_STUDIO_DIR`, or else from `asset-studio/` beside the checkout it is in, in a new temporary work folder each time. So every call is a new take (no reuse of asset-studio's voice cache), and the author's own work folder is not touched. A render calls a real provider with your own `GEMINI_API_KEY` and can cost money.
+
+| Asset | Without `--ai` | With `--ai` |
+| --- | --- | --- |
+| Voice line | Spoken by its character's voice (needs `ffmpeg` off macOS) | the same |
+| Picture, portrait | Made from your master `<pack>/masters/<id>.png` (or `.jpg`, `.jpeg`, `.webp`), at its size | Painted from the asset's `prompt` (else `lore`) |
+| Mouth set | Made from your master | Refused |
+| Sound, ambient, music | Made from your master `<pack>/masters/<id>.<ext>` | the same |
+| Glow mask | Your hand-placed mask (the renderer is not run) | Painted over the picture |
 
 ### Gamefoundry (optional Docker service)
 

@@ -331,6 +331,7 @@ describe("setupMachine", () => {
       assert.match(result.text, new RegExp(`${folder}/`));
     }
     assert.match(result.text, /pnpm install/);
+    assert.match(result.text, /pnpm run build in asset-studio/);
     assert.match(result.text, /git lfs pull/);
     assert.match(result.text, /release compile/);
     assert.match(result.text, new RegExp(ENV_TEMPLATE.replace(".", "\\.")));
@@ -382,12 +383,27 @@ describe("setupMachine", () => {
         lfs.map((call) => call.cwd).sort(),
         PACK_REPOS.map(({ dir }) => join(root, dir)).sort(),
       );
-      const installs = result.calls.filter((call) => call.command === "pnpm");
+      const installs = result.calls.filter(
+        (call) => call.command === "pnpm" && call.args[0] === "install",
+      );
       assert.deepEqual(
         installs.map((call) => call.cwd).sort(),
         [join(root, "asset-studio"), join(root, "bloodtower")].sort(),
       );
-      for (const call of installs) assert.equal(call.args[0], "install");
+    });
+
+    test("builds asset-studio after its install, and nothing else", () => {
+      const pnpm = result.calls
+        .filter((call) => call.command === "pnpm")
+        .map((call) => [call.args.join(" "), call.cwd]);
+      assert.deepEqual(
+        pnpm.filter(([args]) => args === "run build"),
+        [["run build", join(root, "asset-studio")]],
+      );
+      assert.ok(
+        pnpm.findIndex(([args]) => args === "run build") >
+          pnpm.findIndex(([, cwd]) => cwd === join(root, "asset-studio")),
+      );
     });
 
     test("release-compiles every pack into packs/<pack id>/", () => {
@@ -401,7 +417,13 @@ describe("setupMachine", () => {
       assert.match(text, new RegExp(`^BLOODTOWER_HOME='${root}'$`, "m"));
       assert.match(text, new RegExp(`^PACKS_DIR='${join(root, "packs")}'$`, "m"));
       assert.match(text, new RegExp(`^ARTDESIGN_PACKS_ROOT='${join(root, "packs-src")}'$`, "m"));
-      assert.match(text, new RegExp(`^PACK_STUDIO_RENDERER='${join(root, "asset-studio")}'$`, "m"));
+      const renderer = "packages/pack-core/src/studio/asset-studio-renderer.ts";
+      assert.match(
+        text,
+        new RegExp(`^PACK_STUDIO_RENDERER='${join(root, "bloodtower", renderer)}'$`, "m"),
+      );
+      // The path in the cloned checkout is this repo's adapter, which must be runnable as it is.
+      assert.ok(statSync(join(repoRoot, renderer)).mode & 0o100, "the adapter is executable");
       assert.match(text, /^GAMEFOUNDRY_URL='http:\/\/127\.0\.0\.1:8000'$/m);
       assert.doesNotMatch(text, /GAMEFOUNDRY_PACKS_ROOT/);
     });
@@ -716,6 +738,17 @@ describe("setupMachine", () => {
     });
     assert.equal(result.exitCode, 1);
     assert.match(result.text, /install broke/);
+  });
+
+  test("a failed asset-studio build exits non-zero", async () => {
+    const root = join(freshDir("build"), "home");
+    const result = await run(root, remotes, {
+      exec: (_command, args) => {
+        if (args.join(" ") === "run build") throw new Error("build broke");
+      },
+    });
+    assert.equal(result.exitCode, 1);
+    assert.match(result.text, /error: pnpm run build in asset-studio failed: build broke/);
   });
 
   for (const tool of ["node", "pnpm", "git-lfs"]) {
