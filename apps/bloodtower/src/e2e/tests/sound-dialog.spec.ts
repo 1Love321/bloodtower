@@ -19,26 +19,26 @@ test(
       const board = await context.newPage();
       await board.goto("/", { waitUntil: "domcontentloaded" });
       await expect(board.locator('[data-screen="title"]')).toBeVisible();
-      await expect(board.locator("[data-sound-dialog]")).toHaveCount(0);
+      const dialog = board.locator("[data-sound-dialog]");
+      await expect(dialog).toHaveCount(0);
 
       await test.step("Sound on the landing opens the dialog and stays on /", async () => {
         await board.locator('[data-action="sound"]').click();
         await expect(board).toHaveURL(/\/$/);
-        const dialog = board.locator("[data-sound-dialog]");
         await expect(dialog).toBeVisible();
         await expect(dialog.getByRole("slider")).toHaveCount(3);
-        await expect(dialog.getByRole("button", { name: "Test" })).toHaveCount(3);
+        await expect(dialog.getByRole("button", { name: "Test", exact: true })).toHaveCount(3);
         await expect(board.getByText("Pick Game")).toHaveCount(0);
       });
 
       await test.step("a slider change is saved on this Mac", async () => {
-        await board.locator("#bt-sound-music").fill("35");
-        await expect(board.locator("#bt-sound-music")).toHaveValue("35");
+        await dialog.locator("#bt-sound-music").fill("35");
+        await expect(dialog.locator("#bt-sound-music")).toHaveValue("35");
       });
 
       await test.step("Continue closes the dialog", async () => {
-        await board.getByRole("button", { name: "Continue" }).click();
-        await expect(board.locator("[data-sound-dialog]")).toHaveCount(0);
+        await dialog.getByRole("button", { name: "Continue", exact: true }).click();
+        await expect(dialog).toHaveCount(0);
         await expect(board).toHaveURL(/\/$/);
       });
 
@@ -46,8 +46,8 @@ test(
         await board.reload({ waitUntil: "domcontentloaded" });
         await expect(board.locator('[data-screen="title"]')).toBeVisible();
         await board.locator('[data-action="sound"]').click();
-        await expect(board.locator("[data-sound-dialog]")).toBeVisible();
-        await expect(board.locator("#bt-sound-music")).toHaveValue("35");
+        await expect(dialog).toBeVisible();
+        await expect(dialog.locator("#bt-sound-music")).toHaveValue("35");
       });
     } finally {
       for (const context of contexts) await context.close().catch(() => undefined);
@@ -103,7 +103,9 @@ test(
           for (const a of el.getAnimations()) a.finish();
         });
         await expect(frame).toBeInViewport({ ratio: 1 });
-        await expect(board.getByRole("button", { name: "Continue" })).toBeInViewport({ ratio: 1 });
+        await expect(frame.getByRole("button", { name: "Continue", exact: true })).toBeInViewport({
+          ratio: 1,
+        });
         const overflow = await board.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
         );
