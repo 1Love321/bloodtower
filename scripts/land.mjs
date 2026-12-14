@@ -10,9 +10,9 @@
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { isAgentSession } from "./agent-session.mjs";
 
 const MAIN = "main";
-const AGENT_ENV_VARS = ["CLAUDECODE", "ANTIGRAVITY_AGENT", "ANTIGRAVITY_CONVERSATION_ID"];
 
 /** The worktree path that has `branch` checked out, other than `cwd`, or undefined. */
 export const worktreeOf = (cwd, branch) => {
@@ -52,7 +52,7 @@ export const land = ({ cwd, branch, runCheck, env = process.env }) => {
   };
   const dirtyIn = (dir) => gitIn(dir, "status", "--porcelain", "--untracked-files=no") !== "";
 
-  if (AGENT_ENV_VARS.some((name) => name in env)) {
+  if (isAgentSession(env)) {
     throw new Error(
       "Merging to main is Bob's to do. Run this in your own terminal, not in an agent session.",
     );

@@ -1,6 +1,14 @@
 # Git hooks, installed into `.git/hooks` by `pnpm install` (the root `prepare` script).
 pre-commit:
   commands:
+    agent-commit-guard:
+      # In an agent session (Claude, Codex, Antigravity): refuse direct commits on main and
+      # staged apps/*/intent/** or .env* files (.agents/hooks/pre-commit-guard.mjs). Backs up
+      # PreToolUse guards for tools that run no PreToolUse hooks.
+      # Lefthook 2.2.2 skips pre-commit commands when the staged diff against HEAD is empty, so
+      # commit-msg below runs the same guard unconditionally (with MERGE_HEAD present on clean
+      # auto-commit merges too; Git runs pre-merge-commit before writing MERGE_HEAD).
+      run: node .agents/hooks/pre-commit-guard.mjs
     gitleaks:
       # Every commit, including docs-only. Staged changes, default rules.
       # scripts/gitleaks-protect.mjs uses gitleaks 8.30.1 on PATH or downloads that release.
@@ -20,14 +28,23 @@ pre-commit:
         - "design/game-design/*.md"
         - "design/game-design/**/*.md"
       run: pnpm check:cards
+commit-msg:
+  commands:
+    agent-commit-guard:
+      # Runs on every git commit and git merge (after Git writes MERGE_HEAD) even when
+      # `git diff --cached` against HEAD is empty: conflicted merge keeping HEAD's side with an
+      # unstaged incoming protected file, `git merge -s ours` (with or without --no-commit), and
+      # `git commit --allow-empty` on main. Covers Lefthook 2.2.2's empty-staged-diff pre-commit skip.
+      run: node .agents/hooks/pre-commit-guard.mjs
 pre-push:
   commands:
     no-agent-merge:
-      # In an agent session: refuse a push to main and a push that is not a fast-forward
-      # (scripts/pre-push-guard.mjs). Git passes the refs being pushed on stdin.
+      # In an agent session (Claude, Codex, Antigravity via scripts/agent-session.mjs): refuse a
+      # push to main and a push that is not a fast-forward (scripts/pre-push-guard.mjs). Git passes
+      # the refs being pushed on stdin.
       # Lefthook 2.2.2 skips every pre-push command when `git diff HEAD @{push}` is empty, and no
       # option turns that off. So this misses a push made while HEAD matches its upstream, such as
       # `git push origin HEAD:main` right after pushing the branch; the no-agent-merge PreToolUse
-      # guard still blocks that in Claude Code and Antigravity.
+      # guard still blocks that in Claude Code and Antigravity (Codex has no PreToolUse config yet).
       use_stdin: true
       run: node scripts/pre-push-guard.mjs
