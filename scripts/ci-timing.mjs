@@ -808,8 +808,21 @@ export const analyzeRun = ({
           )
         : null;
 
+    // Job metadata survives even when gh returns only part of the log.
+    const missingCounts = [];
+    for (const { name } of activeJobs) {
+      if (name === "suite") {
+        if (!nodeSummary) missingCounts.push("suite (node --test)");
+        if (!vitestSummary) missingCounts.push("suite (Vitest)");
+      } else if (/^e2e \(\d+\)$/.test(name) || name === "artdesign-e2e") {
+        if (!parsedLogs.shards.some((s) => s.jobName === name && s.listed != null))
+          missingCounts.push(name);
+      }
+    }
+    for (const name of missingCounts) missingData.push(`Missing test counts for ${name}.`);
+
     const btE2e =
-      e2eShards.length > 0
+      e2eShards.length > 0 && !missingCounts.some((name) => name.startsWith("e2e ("))
         ? e2eShards.reduce(
             (acc, s) => ({
               listed: acc.listed + (s.listed ?? 0),
@@ -822,21 +835,23 @@ export const analyzeRun = ({
           )
         : null;
 
-    const adE2e = artdesignE2e
-      ? {
-          listed: artdesignE2e.listed ?? 0,
-          passed: artdesignE2e.passed,
-          failed: artdesignE2e.failed,
-          skipped: artdesignE2e.skipped,
-          flaky: artdesignE2e.flaky,
-        }
-      : null;
+    const adE2e =
+      artdesignE2e?.listed != null
+        ? {
+            listed: artdesignE2e.listed ?? 0,
+            passed: artdesignE2e.passed,
+            failed: artdesignE2e.failed,
+            skipped: artdesignE2e.skipped,
+            flaky: artdesignE2e.flaky,
+          }
+        : null;
 
-    const grandTotal =
-      (nodeSummary?.total ?? 0) +
-      (vitestSummary?.total ?? 0) +
-      (btE2e?.listed ?? 0) +
-      (adE2e?.listed ?? 0);
+    const grandTotal = missingCounts.length
+      ? null
+      : (nodeSummary?.total ?? 0) +
+        (vitestSummary?.total ?? 0) +
+        (btE2e?.listed ?? 0) +
+        (adE2e?.listed ?? 0);
 
     testCounts = {
       nodeTests: nodeSummary,
@@ -1048,7 +1063,11 @@ export const compareReports = (beforeRuns, afterRuns) => {
     },
     slowestSpecDeltas,
     testCountParity: {
-      ok: countDrops.length === 0,
+      ok: countDrops.length
+        ? false
+        : before.testCounts.grandTotal === null || after.testCounts.grandTotal === null
+          ? null
+          : true,
       drops: countDrops,
     },
   };
@@ -1153,7 +1172,7 @@ export const formatMarkdownReport = (reports) => {
           `| Artdesign Playwright e2e | ${tc.artdesignE2e.listed} | ${tc.artdesignE2e.passed} | ${tc.artdesignE2e.skipped} | 0 | ${tc.artdesignE2e.failed} |`,
         );
       }
-      lines.push(`| **Grand total** | **${tc.grandTotal}** | — | — | — | — |`);
+      lines.push(`| **Grand total** | **${tc.grandTotal ?? "—"}** | — | — | — | — |`);
       lines.push("");
     }
 
@@ -1269,9 +1288,11 @@ export const formatMarkdownComparison = (comparison) => {
     `| Artdesign e2e | ${b.testCounts.artdesignE2e ?? "—"} | ${a.testCounts.artdesignE2e ?? "—"} | ${formatDelta(b.testCounts.artdesignE2e, a.testCounts.artdesignE2e, "count")} |`,
     `| **Grand total** | **${b.testCounts.grandTotal ?? "—"}** | **${a.testCounts.grandTotal ?? "—"}** | **${formatDelta(b.testCounts.grandTotal, a.testCounts.grandTotal, "count")}** |`,
     "",
-    comparison.testCountParity.ok
-      ? "Parity check: **PASS** (no suite dropped test count)."
-      : `Parity check: **WARNING** — ${comparison.testCountParity.drops.join("; ")}.`,
+    comparison.testCountParity.ok === null
+      ? "Parity check: **UNKNOWN** (missing test counts)."
+      : comparison.testCountParity.ok
+        ? "Parity check: **PASS** (no suite dropped test count)."
+        : `Parity check: **WARNING** — ${comparison.testCountParity.drops.join("; ")}.`,
     "",
   ];
   if (comparison.slowestSpecDeltas?.length > 0) {

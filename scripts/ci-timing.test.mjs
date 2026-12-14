@@ -321,6 +321,23 @@ describe("parseRunLogs and aggregateSpecs", () => {
 });
 
 describe("analyzeRun", () => {
+  it("withholds totals and parity when an executed shard log is missing", () => {
+    const run = (logText) => analyzeRun({ run: SAMPLE_RUN, jobs: SAMPLE_JOBS, logText });
+    const complete = run(SAMPLE_LOGS);
+    const partial = run(
+      SAMPLE_LOGS.split("\n")
+        .filter((line) => !line.startsWith("e2e (2)"))
+        .join("\n"),
+    );
+    assert.ok(partial.missingData.some((item) => item.includes("e2e (2)")));
+    assert.equal(partial.observed.testCounts.bloodtowerE2e, null);
+    assert.equal(partial.observed.testCounts.grandTotal, null);
+    assert.equal(partial.observed.testCounts.artdesignE2e.listed, 2);
+    const comparison = compareReports([complete], [partial]);
+    assert.deepEqual(comparison.testCountParity.drops, []);
+    assert.equal(comparison.testCountParity.ok, null);
+  });
+
   it("separates observed durations, estimates, and missing data cleanly", () => {
     const report = analyzeRun({
       run: SAMPLE_RUN,
