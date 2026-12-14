@@ -9,6 +9,7 @@
     "build": "pnpm pack:lint:all && pnpm -F bloodtower-web build",
     "start": "pnpm -F bloodtower-server start",
     "e2e": "pnpm -F bloodtower-e2e e2e",
+    "e2e:target": "pnpm -F bloodtower-e2e e2e:target",
     "pack:lint": "pnpm -F bloodtower-server pack:lint",
     "pack:lint:all": "pnpm -F bloodtower-server pack:lint -- --all",
     "fixture:compile": "pnpm -F bloodtower-server fixture:compile",
