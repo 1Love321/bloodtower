@@ -173,11 +173,14 @@ describe("main push coverage", () => {
     }
   });
   it("checks both sides of a rename across the whole push", () => {
+    const calls = [];
     const result = mainNeedsE2e(before, after, (cmd, args) => {
-      assert.equal(cmd, "git");
-      assert.deepEqual(args, ["diff", "--no-renames", "--name-only", "-z", before, after, "--"]);
+      calls.push([cmd, args]);
       return "apps/bloodtower/a.ts\0apps/artdesign/a.ts\0";
     });
+    assert.deepEqual(calls, [
+      ["git", ["diff", "--no-renames", "--name-only", "-z", before, after, "--"]],
+    ]);
     assert.equal(result, true);
   });
   it("runs on missing or malformed ranges and ambiguous output", () => {
