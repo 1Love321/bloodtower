@@ -303,12 +303,20 @@ test("AREA-077 cold start plays, enters every place, and leaves the session", as
     await expect(device.locator('button[data-action-id="split"]')).toHaveCount(0);
     await expect(device.locator('button[data-action-id="join"]')).toHaveCount(0);
 
-    await expect(board.locator("[data-band] [data-health]").first()).toHaveText(/HP \d+\/\d+/);
-    await expect(board.locator("[data-band] [data-health]").first()).toHaveAttribute(
-      "data-health",
-      /^\d+\/\d+$/,
-    );
-    await expect(board.locator("[data-band] [data-purse]")).toHaveText(/Purse (\d+|unavailable)/);
+    // Fresh heroes stand at full health and the purse is the seed's draw: exact values, so a
+    // blank, 0/0 or unavailable ledger fails.
+    for (const [heroId, hp] of [
+      ["hero-a", "12/12"],
+      ["hero-b", "9/9"],
+      ["hero-c", "8/8"],
+      ["hero-d", "9/9"],
+    ] as const) {
+      const mark = board.locator(`[data-band] [data-ledger-hero="${heroId}"] [data-health]`);
+      await expect(mark).toHaveText(`HP ${hp}`);
+      await expect(mark).toHaveAttribute("data-health", hp);
+    }
+    await expect(board.locator("[data-band] [data-purse]")).toHaveText("Purse 40");
+    await expect(board.locator("[data-band] [data-purse]")).toHaveAttribute("data-purse", "40");
     await expect(board.locator("[data-chapter]")).toHaveText("The Ruined Keep");
     await expect(board.locator("[data-day]")).toHaveText(/Day \d+/);
     await expect(board.locator("[data-waiting]")).toHaveText(/is choosing/);

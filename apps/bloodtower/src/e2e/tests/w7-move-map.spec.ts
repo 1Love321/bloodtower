@@ -274,13 +274,21 @@ test("W7 acting iPad move map spends one space and loses leftover moves", async 
       expect(topGap).toBeLessThan(bottomGap);
     }
     // One live health mark per seated hero (#1054, #1056).
-    const health = band.locator("[data-health]");
-    await expect(health).toHaveCount(HERO_IDS.length);
-    for (const mark of await health.all()) {
-      await expect(mark).toHaveText(/HP \d+\/\d+/);
-      await expect(mark).toHaveAttribute("data-health", /^\d+\/\d+$/);
+    // Fresh heroes stand at full health and the purse is the seed's draw: exact values, so a
+    // blank, 0/0 or unavailable ledger fails.
+    await expect(band.locator("[data-health]")).toHaveCount(HERO_IDS.length);
+    for (const [heroId, hp] of [
+      ["hero-a", "12/12"],
+      ["hero-b", "9/9"],
+      ["hero-c", "8/8"],
+      ["hero-d", "9/9"],
+    ] as const) {
+      const mark = band.locator(`[data-ledger-hero="${heroId}"] [data-health]`);
+      await expect(mark).toHaveText(`HP ${hp}`);
+      await expect(mark).toHaveAttribute("data-health", hp);
     }
-    await expect(band.locator("[data-purse]")).toHaveText(/Purse (\d+|unavailable)/);
+    await expect(band.locator("[data-purse]")).toHaveText("Purse 20");
+    await expect(band.locator("[data-purse]")).toHaveAttribute("data-purse", "20");
     await expect(board.locator("[data-chapter]")).toHaveText("The Ruined Keep");
     await expect(board.locator("[data-day]")).toHaveText(/^Day \d+$/);
     await expect(board.locator("[data-acting]")).toHaveText(heroName(now.hero));
