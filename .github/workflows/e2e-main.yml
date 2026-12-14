@@ -1,36 +1,40 @@
 # Full Playwright e2e suite on pushes to main. Not a required check: the gate is the `e2e`
 # job in check.yml, which runs the same steps on the pull request. This run is the record
-# on main. A push that only touches paths the Bloodtower build never reads is skipped: the
-# trees in E2E_SAFE_TREES and the app's own plans, notes and markdown (`bloodtowerDocs`), both
-# in scripts/ci-scope.mjs.
+# on main. Scope uses the PR classifier after checkout so both sides
+# of renames and the entire push range are available. Manual runs always run in full.
 # The suite runs as four parallel shards (`--shard=N/4`), as in check.yml.
 # Setup mirrors check.yml (Playwright container image, pnpm, .nvmrc node, frozen install).
 name: e2e-main
 
 on:
+  # No workflow-wide cancellation. A docs push must not cancel a previous merge.
   push:
     branches: [main]
-    paths-ignore:
-      - "design/**"
-      - "docs/**"
-      - "assets/stories/**"
-      - "assets/app-icon/**"
-      - ".claude/**"
-      - ".agents/**"
-      - "apps/bloodtower/plans/**"
-      - "apps/bloodtower/docs/**"
-      - "apps/bloodtower/**/*.md"
   workflow_dispatch:
-
-concurrency:
-  group: e2e-main
-  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      needs_e2e: ${{ steps.paths.outputs.needs_e2e }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 0
+      - id: paths
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: node scripts/ci-scope.mjs --main >> "$GITHUB_OUTPUT"
+
   e2e-build:
+    needs: scope
+    # Only an explicit safe diff may skip. Missing output or a failed scope runs in full.
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.needs_e2e != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -56,6 +60,7 @@ jobs:
 
   e2e:
     needs: e2e-build
+    if: ${{ !cancelled() && needs.e2e-build.result == 'success' }}
     runs-on: ubuntu-latest
     # Same image as check.yml's e2e job; see the comment there. The tag's version must equal
     # @playwright/test (scripts/check-playwright-image.mjs).

@@ -6,6 +6,7 @@
 //   needs_cards    lite change that touches the design cards: run `pnpm check:cards`
 //   needs_packs    lite change that touches a story pack: run `pnpm check:packs`
 //   needs_e2e      a path that can reach the Bloodtower build changed: run the Playwright suite
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -84,7 +85,26 @@ export const describe = (scope) => {
   return `${why} Runs: ${runs.length > 0 ? runs.join(", ") : "Gitleaks only"}.`;
 };
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+/** Compare the whole push. Disabling rename detection reports both the old and new path. */
+export function mainNeedsE2e(before, after, diff = execFileSync) {
+  if (![before, after].every((sha) => /^[a-f0-9]{40}$/.test(sha) && !/^0+$/.test(sha))) return true;
+  try {
+    const raw = diff("git", ["diff", "--no-renames", "--name-only", "-z", before, after, "--"], {
+      encoding: "utf8",
+    });
+    if (!raw.endsWith("\0")) return true;
+    const paths = raw.slice(0, -1).split("\0");
+    if (paths.some((path) => !path || path.trim() !== path || /[\r\n�]/.test(path))) return true;
+    return classify(paths).needs_e2e;
+  } catch (error) {
+    console.error("Cannot determine main push paths, running full e2e", error);
+    return true;
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === "--main") {
+  console.log(`needs_e2e=${mainNeedsE2e(process.env.BEFORE, process.env.GITHUB_SHA)}`);
+} else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const scope = classify(readFileSync(0, "utf8").split("\n"));
   for (const name of ["needs_full_ci", "needs_cards", "needs_packs", "needs_e2e"]) {
     console.log(`${name}=${scope[name]}`);
