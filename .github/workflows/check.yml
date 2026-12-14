@@ -188,7 +188,19 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: pnpm check
         if: needs.scope.outputs.needs_full_ci == 'true'
-        run: pnpm check
+        shell: bash
+        run: |
+          set -uo pipefail
+          t0="$(date +%s)"
+          pnpm check
+          rc=$?
+          t1="$(date +%s)"
+          secs=$((t1 - t0))
+          echo "ci-timing: job=suite phase=test seconds=${secs} exit=${rc}"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            echo "- \`suite\` (\`pnpm check\`): ${secs}s (exit ${rc})" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$rc"
       - name: card lint
         if: needs.scope.outputs.needs_cards == 'true'
         run: pnpm check:cards
@@ -228,7 +240,19 @@ jobs:
         run: pnpm install --frozen-lockfile
       # Build once and share apps/bloodtower/src/web/out across all four e2e shards (#929).
       - name: build
-        run: pnpm --dir apps/bloodtower build
+        shell: bash
+        run: |
+          set -uo pipefail
+          t0="$(date +%s)"
+          pnpm --dir apps/bloodtower build
+          rc=$?
+          t1="$(date +%s)"
+          secs=$((t1 - t0))
+          echo "ci-timing: job=e2e-build phase=build seconds=${secs} exit=${rc}"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            echo "- \`e2e-build\` (\`build\`): ${secs}s (exit ${rc})" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$rc"
       - name: upload web build
         uses: actions/upload-artifact@v4
         with:
@@ -275,12 +299,26 @@ jobs:
       - name: playwright e2e (shard ${{ matrix.shard }}/4)
         env:
           E2E_PREBUILT: "1"
+          SHARD: ${{ matrix.shard }}
           # `--shard` cuts the listed tests into contiguous slices; these weights set each slice's
           # share of the count. Equal slices put the slow iPad c3-* specs in one shard. Set from
           # the per-test times of CI run 45176529788 so each shard has about 660 s of tests.
           # Retune when one shard runs much longer than the others (see playwright.config.ts).
           PWTEST_SHARD_WEIGHTS: "97:57:89:100"
-        run: pnpm --dir apps/bloodtower e2e --shard=${{ matrix.shard }}/4
+        shell: bash
+        run: |
+          set -uo pipefail
+          echo "ci-timing: job=e2e-${SHARD} shard=${SHARD}/4 weights=${PWTEST_SHARD_WEIGHTS}"
+          t0="$(date +%s)"
+          pnpm --dir apps/bloodtower e2e --shard="${SHARD}/4"
+          rc=$?
+          t1="$(date +%s)"
+          secs=$((t1 - t0))
+          echo "ci-timing: job=e2e-${SHARD} phase=test shard=${SHARD}/4 weights=${PWTEST_SHARD_WEIGHTS} seconds=${secs} exit=${rc}"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            echo "- \`e2e (${SHARD})\` (shard ${SHARD}/4, weights \`${PWTEST_SHARD_WEIGHTS}\`): ${secs}s (exit ${rc})" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$rc"
       - name: upload report
         if: failure()
         uses: actions/upload-artifact@v4
@@ -320,7 +358,19 @@ jobs:
       - name: pnpm install
         run: pnpm install --frozen-lockfile
       - name: artdesign e2e
-        run: pnpm --dir apps/artdesign e2e
+        shell: bash
+        run: |
+          set -uo pipefail
+          t0="$(date +%s)"
+          pnpm --dir apps/artdesign e2e
+          rc=$?
+          t1="$(date +%s)"
+          secs=$((t1 - t0))
+          echo "ci-timing: job=artdesign-e2e phase=test seconds=${secs} exit=${rc}"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            echo "- \`artdesign-e2e\` (\`artdesign e2e\`, includes webServer build): ${secs}s (exit ${rc})" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$rc"
       - name: upload report
         if: failure()
         uses: actions/upload-artifact@v4
@@ -341,6 +391,7 @@ jobs:
     steps:
       - name: gate
         env:
+          RUN_ID: ${{ github.run_id }}
           SCOPE_RESULT: ${{ needs.scope.result }}
           SUITE_RESULT: ${{ needs.suite.result }}
           E2E_BUILD_RESULT: ${{ needs.e2e-build.result }}
@@ -350,6 +401,19 @@ jobs:
         run: |
           set -euo pipefail
           echo "scope=${SCOPE_RESULT} suite=${SUITE_RESULT} e2e_build=${E2E_BUILD_RESULT} e2e=${E2E_RESULT} artdesign_e2e=${AD_E2E_RESULT}"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "## CI timing"
+              echo
+              echo "Run \`${RUN_ID}\`: scope=${SCOPE_RESULT}, suite=${SUITE_RESULT}, e2e-build=${E2E_BUILD_RESULT}, e2e=${E2E_RESULT}, artdesign-e2e=${AD_E2E_RESULT}."
+              echo
+              echo "Repeatable timing report (queue, setup, build, test, slowest specs, test counts):"
+              echo
+              echo '```sh'
+              echo "node scripts/ci-timing.mjs report --run ${RUN_ID}"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
           ok=true
           # `suite`, `e2e-build`, `e2e` and `artdesign-e2e` are skipped when scope says they are not
           # needed. They are also skipped when scope failed, which the first test catches.
