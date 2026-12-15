@@ -4,6 +4,43 @@ Status: **draft for Bob's review**, 2026-10-20. Names follow DEC-509 to DEC-529 
 
 One meaning per word, used the same way in every card and document. **Bob** means Bob said it; **proposed** is Claude's draft waiting for his call; **open** names the question card that settles it.
 
+## Play surfaces
+
+Bob's glossary, 2026-12-15. Four things at the table, and one name each. Use these four terms, plus the screen ID (the badge on the TV and the iPad, see `apps/bloodtower/README.md`), in every issue, doc, brief, screen ID label and playtest note. A note that says "the screen" or "the board" alone is ambiguous: say which of the four.
+
+| Term | Means | Also said | Not the same as | Where the code spells it differently | Status |
+|---|---|---|---|---|---|
+| Tower | The physical game tower | | The game's tower scenes (the tower fight, the tower picker), which are pictures on the TV and the iPad | `packages/tower`, `@dark-tower/tower`, `TOWER_URL`; screens `c5.07-tower` (TV) and `c5.07-tower-picker` (iPad) are *about* the tower, not the Tower | Bob |
+| Board | The physical game board | GameBoard, Map | Anything on the TV. The TV never shows a map (DEC-189, DEC-353); the Board and the minis are the only map | "Base board" in setup is the physical Board (`base-board`, `Base board setup`); `/board` and `LiveBoard` are the **TV**, not the Board | Bob |
+| TV | The primary game interface for all visuals and audio. Display only: nothing is pressed on it | Screen, Video, Story board (older docs: Dashboard, shared screen). In Bob's notes "StoryBoard" means the TV | The Board (physical), the iPad | `/board`, `LiveBoard`, `StoryBoard.tsx`, `CoreStoryBoard`, `StartupBoard`; `data-bt-role="storyboard"`; the `storyboard` cue target and `storyboardState` message | Bob |
+| iPad | The device acting as the game controller. Every press and pick comes from it | Device, controller; a phone standing in for one counts as an iPad | The TV. Never shows the story, only icons and text controls (DEC-201) | `/device`, `/join`, `LiveDevice`, `CoreDeviceScreen`; `data-bt-role="device"`; the `ipad:<hunter>` cue target | Bob |
+
+How to use them:
+
+- File feedback as **surface + screen ID + what you saw**: "TV, `c4.12-tomb#...`: the foe name is cut off."
+- Old names still in older docs are listed in [the sweep list](#older-docs-that-use-an-old-name-for-the-tv) below; they mean the TV. A sweep is a follow-up, so don't rename code or old cards by accident.
+- "Tower" in a screen or file name is the physical Tower only when it names the hardware (tower connect, volume test, skull drops). The tower scenes of the game are TV and iPad screens.
+
+**Decision (data-bt-role): do not rename.** The screen badge's `data-bt-role` values stay `storyboard` and `device`; they are not renamed to `tv` and `ipad`. Why: the value is part of every screen ID's registration (`defineScreen`), the extractor (`scripts/extract-screens.mjs`), `expected-screens.json`, the paired-shot rows and the e2e specs, and it matches the wire target `storyboard` (spec D8, D38: "the Story board keeps its name, and `storyboard` stays the shared target id"). The glossary maps the code word to the term, so a rename buys no clarity at the table. If Bob wants it, it is its own step: change the `ScreenRole` type, the extractor's `ROLES`, every `defineScreen`, the screenshot and coverage tooling and the e2e specs together, and note that the screen IDs reported in old playtest notes change. Proposed 2026-12-15 (#1090); Bob confirms.
+
+### Older docs that use an old name for the TV
+
+A list only; a sweep is a follow-up. "Dashboard" and "shared screen" mean the TV; "host iPad" is not a thing (there is no host iPad: any joined iPad can press, r2-screen-flow C4).
+
+| File | Old name |
+|---|---|
+| `design/game-design/requirements.md` | Dashboard, shared screen (R-ENG-16, R-DEV-2, R-DEV-4, R-DEV-6, R-DEV-7) |
+| `design/game-design/landing-and-initial-screens.md` | Dashboard |
+| `design/game-design/setup-wizard-and-summary.md` | Dashboard |
+| `design/game-design/story-engine.md` | Dashboard (E10, E19b, E20b, E20c, E20g and more) |
+| `design/game-design/story-pack-format.md` | Dashboard (the `@dashboard` manifest ids, the frozen POC's `dashboard` target) |
+| `design/game-design/r2-screen-flow.md` | Dashboard, shared screen, host iPad (C2, C4, C7, C8) |
+| `design/game-design/look-and-feel-harness.md` | Dashboard (R-LF-3 to R-LF-5, `@dashboard`) |
+| `design/game-design/rtdt-subsystems.md` | Dashboard battle screen |
+| `design/game-design/tower-effects-library.md` | Dashboard |
+| `design/game-design/cards/DEC-274.md` | host iPad (rejected option) |
+| `.agents/roles/adversary-bugs.md`, `.agents/roles/adversary-prd.md` | Dashboard channel |
+
 ## Framework
 
 | Term | Means | Not the same as | Status | Cards |
