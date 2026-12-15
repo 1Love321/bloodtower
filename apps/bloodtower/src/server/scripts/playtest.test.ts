@@ -5,6 +5,7 @@ import {
   fixPrompt,
   nextUnanswered,
   parseArgs,
+  playtestUrls,
   type Results,
   renderMarkdown,
   SECTIONS,
@@ -44,6 +45,7 @@ describe("parseArgs", () => {
       build: true,
       check: false,
       e2e: false,
+      screenId: true,
       help: false,
     });
   });
@@ -52,6 +54,7 @@ describe("parseArgs", () => {
     expect(
       parseArgs(["--", "--tower", "--only", "a,f", "--resume", "x.json", "--no-build", "--check"]),
     ).toMatchObject({ tower: true, only: ["A", "F"], resume: "x.json", build: false, check: true });
+    expect(parseArgs(["--no-screen-id"])).toMatchObject({ screenId: false });
     expect(parseArgs(["--no-server", "--e2e", "-h"])).toMatchObject({
       server: false,
       e2e: true,
@@ -88,8 +91,40 @@ describe("selectChecks", () => {
 describe("fillUrls", () => {
   it("fills every placeholder", () => {
     expect(
-      fillUrls("{base}/ {board}?debug=1 {join}", { base: "B", board: "B/board", join: "J" }),
-    ).toBe("B/ B/board?debug=1 J");
+      fillUrls("{base}/ {home} {board}?debug=1 {join}", {
+        base: "B",
+        home: "B/",
+        board: "B/board",
+        join: "J",
+      }),
+    ).toBe("B/ B/ B/board?debug=1 J");
+  });
+
+  it("joins a stamped board URL and ?debug=1 into one query string", () => {
+    const urls = playtestUrls(4787, "10.0.0.5", true);
+    expect(fillUrls("{board}?debug=1", urls)).toBe(
+      "http://127.0.0.1:4787/board?screenId=1&debug=1",
+    );
+  });
+});
+
+describe("playtestUrls", () => {
+  it("carries ?screenId=1 on every page opened by URL, so the badge shows on the TV and the iPad", () => {
+    expect(playtestUrls(4787, "10.0.0.5", true)).toEqual({
+      base: "http://127.0.0.1:4787",
+      home: "http://127.0.0.1:4787/?screenId=1",
+      board: "http://127.0.0.1:4787/board?screenId=1",
+      join: "http://10.0.0.5:4787/join?screenId=1",
+    });
+  });
+
+  it("leaves the URLs plain with --no-screen-id, and falls back to loopback without a LAN address", () => {
+    expect(playtestUrls(4787, undefined, false)).toEqual({
+      base: "http://127.0.0.1:4787",
+      home: "http://127.0.0.1:4787/",
+      board: "http://127.0.0.1:4787/board",
+      join: "http://127.0.0.1:4787/join",
+    });
   });
 });
 
