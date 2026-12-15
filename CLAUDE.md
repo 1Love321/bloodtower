@@ -1,7 +1,7 @@
 # Project conventions
 
-See [AGENTS.md](AGENTS.md#agentic-sdlc) — Agentic SDLC rules apply to all changes.
+@AGENTS.md
 
 <!-- forgekit:local:start -->
-@AGENTS.md
+<!-- Bloodtower's rules are in AGENTS.md's local block, which the import above loads. -->
 <!-- forgekit:local:end -->

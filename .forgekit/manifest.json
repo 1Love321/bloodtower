@@ -1,0 +1,37 @@
+{
+  "links": {
+    ".claude/skills": "../.agents/skills"
+  },
+  "schemaVersion": 1,
+  "sha256": {
+    ".agents/roles/reviewer.md": "bede2ef9b1c56049a6c85d3e942714c7eb8e1a28da8c6d2edb33738784b43c7a",
+    ".agents/skills/build/SKILL.md": "36221987ca0383ea7f0c31818cf4b96ac6bd946eadd79edddd505cbdc2b7efce",
+    ".agents/skills/doctor/SKILL.md": "936c4b97d675d7f8e30e0f4edec894f3f423791c1709f3d276d87d7c0b2ebe3b",
+    ".agents/skills/plan-run/PLAN-FORMAT.md": "064c8dc902832ecc86cfa1b23d62b442e2a2a4367235718f6100ed31b9439663",
+    ".agents/skills/plan-run/SKILL.md": "0b4a3f5dc4b8361e61691c9f7bd338e5ce511feb589cf1dc4371d6b613fdcc81",
+    ".agents/skills/plan-run/cleanup.md": "6deb2c4178371b2f7e9a68b1ca51e79cd2bfd89296458d41e145eca67ee98e53",
+    ".agents/skills/plan-run/dispatch.md": "2aa836e85527ed5570e99607c89adb10da7aab157ec87fa8f03c01ae76c78dc2",
+    ".agents/skills/plan-run/engineering/deep-modules.md": "f2123700bf953db1740625686c75bdd145efd486357c47c6818c869fee657a32",
+    ".agents/skills/plan-run/engineering/interface-design.md": "f01cd160c889eec07fdf671a311e11f68e94f3c8bbaa86de6ae17b5afbe18332",
+    ".agents/skills/plan-run/engineering/mocking.md": "724213b3774440c21000b5408e309615371f6853c1f898857723f5aa07f762f4",
+    ".agents/skills/plan-run/engineering/refactoring.md": "54fced22dd1911b7094c3fe7979b7c1a40d40be307482c4adf7dc0588f27d6cc",
+    ".agents/skills/plan-run/engineering/tests.md": "08342cf858c3607d8c272997ceae20701a3f75a531e637c37a8f562d1326322f",
+    ".agents/skills/plan-run/events.md": "778b696c7e8c448287c72e133343c64bda715db329961e66c883586eb7dc838e",
+    ".agents/skills/plan-run/host.md": "024cfaa6237b448aca93201b0584d68415ce3b7dc93c6b41322d6e3ba4fef9be",
+    ".agents/skills/plan-run/plan.py": "596d67095a9eb14d1ae0d106db2bb38da9a7da3f3862c1e40d8cbaf0e534b330",
+    ".agents/skills/plan-run/reviews.md": "eea05149d623efa0443a5202797dd764b254f62f62bf0f513fd2262610015366",
+    ".agents/skills/plan-run/selection.md": "5d258297433838360ada02071f366bb7a911ea1e65b246ff4f732e31870e3b8a",
+    ".agents/skills/plan-write/SKILL.md": "872b90a6d30ddb7088bd84c2717c198f23a79629e7642095baee4d57a3884e54",
+    ".agents/skills/project-status/SKILL.md": "cd0bf6dd6f5076bff1bd1eaac43f06c53601ce836fc9fd75adc5d9d66e717c23",
+    ".agents/skills/project-status/references/fleet.md": "db9cc152cd4e8f061e8728eab3db8534d1f2cd3d57b90a3ab9be7a4e9f502b08",
+    ".agents/skills/project-status/references/recovery.md": "ccc419c786ab2706906c412980ef0ade04d13a5b401ceb7ca23f19ae133e774e",
+    ".agents/skills/resume-work/SKILL.md": "bd48c1159e1128a534f37daff5f383597a0f261c49df31d28cda916949d0631b",
+    ".agents/skills/resume-work/references/checkpoint.md": "77f1c9d79f524bfd601baf62136c2695a7c34c8bdd775af5c12f23de4ff01b5b",
+    ".agents/skills/review/SKILL.md": "f9971ce854e05298e03536aa535a9861f26f08fc5dcfaf5cc24e67e6a2c1dae5",
+    ".agents/skills/review/gate.py": "7d8b10caec3b58377987feee1bbc650e6dff4112a42bdf46bfad88854a50f55b",
+    ".agents/skills/review/reviewer.md": "38cbd0c046b721cebacc7aff22c64d8120a8824b5e9acba6c0bc9207c530b66b",
+    "AGENTS.md": "06b2407d545e7e56919b7b297a81e646e68142add6670d897af0033223c2d5f5",
+    "CLAUDE.md": "95244e0e6a594ac69e5f9a08f00c7b206605a5206b035962af111e3789e2bc30"
+  },
+  "version": "0.4.0"
+}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -9,6 +9,7 @@ import {
   auditSafeguards,
   checkAgentConfig,
   checkUnattendedReadiness,
+  forgekitDigest,
   githubSlug,
   REQUIRED_GUARD_CLASSES,
   REQUIRED_GUARDS,
@@ -171,6 +172,80 @@ describe("check-agent-config on fixtures", () => {
       ].join("\n"),
     });
     assert.deepEqual(run(dir).problems, []);
+  });
+});
+
+describe("check-agent-config: Forgekit managed files (#1062)", () => {
+  const agents =
+    "# Agents\n\n## Rules\n\nShared.\n\n<!-- forgekit:local:start -->\nLocal.\n<!-- forgekit:local:end -->\n";
+  const claude = "# Claude\n\n<!-- forgekit:local:start -->\n<!-- forgekit:local:end -->\n";
+  const skill = ".agents/skills/plan-run/SKILL.md";
+
+  /** A fixture with a Forgekit install whose manifest matches it. */
+  const installed = (version = "0.4.0") => {
+    const dir = fixture({
+      "AGENTS.md": agents,
+      "CLAUDE.md": claude,
+      [skill]: "# Plan run\n",
+      "forgekit.yml": `schemaVersion: 1\n\nrelease:\n  # pinned\n  version: "${version}"\n`,
+      ".forgekit/VERSION": "0.4.0\n",
+    });
+    mkdirSync(join(dir, ".claude"), { recursive: true });
+    symlinkSync("../.agents/skills", join(dir, ".claude/skills"));
+    const sha256 = {};
+    for (const path of ["AGENTS.md", "CLAUDE.md", skill]) {
+      sha256[path] = forgekitDigest(path, readFileSync(join(dir, path)));
+    }
+    const manifest = { schemaVersion: 1, version: "0.4.0", sha256, links: {} };
+    manifest.links[".claude/skills"] = "../.agents/skills";
+    writeFileSync(join(dir, ".forgekit/manifest.json"), JSON.stringify(manifest));
+    return dir;
+  };
+
+  it("passes a matching install, and the local blocks are free to change", () => {
+    const dir = installed();
+    writeFileSync(join(dir, "AGENTS.md"), agents.replace("Local.", "Local, edited.\nMore."));
+    assert.deepEqual(run(dir).problems, []);
+  });
+
+  it("hashes like Forgekit: the local block's lines are left out, markers kept", () => {
+    const data = Buffer.from(
+      "A\n<!-- forgekit:local:start -->\nx\n<!-- forgekit:local:end -->\nB\n",
+    );
+    const kept = "A\n<!-- forgekit:local:start -->\n<!-- forgekit:local:end -->\nB\n";
+    assert.equal(forgekitDigest("AGENTS.md", data), forgekitDigest("other.md", Buffer.from(kept)));
+    assert.equal(forgekitDigest("AGENTS.md", Buffer.from("no markers\n")), null);
+  });
+
+  it("fails on an edit to a managed skill or to AGENTS.md outside its local block", () => {
+    const dir = installed();
+    writeFileSync(join(dir, skill), "# Plan run, edited\n");
+    writeFileSync(join(dir, "AGENTS.md"), agents.replace("Shared.", "Shared, edited."));
+    const problems = problemsOf(dir);
+    assert.match(problems, /managed drift at \.agents\/skills\/plan-run\/SKILL\.md/);
+    assert.match(problems, /managed drift at AGENTS\.md/);
+  });
+
+  it("fails on a file added inside a managed skill, and on a removed managed file", () => {
+    const dir = installed();
+    writeFileSync(join(dir, ".agents/skills/plan-run/extra.md"), "# Extra\n");
+    assert.match(problemsOf(dir), /managed drift at \.agents\/skills\/plan-run\/extra\.md/);
+    rmSync(join(dir, skill));
+    assert.match(problemsOf(dir), /managed file \.agents\/skills\/plan-run\/SKILL\.md is missing/);
+  });
+
+  it("fails when a managed link changes", () => {
+    const dir = installed();
+    rmSync(join(dir, ".claude/skills"));
+    symlinkSync("../.agents", join(dir, ".claude/skills"));
+    assert.match(problemsOf(dir), /managed drift at \.claude\/skills/);
+  });
+
+  it("fails when forgekit.yml pins another release than the manifest, or the manifest is gone", () => {
+    assert.match(problemsOf(installed("0.5.0")), /release\.version \(0\.5\.0\) does not match/);
+    const dir = installed();
+    rmSync(join(dir, ".forgekit/manifest.json"));
+    assert.match(problemsOf(dir), /manifest\.json is missing/);
   });
 });
 
