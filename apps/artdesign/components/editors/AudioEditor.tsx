@@ -1,18 +1,37 @@
 "use client";
 
-// Atomic voice / sfx / ambient / music editor: waveform, LUFS readout, spoken text and delivery
-// direction, inline audition, takes, prompt and seed history, and the live stage preview.
+// Audio & Tower (#1049): voice, sfx, ambient and music with their waveform, loudness and audition;
+// a tower cue's name; a pool's variants. Every edit waits for the one Save.
 import type { SourceAsset, SourceCharacter } from "@dark-tower/pack-core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatLufs, integratedLufs, peaks } from "../../lib/audio.ts";
+import { type AuthoringOp, own } from "../../lib/authoring.ts";
 import { moodsOf, speakersByLine } from "../../lib/character.ts";
+import { asAsset, editableEntry } from "../../lib/edit-target.ts";
+import type { Row } from "../../lib/rows.ts";
 import { ownerOf, PREVIEW_ID, packMediaUrl, stageLibraryOf } from "../../lib/stage.ts";
 import type { Notice } from "../api.ts";
-import { GameArtSearch, poolsWith } from "./BeatEditor.tsx";
-import { type EditorContext, PromptHistory, StatusField, TakeStrip } from "./parts.tsx";
+import { MediaPreview } from "../MediaPreview.tsx";
+import { poolsWith } from "./GameArtModal.tsx";
+import {
+  assetWrites,
+  InspectorTabs,
+  MediaTakesTab,
+  PromptFields,
+  promptDirty,
+  promptStart,
+  SaveBar,
+  StageCanvas,
+  saveAll,
+  useShell,
+  type Write,
+} from "./MediaTakesTab.tsx";
+import { PoolEditor } from "./PoolEditor.tsx";
+import type { EditorContext } from "./parts.tsx";
 import { LineTimingNote, StagePreview, useAnchors } from "./StagePreview.tsx";
 
 type Atomic = Extract<SourceAsset, { type: "atomic" }>;
+type Pool = Extract<SourceAsset, { type: "pool" }>;
 
 const MEDIA_ERRORS: Record<number, string> = {
   1: "MEDIA_ERR_ABORTED",
@@ -133,6 +152,10 @@ function Waveform({ analysis }: { analysis: Analysis }) {
   }
 }
 
+export function AnalysisView({ url, onError }: { url: string; onError: (notice: Notice) => void }) {
+  return <Waveform analysis={useAnalysis(url, onError)} />;
+}
+
 /** An inline audition player. Load and play failures are reported with their codes. */
 export function Audition(props: { src: string; label: string; onError: (notice: Notice) => void }) {
   const audio = useRef<HTMLAudioElement>(null);
@@ -176,9 +199,51 @@ export function Audition(props: { src: string; label: string; onError: (notice: 
   );
 }
 
+/** Related sounds of a picture: each auditions here and opens in place. */
+export function RelatedAudio(props: {
+  ctx: EditorContext;
+  title: string;
+  rows: readonly Row[];
+  empty: string;
+}) {
+  const { ctx } = props;
+  const shell = useShell();
+  return (
+    <section aria-label={props.title}>
+      <h3>{props.title}</h3>
+      {props.rows.length === 0 ? (
+        <p className="muted small">{props.empty}</p>
+      ) : (
+        <ul className="bindings">
+          {props.rows.map((row) => {
+            const asset = asAsset(row.value);
+            const text = asset?.type === "atomic" ? asset.text : undefined;
+            return (
+              <li key={row.key}>
+                <span className="mono">{row.id}</span>{" "}
+                <span className="muted small">{row.detail ?? row.kind}</span>{" "}
+                <span className={`badge status-${row.status}`}>{row.status}</span>
+                {text !== undefined && <div className="small">{text}</div>}
+                {row.media && <MediaPreview media={row.media} onError={ctx.notify} />}
+                <button
+                  type="button"
+                  aria-label={`Open ${row.id}`}
+                  onClick={() => shell.openRow(row.key)}
+                >
+                  Open
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function AudioEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic }) {
   const [draft, setDraft] = useState<Atomic>(asset);
-  const [text, setText] = useState(asset.text ?? "");
+  const [prompt, setPrompt] = useState(() => promptStart(asset.prompt));
   // A voice line auditions as its speaker's talking avatar: the one a composite names, or the
   // author's pick.
   const authored = useMemo(
@@ -189,7 +254,8 @@ export function AudioEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic 
   const speaker = picked ?? authored?.character ?? "";
   const mood = speaker === authored?.character ? authored?.mood : undefined;
   const characters = ctx.rows.filter((row) => row.section === "characters" && !row.suppressed);
-  const voiced = draft.kind === "voice" && speaker !== "";
+  const isVoice = draft.kind === "voice";
+  const voiced = isVoice && speaker !== "";
   const library = useMemo(
     () =>
       stageLibraryOf(ctx.rows, ctx.packId, {
@@ -213,102 +279,320 @@ export function AudioEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic 
   const anchors = useAnchors(ctx);
   const shown = characters.find((row) => row.id === speaker);
   const url = (file: string) => packMediaUrl(ownerOf(ctx.rows, ctx.packId, file), file);
-  const saveDraft = (next: Atomic) => {
-    setDraft(next);
-    void ctx.save(next);
-  };
+  const dirty =
+    JSON.stringify(draft) !== JSON.stringify(asset) || promptDirty(prompt, asset.prompt);
   return (
     <div className="editor audio-editor">
-      {draft.file === undefined ? (
-        <p className="muted">No file yet (missing). Waveform and LUFS unavailable.</p>
-      ) : (
-        <>
-          <AnalysisView key={draft.file} url={url(draft.file)} onError={ctx.notify} />
-          <Audition src={url(draft.file)} label={draft.file} onError={ctx.notify} />
-        </>
-      )}
-      <StatusField
-        status={draft.status}
-        disabled={!ctx.editable || ctx.busy}
-        onApprove={() => saveDraft({ ...draft, status: "final" })}
+      <StageCanvas label="Audio stage">
+        {draft.file === undefined ? (
+          <p className="card muted">No file yet (missing). Waveform and LUFS unavailable.</p>
+        ) : (
+          <div className="card">
+            <AnalysisView key={draft.file} url={url(draft.file)} onError={ctx.notify} />
+            <Audition src={url(draft.file)} label={draft.file} onError={ctx.notify} />
+          </div>
+        )}
+        {isVoice && (
+          <section aria-label="Talking avatar">
+            <label className="field inline">
+              <span>Speaker</span>
+              <select value={speaker} onChange={(event) => setPicked(event.target.value)}>
+                <option value="">none</option>
+                {characters.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <LineTimingNote library={library} file={draft.file} onError={ctx.notify} />
+          </section>
+        )}
+        <StagePreview
+          library={library}
+          refFor={() => (voiced ? PREVIEW_ID : ctx.row.id)}
+          moods={voiced && shown ? moodsOf(shown.value as SourceCharacter) : []}
+          anchors={anchors}
+          onError={ctx.notify}
+        />
+      </StageCanvas>
+      <InspectorTabs
+        tabs={[
+          {
+            id: "media",
+            label: "Media & Takes",
+            content: (open) => (
+              <>
+                {isVoice && (
+                  <label className="field">
+                    <span>Spoken text</span>
+                    <textarea
+                      aria-label={"Spoken text"}
+                      rows={3}
+                      value={draft.text ?? ""}
+                      disabled={!ctx.editable}
+                      onChange={(event) => {
+                        const next = { ...draft };
+                        if (event.target.value === "") delete next.text;
+                        else next.text = event.target.value;
+                        setDraft(next);
+                      }}
+                    />
+                  </label>
+                )}
+                <PromptFields
+                  ctx={ctx}
+                  label={isVoice ? "TTS delivery style & seed" : "Prompt & seed"}
+                  value={prompt}
+                  onChange={setPrompt}
+                />
+                <MediaTakesTab
+                  ctx={ctx}
+                  open={open}
+                  dirty={dirty}
+                  kinds={[draft.kind]}
+                  modalities={["audio"]}
+                  stem={ctx.row.id}
+                  pools={poolsWith(ctx.rows, ctx.row.id)}
+                  takes={{
+                    file: draft.file,
+                    rejects: draft.rejects ?? [],
+                    render: (file) => (
+                      <Audition src={url(file)} label={file} onError={ctx.notify} />
+                    ),
+                    onChange: ({ file, rejects, draft: isDraft }) => {
+                      const next: Atomic = { ...draft, status: isDraft ? "draft" : draft.status };
+                      if (file === undefined) delete next.file;
+                      else next.file = file;
+                      if (rejects.length > 0) next.rejects = rejects;
+                      else delete next.rejects;
+                      setDraft(next);
+                    },
+                  }}
+                />
+              </>
+            ),
+          },
+        ]}
       />
-      {draft.kind === "voice" && (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            const next = { ...draft };
-            if (text === "") delete next.text;
-            else next.text = text;
-            saveDraft(next);
-          }}
-        >
-          <label className="field">
-            <span>Spoken text</span>
-            <textarea
-              rows={3}
-              value={text}
-              disabled={!ctx.editable}
-              onChange={(e) => setText(e.target.value)}
-            />
-          </label>
-          <button type="submit" disabled={!ctx.editable || ctx.busy}>
-            Save text
-          </button>
-        </form>
-      )}
-      <PromptHistory
-        ctx={ctx}
-        label={draft.kind === "voice" ? "TTS delivery style & seed" : "Prompt & seed"}
-        prompt={asset.prompt}
-      />
-      <TakeStrip
-        file={draft.file}
-        rejects={draft.rejects ?? []}
-        disabled={!ctx.editable || ctx.busy}
-        render={(file) => <Audition src={url(file)} label={file} onError={ctx.notify} />}
-        onChange={({ file, rejects, draft: isDraft }) => {
-          const next: Atomic = { ...draft, status: isDraft ? "draft" : draft.status };
-          if (file === undefined) delete next.file;
-          else next.file = file;
-          if (rejects.length > 0) next.rejects = rejects;
-          else delete next.rejects;
-          saveDraft(next);
+      <SaveBar
+        dirty={dirty}
+        busy={ctx.busy}
+        onSave={() => void saveAll(ctx, assetWrites(ctx.row, asset, draft, prompt))}
+        onDiscard={() => {
+          setDraft(asset);
+          setPrompt(promptStart(asset.prompt));
         }}
-      />
-      <GameArtSearch
-        ctx={ctx}
-        modalities={["audio"]}
-        kind={draft.kind}
-        pools={poolsWith(ctx.rows, ctx.row.id)}
-      />
-      {draft.kind === "voice" && (
-        <section aria-label="Talking avatar">
-          <h3>Talking avatar</h3>
-          <label className="field inline">
-            <span>Speaker</span>
-            <select value={speaker} onChange={(event) => setPicked(event.target.value)}>
-              <option value="">none</option>
-              {characters.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {row.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <LineTimingNote library={library} file={draft.file} onError={ctx.notify} />
-        </section>
-      )}
-      <StagePreview
-        library={library}
-        refFor={() => (voiced ? PREVIEW_ID : ctx.row.id)}
-        moods={voiced && shown ? moodsOf(shown.value as SourceCharacter) : []}
-        anchors={anchors}
-        onError={ctx.notify}
       />
     </div>
   );
 }
 
-function AnalysisView({ url, onError }: { url: string; onError: (notice: Notice) => void }) {
-  return <Waveform analysis={useAnalysis(url, onError)} />;
+/** A tower cue: its name. The preview never drives the tower. */
+export function CueEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic }) {
+  const [cue, setCue] = useState(asset.cue ?? "");
+  const dirty = cue !== (asset.cue ?? "");
+  return (
+    <div className="editor cue-editor">
+      <StageCanvas label="Tower cue stage">
+        <div className="card">
+          <p className="muted small">Tower cue</p>
+          <p className="mono">{cue === "" ? "unavailable" : cue}</p>
+          <p className="muted small">This preview never drives the tower.</p>
+        </div>
+      </StageCanvas>
+      <InspectorTabs
+        tabs={[
+          {
+            id: "cue",
+            label: "Tower Cue",
+            content: (
+              <label className="field">
+                <span>Cue name</span>
+                <input
+                  className="mono"
+                  value={cue}
+                  disabled={!ctx.editable}
+                  onChange={(event) => setCue(event.target.value)}
+                />
+              </label>
+            ),
+          },
+        ]}
+      />
+      <SaveBar
+        dirty={dirty}
+        busy={ctx.busy}
+        problem={dirty && cue.trim() === "" ? "A tower cue needs a name." : undefined}
+        onSave={() =>
+          void saveAll(ctx, [{ kind: "entry", row: ctx.row, value: { ...asset, cue } }])
+        }
+        onDiscard={() => setCue(asset.cue ?? "")}
+      />
+    </div>
+  );
 }
+
+type VariantOp = Extract<AuthoringOp, { op: "variant" }>;
+
+/** The server's variant rule, applied to the draft so it shows before it is saved. */
+export function applyVariant(
+  pool: Pool,
+  disabled: readonly string[],
+  ref: string,
+  enabled: boolean,
+): { pool: Pool; disabled: string[] } {
+  if (enabled) {
+    return {
+      pool: {
+        ...pool,
+        refs: [...pool.refs, ref],
+        ...(pool.weights ? { weights: [...pool.weights, 1] } : {}),
+      },
+      disabled: disabled.filter((item) => item !== ref),
+    };
+  }
+  const index = pool.refs.indexOf(ref);
+  return {
+    pool: {
+      ...pool,
+      refs: pool.refs.filter((_, at) => at !== index),
+      ...(pool.weights ? { weights: pool.weights.filter((_, at) => at !== index) } : {}),
+    },
+    disabled: [...disabled.filter((item) => item !== ref), ref],
+  };
+}
+
+/** A pool's variants: the picked one plays on the stage, and the edits wait for Save. */
+export function PoolStudio({ ctx, pool }: { ctx: EditorContext; pool: Pool }) {
+  const stored = own(ctx.authoring.disabled, ctx.row.id) ?? [];
+  const [draft, setDraft] = useState<Pool>(pool);
+  const [off, setOff] = useState<readonly string[]>(stored);
+  const [ops, setOps] = useState<readonly VariantOp[]>([]);
+  /** The entry as it is after the queued ops, so an edit on top of them is what gets written. */
+  const [base, setBase] = useState<Pool>(pool);
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const effective = ctx.row.value as Pool;
+  const inherited = effective.refs.slice(0, Math.max(0, effective.refs.length - pool.refs.length));
+  const merged = [...inherited, ...draft.refs];
+  const current = picked !== undefined && merged.includes(picked) ? picked : merged[0];
+  const row = ctx.rows.find((item) => item.key === `assets:${current}`);
+  const dirty = ops.length > 0 || JSON.stringify(draft) !== JSON.stringify(base);
+
+  const staged: EditorContext = {
+    ...ctx,
+    row: { ...ctx.row, value: { ...draft, refs: merged } },
+    authoring: {
+      ...ctx.authoring,
+      disabled: { ...ctx.authoring.disabled, [ctx.row.id]: [...off] },
+    },
+    save: async (next) => {
+      setDraft(next as Pool);
+      return true;
+    },
+    authoringOp: async (op) => {
+      if (op.op !== "variant") return ctx.authoringOp(op);
+      const applied = applyVariant(draft, off, op.ref, op.enabled);
+      setDraft(applied.pool);
+      setBase(applyVariant(base, off, op.ref, op.enabled).pool);
+      setOff(applied.disabled);
+      setOps([...ops, op]);
+      return true;
+    },
+  };
+
+  const save = () => {
+    // Each op leaves the queue as it is written: sending one twice is refused.
+    const writes: Write[] = ops.map((op) => ({
+      kind: "authoring",
+      op,
+      once: true,
+      done: () => setOps((queued) => queued.filter((other) => other !== op)),
+    }));
+    // The entry goes last: it holds the draft's order, weights and mode over the ops.
+    if (JSON.stringify(draft) !== JSON.stringify(base)) {
+      writes.push({ kind: "entry", row: ctx.row, value: draft });
+    }
+    void saveAll(ctx, writes);
+  };
+
+  return (
+    <div className="editor pool-studio">
+      <StageCanvas label="Variant stage">
+        <fieldset className="transport" aria-label="Variant to show">
+          {merged.map((ref, index) => (
+            <button
+              // biome-ignore lint/suspicious/noArrayIndexKey: a pool may list the same ref twice.
+              key={`${ref}:${index}`}
+              type="button"
+              className="chip"
+              aria-pressed={ref === current}
+              onClick={() => setPicked(ref)}
+            >
+              {ref}
+            </button>
+          ))}
+        </fieldset>
+        {row === undefined ? (
+          <p className="card muted">
+            {current === undefined ? "This pool is empty." : `${current} is unavailable.`}
+          </p>
+        ) : (
+          <div className="card">
+            <p className="mono">{row.id}</p>
+            {row.media && /\.(m4a|mp3|wav|ogg|opus)$/i.test(row.media.file) ? (
+              <>
+                <AnalysisView
+                  key={row.media.file}
+                  url={packMediaUrl(row.media.pack, row.media.file)}
+                  onError={ctx.notify}
+                />
+                <Audition
+                  key={`audition:${row.media.file}`}
+                  src={packMediaUrl(row.media.pack, row.media.file)}
+                  label={row.media.file}
+                  onError={ctx.notify}
+                />
+              </>
+            ) : (
+              <MediaPreview media={row.media} onError={ctx.notify} />
+            )}
+          </div>
+        )}
+      </StageCanvas>
+      <InspectorTabs
+        tabs={[
+          { id: "variants", label: "Variants", content: <PoolEditor ctx={staged} pool={draft} /> },
+          {
+            id: "media",
+            label: "Media & Takes",
+            content: (
+              <p className="muted small" role="note">
+                {dirty
+                  ? "Save or discard first to use the AI helper's variant ideas."
+                  : "The AI helper's variant ideas show below. Add and reorder under Variants."}
+              </p>
+            ),
+          },
+        ]}
+      />
+      <SaveBar
+        dirty={dirty}
+        busy={ctx.busy}
+        onSave={save}
+        onDiscard={() => {
+          setDraft(pool);
+          setBase(pool);
+          setOff(stored);
+          setOps([]);
+        }}
+      />
+    </div>
+  );
+}
+
+/** The pool's own entry, when the row is one. */
+export const poolOf = (row: Row): Pool | undefined => {
+  const asset = asAsset(editableEntry(row));
+  return asset?.type === "pool" ? asset : undefined;
+};

@@ -4,7 +4,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { idle, openRow } from "./support/app.ts";
+import { idle, openRow, openTab, stage } from "./support/app.ts";
 import { readPack } from "./support/packs.ts";
 import { BASE_ID, STORY_ID, workspace } from "./support/workspace.ts";
 
@@ -36,6 +36,7 @@ test.describe.configure({ mode: "serial" });
 test("the character editor renders portrait and mouth set takes as drafts", async ({ page }) => {
   const dialogs = acceptRenders(page);
   const editor = await openRow(page, BASE_ID, rowKey, "narrator");
+  await openTab(editor, "Media & Takes");
   const avatar = editor.getByRole("region", { name: "Talking avatar" });
   await avatar.getByLabel("Avatar mood").selectOption("grim");
 
@@ -59,7 +60,7 @@ test("the character editor renders portrait and mouth set takes as drafts", asyn
 
 test("a voice render writes line.json and the audio editor lip-syncs it", async ({ page }) => {
   acceptRenders(page);
-  const editor = await openRow(page, BASE_ID, `assets:${line}`, line);
+  await openRow(page, BASE_ID, `assets:${line}`, line);
   const studio = page.getByRole("region", { name: "Row studio" });
   await studio.getByLabel("Render over a final asset").check();
   await studio.getByRole("button", { name: "Render new take" }).click();
@@ -69,18 +70,19 @@ test("a voice render writes line.json and the audio editor lip-syncs it", async 
   await idle(page);
 
   await page.reload();
-  const avatar = editor.getByRole("region", { name: "Talking avatar" });
+  const avatar = stage(page).getByRole("region", { name: "Talking avatar" });
   await avatar.getByLabel("Speaker").selectOption("narrator");
   await expect(avatar).toContainText("Lip-sync timing: 1 cues.");
-  await expectTimedMouth(editor);
+  await expectTimedMouth(stage(page));
 });
 
 test("the character editor auditions the line with its talking avatar", async ({ page }) => {
   const editor = await openRow(page, BASE_ID, rowKey, "narrator");
+  await openTab(editor, "Media & Takes");
   const avatar = editor.getByRole("region", { name: "Talking avatar" });
   await avatar.getByLabel("Voice line").selectOption(line);
   await expect(avatar).toContainText("Lip-sync timing: 1 cues.");
-  await expectTimedMouth(editor);
+  await expectTimedMouth(stage(page));
 });
 
 test("the beat editor auditions a bound talking line", async ({ page }) => {
@@ -98,14 +100,14 @@ test("the beat editor auditions a bound talking line", async ({ page }) => {
   binding.pool.refs = ["talk.fall"];
   writeFileSync(manifest, `${JSON.stringify(pack, null, 2)}\n`);
 
-  const editor = await openRow(page, BASE_ID, "beats:battle.defeat", "battle.defeat");
-  await expectTimedMouth(editor);
+  await openRow(page, BASE_ID, "beats:battle.defeat", "battle.defeat");
+  await expectTimedMouth(stage(page));
 });
 
 test("a story pack can't render over its read-only base", async ({ page }) => {
   await page.goto(`/?pack=${STORY_ID}&row=${encodeURIComponent(rowKey)}`);
   const editor = page.getByRole("complementary", { name: "Editor: narrator" });
-  await expect(editor).toBeVisible();
+  await openTab(editor, "Media & Takes");
   const renders = editor.getByRole("button", { name: /^Render .* take of/ });
   await expect(renders).toHaveCount(2);
   for (const button of await renders.all()) await expect(button).toBeDisabled();

@@ -1,373 +1,316 @@
 "use client";
 
-// Atomic image / portrait / mouth-set editor: mouth-anchor drag overlay, takes, prompt and seed
-// history, review status, and the live stage preview.
-import {
-  CAMERA_KEYFRAMES_MAX,
-  type CameraMove,
-  cameraMoveSchema,
-  type SourceAsset,
-} from "@dark-tower/pack-core";
-import { type PointerEvent, useMemo, useRef, useState } from "react";
+// A portrait or mouth set (with its Mouth Anchor) and an item or relic (#1048): the art on the
+// Center Stage, tailored tabs in the inspector, one Save.
+import { captionCapMessage, refsOf, type SourceAsset } from "@dark-tower/pack-core";
+import { useState } from "react";
 import { type Anchor, own } from "../../lib/authoring.ts";
-import { ownerOf, packMediaUrl, stageLibraryOf } from "../../lib/stage.ts";
-import { GameArtSearch, poolsWith } from "./BeatEditor.tsx";
-import { type EditorContext, PromptHistory, StatusField, TakeStrip } from "./parts.tsx";
-import { StagePreview } from "./StagePreview.tsx";
+import { asAsset, editableEntry } from "../../lib/edit-target.ts";
+import { bucketOf } from "../../lib/entities.ts";
+import type { Row } from "../../lib/rows.ts";
+import { ownerOf, packMediaUrl } from "../../lib/stage.ts";
+import { MediaPreview } from "../MediaPreview.tsx";
+import { RelatedAudio } from "./AudioEditor.tsx";
+import { poolsWith } from "./GameArtModal.tsx";
+import {
+  assetWrites,
+  InspectorTabs,
+  MediaTakesTab,
+  PromptFields,
+  promptDirty,
+  promptStart,
+  SaveBar,
+  StageCanvas,
+  saveAll,
+  type Tab,
+  UsedInBeats,
+  useRemembered,
+  type Write,
+} from "./MediaTakesTab.tsx";
+import { MouthAnchorCanvas } from "./MouthAnchorCanvas.tsx";
+import type { EditorContext } from "./parts.tsx";
 
 type Atomic = Extract<SourceAsset, { type: "atomic" }>;
 
-const clamp = (n: number) => Math.min(1, Math.max(0, n));
-const round = (n: number) => Math.round(n * 1000) / 1000;
+const tokens = (id: string) => id.split(/[.~_-]/).filter((token) => token !== "");
 
-/** The anchor point dragged over the portrait. Saved on release, or with Save after arrow keys. */
-function AnchorOverlay(props: {
-  src: string;
-  anchor: Anchor | undefined;
-  editable: boolean;
-  onSave: (anchor: Anchor) => void;
-  onLoadError: () => void;
-}) {
-  const box = useRef<HTMLDivElement>(null);
-  const [point, setPoint] = useState<Anchor | undefined>(props.anchor);
-  const [dragging, setDragging] = useState(false);
-  const [dirty, setDirty] = useState(false);
-  const [size, setSize] = useState<{ w: number; h: number } | undefined>(undefined);
-
-  const at = (event: PointerEvent<HTMLDivElement>): Anchor | undefined => {
-    const rect = box.current?.getBoundingClientRect();
-    if (rect === undefined || rect.width === 0 || rect.height === 0) return undefined;
-    return {
-      x: round(clamp((event.clientX - rect.left) / rect.width)),
-      y: round(clamp((event.clientY - rect.top) / rect.height)),
-    };
-  };
-
-  return (
-    <div className="anchor-editor">
-      <div
-        ref={box}
-        className={`anchor-box ${props.editable ? "editable" : ""}`}
-        role="slider"
-        aria-label="Mouth anchor"
-        aria-valuetext={point ? `x ${point.x}, y ${point.y}` : "not set"}
-        aria-valuenow={point?.x ?? 0}
-        tabIndex={props.editable ? 0 : -1}
-        onPointerDown={(event) => {
-          if (!props.editable) return;
-          event.currentTarget.setPointerCapture?.(event.pointerId);
-          setDragging(true);
-          const next = at(event);
-          if (next) setPoint(next);
-        }}
-        onPointerMove={(event) => {
-          if (!dragging) return;
-          const next = at(event);
-          if (next) setPoint(next);
-        }}
-        onPointerUp={(event) => {
-          if (!dragging) return;
-          setDragging(false);
-          const next = at(event) ?? point;
-          if (next) {
-            setPoint(next);
-            setDirty(false);
-            props.onSave(next);
-          }
-        }}
-        onKeyDown={(event) => {
-          if (!props.editable) return;
-          const step = event.shiftKey ? 0.05 : 0.01;
-          const moves: Record<string, [number, number]> = {
-            ArrowLeft: [-step, 0],
-            ArrowRight: [step, 0],
-            ArrowUp: [0, -step],
-            ArrowDown: [0, step],
-          };
-          const move = moves[event.key];
-          if (move === undefined) return;
-          event.preventDefault();
-          const from = point ?? { x: 0.5, y: 0.5 };
-          setPoint({ x: round(clamp(from.x + move[0])), y: round(clamp(from.y + move[1])) });
-          setDirty(true);
-        }}
-      >
-        {/* biome-ignore lint/performance/noImgElement: local pack media, served raw by /api/media. */}
-        <img
-          src={props.src}
-          alt="Portrait"
-          draggable={false}
-          onLoad={(event) =>
-            setSize({ w: event.currentTarget.naturalWidth, h: event.currentTarget.naturalHeight })
-          }
-          onError={props.onLoadError}
-        />
-        {point && (
-          <span
-            className="anchor-dot"
-            data-testid="anchor-dot"
-            style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }}
-          />
-        )}
-      </div>
-      <p className="mono small" aria-live="polite">
-        {point === undefined
-          ? "Mouth anchor: not set. Drag on the portrait to place it."
-          : `Mouth anchor: x ${point.x.toFixed(3)}, y ${point.y.toFixed(3)} · ${
-              size
-                ? `${Math.round(point.x * size.w)} × ${Math.round(point.y * size.h)} px`
-                : "pixels unavailable"
-            }`}{" "}
-        {dirty && point && (
-          <button
-            type="button"
-            onClick={() => {
-              setDirty(false);
-              props.onSave(point);
-            }}
-          >
-            Save anchor
-          </button>
-        )}
-      </p>
-    </div>
-  );
+/** An asset id without its first part and variant: `foe.warden~phase-1` is `warden`. */
+export function slugOf(id: string): string {
+  const dot = id.indexOf(".");
+  return dot === -1 ? "" : (id.slice(dot + 1).split("~")[0] ?? "");
 }
 
-const NEW_MOVE: CameraMove = {
-  durationMs: 8000,
-  keyframes: [
-    { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-    { at: 1, x: 0.5, y: 0.5, zoom: 1.2 },
-  ],
-};
-
-const FIELDS = [
-  { name: "at", min: 0, max: 1, step: 0.05 },
-  { name: "x", min: 0, max: 1, step: 0.05 },
-  { name: "y", min: 0, max: 1, step: 0.05 },
-  { name: "zoom", min: 1, max: 4, step: 0.1 },
-] as const;
-
-/** A painting's pan and zoom: keyframes over the move's time, shown live in the stage preview. */
-function CameraEditor(props: {
-  move: CameraMove | undefined;
-  problem: string | undefined;
-  disabled: boolean;
-  onChange: (move: CameraMove | undefined) => void;
-  onSave: () => void;
-}) {
-  const { move, disabled, onChange } = props;
-  const frames = move?.keyframes ?? [];
-  const addKeyframe = () => {
-    const [from, to] = frames.slice(-2);
-    if (move === undefined || from === undefined || to === undefined) return;
-    const middle = { ...from, at: round((from.at + to.at) / 2) };
-    onChange({ ...move, keyframes: [...frames.slice(0, -1), middle, to] });
+/**
+ * What goes with a picture: what plays in the sequences that reach it, and the assets whose id
+ * names it (`snd.warden-phase` for `foe.warden~phase-1`).
+ */
+export function relatedAssets(rows: readonly Row[], row: Pick<Row, "id">): Row[] {
+  const nodes = rows.flatMap((item) => {
+    if (item.section !== "assets" || item.suppressed) return [];
+    const asset = asAsset(item.value);
+    return asset === undefined ? [] : [{ row: item, asset }];
+  });
+  const reaching = new Set([row.id]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const { row: item, asset } of nodes) {
+      if (asset.type !== "pool" || reaching.has(item.id)) continue;
+      if (!asset.refs.some((ref) => reaching.has(ref))) continue;
+      reaching.add(item.id);
+      grew = true;
+    }
+  }
+  const played = new Set<string>();
+  const play = (id: string) => {
+    if (played.has(id)) return;
+    played.add(id);
+    const node = nodes.find((item) => item.row.id === id);
+    if (node !== undefined) for (const ref of refsOf(node.asset)) play(ref);
   };
-  return (
-    <fieldset className="camera-move">
-      <legend>Camera move</legend>
-      {move === undefined ? (
-        <button type="button" disabled={disabled} onClick={() => onChange(NEW_MOVE)}>
-          Add camera move
-        </button>
-      ) : (
-        <>
-          <label className="field inline">
-            <span>Move seconds</span>
-            <input
-              type="number"
-              min={1}
-              step={0.5}
-              value={move.durationMs / 1000}
-              disabled={disabled}
-              onChange={(event) =>
-                onChange({ ...move, durationMs: Math.round(Number(event.target.value) * 1000) })
-              }
-            />
-          </label>
-          <p className="muted small">at: 0 start to 1 end. x, y: the point to close in on.</p>
-          {frames.map((frame, index) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: keyframes have no id; order is identity.
-            <div className="row-actions" key={index}>
-              {FIELDS.map((field) => (
-                <label className="field inline" key={field.name}>
-                  <span>{field.name}</span>
-                  <input
-                    type="number"
-                    aria-label={`Keyframe ${index + 1} ${field.name}`}
-                    min={field.min}
-                    max={field.max}
-                    step={field.step}
-                    value={frame[field.name]}
-                    disabled={disabled}
-                    onChange={(event) =>
-                      onChange({
-                        ...move,
-                        keyframes: frames.map((item, at) =>
-                          at === index
-                            ? { ...item, [field.name]: Number(event.target.value) }
-                            : item,
-                        ),
-                      })
-                    }
-                  />
-                </label>
-              ))}
-              <button
-                type="button"
-                aria-label={`Remove keyframe ${index + 1}`}
-                disabled={disabled || frames.length <= 2}
-                onClick={() =>
-                  onChange({ ...move, keyframes: frames.filter((_, at) => at !== index) })
-                }
-              >
-                Remove
-              </button>
-            </div>
-          ))}
-          <div className="row-actions">
-            <button
-              type="button"
-              disabled={disabled || frames.length >= CAMERA_KEYFRAMES_MAX}
-              onClick={addKeyframe}
-            >
-              Add keyframe
-            </button>
-            <button type="button" disabled={disabled} onClick={() => onChange(undefined)}>
-              Remove camera move
-            </button>
-          </div>
-        </>
-      )}
-      {props.problem !== undefined && (
-        <p className="small error" role="alert">
-          {props.problem}
-        </p>
-      )}
-      <button
-        type="button"
-        disabled={disabled || props.problem !== undefined}
-        onClick={props.onSave}
-      >
-        Save camera move
-      </button>
-    </fieldset>
-  );
+  for (const { asset } of nodes) {
+    if (asset.type !== "composite" && asset.type !== "chain") continue;
+    const refs = refsOf(asset);
+    if (refs.some((ref) => reaching.has(ref))) for (const ref of refs) play(ref);
+  }
+  const slug = tokens(slugOf(row.id));
+  return nodes.flatMap(({ row: item, asset }) => {
+    if (asset.type !== "atomic" || item.id === row.id) return [];
+    const named = slug.length > 0 && slug.every((token) => tokens(item.id).includes(token));
+    return played.has(item.id) || named ? [item] : [];
+  });
 }
+
+export const isSound = (row: Row): boolean =>
+  ["voice", "sfx", "ambient", "music"].includes(row.detail ?? "");
 
 export function ImageEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic }) {
+  const item = bucketOf(ctx.row) === "items";
   const [draft, setDraft] = useState<Atomic>(asset);
-  const [lore, setLore] = useState(asset.lore ?? "");
-  const [move, setMove] = useState(asset.camera);
-  const parsed = move === undefined ? undefined : cameraMoveSchema.safeParse(move);
-  const problem = parsed?.success === false ? parsed.error.issues[0]?.message : undefined;
+  const [prompt, setPrompt] = useState(() => promptStart(asset.prompt));
+  const [point, setPoint] = useState<Anchor | undefined>(undefined);
+  const [captions, setCaptions] = useState<Record<string, string>>({});
+  const [showAnchor, setShowAnchor] = useRemembered("anchor", true);
+  const anchored = !item && (asset.kind === "portrait" || asset.kind === "image");
   const owner = draft.file === undefined ? ctx.packId : ownerOf(ctx.rows, ctx.packId, draft.file);
-  // The preview plays the move being edited; an unfinished one is left out until it is valid.
-  const library = useMemo(() => {
-    const shown: Atomic = { ...draft };
-    if (move !== undefined && cameraMoveSchema.safeParse(move).success) shown.camera = move;
-    else delete shown.camera;
-    return stageLibraryOf(ctx.rows, ctx.packId, { assets: { [ctx.row.id]: shown } });
-  }, [ctx.rows, ctx.packId, ctx.row.id, draft, move]);
-  const loadError = (file: string) => () => {
-    const message = `cannot load image ${owner}/${file}; the server log has the GF_MEDIA_READ or GF_MEDIA_PATH reason.`;
+  const related = item ? relatedAssets(ctx.rows, ctx.row) : [];
+  const captionRows = related.filter((row) => row.detail === "caption");
+  const storedCaption = (row: Row): Atomic | undefined => {
+    const entry = asAsset(editableEntry(row));
+    return entry?.type === "atomic" ? entry : undefined;
+  };
+
+  const problem = Object.entries(captions)
+    .map(([key, text]) => captionCapMessage(text, key.replace(/^assets:/, "")))
+    .find((message) => message !== undefined);
+  const dirty =
+    JSON.stringify(draft) !== JSON.stringify(asset) ||
+    promptDirty(prompt, asset.prompt) ||
+    point !== undefined ||
+    Object.keys(captions).length > 0;
+
+  const save = () => {
+    const writes: Write[] = [];
+    for (const row of captionRows) {
+      const text = captions[row.key];
+      const stored = storedCaption(row);
+      if (text === undefined || stored === undefined) continue;
+      writes.push({
+        kind: "entry",
+        row,
+        value: { ...stored, text },
+        done: () =>
+          setCaptions((current) => {
+            const next = { ...current };
+            delete next[row.key];
+            return next;
+          }),
+      });
+    }
+    if (point !== undefined) {
+      writes.push({
+        kind: "authoring",
+        op: { op: "anchor", row: ctx.row.key, ...point },
+        done: () => setPoint(undefined),
+      });
+    }
+    writes.push(...assetWrites(ctx.row, asset, draft, prompt));
+    void saveAll(ctx, writes);
+  };
+  const discard = () => {
+    setDraft(asset);
+    setPrompt(promptStart(asset.prompt));
+    setPoint(undefined);
+    setCaptions({});
+  };
+
+  const loadError = () => {
+    const message = `cannot load image ${owner}/${draft.file}; the server log has the GF_MEDIA_READ or GF_MEDIA_PATH reason.`;
     console.error(`[GF_MEDIA_LOAD] ${message}`);
     ctx.notify({ code: "GF_MEDIA_LOAD", message });
   };
-  const saveDraft = (next: Atomic) => {
-    setDraft(next);
-    void ctx.save(next);
-  };
   const thumb = (file: string) => (
-    // biome-ignore lint/performance/noImgElement: local pack media, served raw by /api/media.
-    <img
-      className="thumb"
-      src={packMediaUrl(ownerOf(ctx.rows, ctx.packId, file), file)}
-      alt=""
-      onError={loadError(file)}
+    <MediaPreview
+      key={file}
+      media={{ type: "image", pack: ownerOf(ctx.rows, ctx.packId, file), file }}
+      onError={ctx.notify}
     />
   );
-  return (
-    <div className="editor image-editor">
-      {draft.kind === "portrait" || draft.kind === "image" ? (
-        draft.file === undefined ? (
-          <p className="muted">No file yet (missing). Add a take to place a mouth anchor.</p>
-        ) : (
-          <AnchorOverlay
-            key={draft.file}
-            src={packMediaUrl(owner, draft.file)}
-            anchor={own(ctx.authoring.anchors, ctx.row.id)}
-            editable={ctx.editable}
-            onSave={(anchor) => void ctx.authoringOp({ op: "anchor", row: ctx.row.key, ...anchor })}
-            onLoadError={loadError(draft.file)}
-          />
-        )
-      ) : null}
-      <StatusField
-        status={draft.status}
-        disabled={!ctx.editable || ctx.busy}
-        onApprove={() => saveDraft({ ...draft, status: "final" })}
-      />
-      <TakeStrip
-        file={draft.file}
-        rejects={draft.rejects ?? []}
-        disabled={!ctx.editable || ctx.busy}
-        render={thumb}
-        onChange={({ file, rejects, draft: isDraft }) => {
-          const next: Atomic = { ...draft, status: isDraft ? "draft" : draft.status };
-          if (file === undefined) delete next.file;
-          else next.file = file;
-          if (rejects.length > 0) next.rejects = rejects;
-          else delete next.rejects;
-          saveDraft(next);
-        }}
-      />
-      <PromptHistory ctx={ctx} label="Prompt & seed" prompt={asset.prompt} />
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
+
+  const lore = (
+    <label className="field">
+      <span>Lore</span>
+      <textarea
+        aria-label={"Lore"}
+        rows={3}
+        value={draft.lore ?? ""}
+        disabled={!ctx.editable}
+        onChange={(event) => {
           const next = { ...draft };
-          if (lore === "") delete next.lore;
-          else next.lore = lore;
-          saveDraft(next);
+          if (event.target.value === "") delete next.lore;
+          else next.lore = event.target.value;
+          setDraft(next);
         }}
-      >
-        <label className="field">
-          <span>Lore</span>
-          <textarea
-            rows={2}
-            value={lore}
-            disabled={!ctx.editable}
-            onChange={(e) => setLore(e.target.value)}
-          />
-        </label>
-        <button type="submit" disabled={!ctx.editable || ctx.busy}>
-          Save lore
-        </button>
-      </form>
-      {draft.kind === "image" && (
-        <CameraEditor
-          move={move}
-          problem={problem}
-          disabled={!ctx.editable || ctx.busy}
-          onChange={setMove}
-          onSave={() => {
-            const next: Atomic = { ...draft };
-            if (move === undefined) delete next.camera;
-            else next.camera = move;
-            saveDraft(next);
+      />
+    </label>
+  );
+
+  const media: Tab = {
+    id: "media",
+    label: "Media & Takes",
+    content: (open) => (
+      <>
+        <PromptFields ctx={ctx} label="Prompt & seed" value={prompt} onChange={setPrompt} />
+        <MediaTakesTab
+          ctx={ctx}
+          open={open}
+          dirty={dirty}
+          kinds={[draft.kind]}
+          modalities={["image"]}
+          stem={ctx.row.id}
+          pools={poolsWith(ctx.rows, ctx.row.id)}
+          takes={{
+            file: draft.file,
+            rejects: draft.rejects ?? [],
+            render: thumb,
+            onChange: ({ file, rejects, draft: isDraft }) => {
+              const next: Atomic = { ...draft, status: isDraft ? "draft" : draft.status };
+              if (file === undefined) delete next.file;
+              else next.file = file;
+              if (rejects.length > 0) next.rejects = rejects;
+              else delete next.rejects;
+              setDraft(next);
+            },
           }}
         />
-      )}
-      <GameArtSearch
-        ctx={ctx}
-        modalities={["image"]}
-        kind={draft.kind}
-        pools={poolsWith(ctx.rows, ctx.row.id)}
-      />
-      <StagePreview library={library} refFor={() => ctx.row.id} moods={[]} onError={ctx.notify} />
+      </>
+    ),
+  };
+  const beats: Tab = { id: "beats", label: "Used in Beats", content: <UsedInBeats ctx={ctx} /> };
+
+  const tabs: Tab[] = item
+    ? [
+        {
+          id: "lore",
+          label: "Lore & Caption",
+          content: (
+            <>
+              {lore}
+              <section aria-label="Captions">
+                <h3>Captions</h3>
+                {captionRows.length === 0 ? (
+                  <p className="muted small">Caption unavailable: no sequence gives this one.</p>
+                ) : (
+                  captionRows.map((row) => {
+                    const stored = storedCaption(row);
+                    const text = captions[row.key] ?? stored?.text ?? "";
+                    const locked = row.readOnly || row.editPath === undefined;
+                    return (
+                      <label className="field" key={row.key}>
+                        <span>Caption {row.id}</span>
+                        <textarea
+                          aria-label={`Caption ${row.id}`}
+                          rows={2}
+                          value={text}
+                          disabled={locked}
+                          onChange={(event) =>
+                            setCaptions((current) => ({
+                              ...current,
+                              [row.key]: event.target.value,
+                            }))
+                          }
+                        />
+                        {captionCapMessage(text, row.id) !== undefined && (
+                          <span className="small error">{captionCapMessage(text, row.id)}</span>
+                        )}
+                      </label>
+                    );
+                  })
+                )}
+              </section>
+            </>
+          ),
+        },
+        {
+          id: "sfx",
+          label: "Discovery SFX",
+          content: (
+            <RelatedAudio
+              ctx={ctx}
+              title="Discovery SFX"
+              rows={related.filter(isSound)}
+              empty="No sound goes with this yet: a sequence, or an id that names it, ties one in."
+            />
+          ),
+        },
+        media,
+        beats,
+      ]
+    : [{ id: "art", label: "Art", content: lore }, media, beats];
+
+  const file = draft.file;
+  return (
+    <div className="editor image-editor">
+      <StageCanvas label="Art stage">
+        {file === undefined ? (
+          <p className="card muted">
+            No file yet (missing). Add a take{anchored ? " to place a mouth anchor" : ""}.
+          </p>
+        ) : anchored ? (
+          <>
+            <MouthAnchorCanvas
+              key={file}
+              src={packMediaUrl(owner, file)}
+              alt={ctx.row.name}
+              anchor={point ?? own(ctx.authoring.anchors, ctx.row.id)}
+              show={showAnchor}
+              editable={ctx.editable}
+              onChange={setPoint}
+              onLoadError={loadError}
+            />
+            <div className="transport" role="toolbar" aria-label="Portrait controls">
+              <button
+                type="button"
+                aria-pressed={showAnchor}
+                onClick={() => setShowAnchor(!showAnchor)}
+              >
+                Mouth Anchor
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="art-preview">
+            {/* biome-ignore lint/performance/noImgElement: local pack media, served raw by /api/media. */}
+            <img
+              key={file}
+              src={packMediaUrl(owner, file)}
+              alt={ctx.row.name}
+              onError={loadError}
+            />
+          </div>
+        )}
+      </StageCanvas>
+      <InspectorTabs tabs={tabs} />
+      <SaveBar dirty={dirty} busy={ctx.busy} problem={problem} onSave={save} onDiscard={discard} />
     </div>
   );
 }

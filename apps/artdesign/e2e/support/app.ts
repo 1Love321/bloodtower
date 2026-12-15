@@ -14,6 +14,18 @@ export async function openRow(
   return editor;
 }
 
+/** The Center Stage: where an editor draws its canvas and preview. */
+export const stage = (page: Page): Locator => page.getByRole("main", { name: "Center Stage" });
+
+/** The one Save, at the bottom of the inspector. */
+export const saveButton = (page: Page): Locator =>
+  page.getByRole("region", { name: "Save changes" }).getByRole("button", { name: "Save" });
+
+/** Open one of the inspector's tabs. */
+export async function openTab(editor: Locator, name: string): Promise<void> {
+  await editor.getByRole("tab", { name, exact: true }).click();
+}
+
 /** Wait until no write is running: the Compile button reads "Compile" again and is enabled. */
 export async function idle(page: Page): Promise<void> {
   await expect(page.getByRole("button", { name: "Compile", exact: true })).toBeEnabled();

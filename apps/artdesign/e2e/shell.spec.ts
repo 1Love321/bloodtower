@@ -31,7 +31,7 @@ test("a bucket lists its items, and a picked item is on the stage and in the ins
   await page.getByRole("table", { name: "Locations" }).getByText("bd.dawn").click();
   const stage = page.getByRole("main", { name: "Center Stage" });
   await expect(stage.getByRole("heading", { name: "bd.dawn" })).toBeVisible();
-  await expect(stage.locator("img")).toBeVisible();
+  await expect(stage.getByRole("region", { name: "Painting stage" }).locator("img")).toBeVisible();
   await expect(page.getByRole("complementary", { name: "Editor: bd.dawn" })).toBeVisible();
 });
 
