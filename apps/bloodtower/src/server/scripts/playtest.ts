@@ -47,13 +47,13 @@ export const SECTIONS: Record<string, string> = {
   K: "Display and safety",
 };
 
-/** `{base}`, `{board}` and `{join}` are filled in with this run's URLs. */
+/** `{base}`, `{home}`, `{board}` and `{join}` are filled in with this run's URLs. */
 export const CHECKS: readonly Check[] = [
   {
     id: "A1",
     section: "A",
     who: "Mac",
-    do: "Open {base}/ and choose Story board. Put the window on the TV.",
+    do: "Open {home} and choose Story board. Put the window on the TV.",
     expect: "The landing painting fills the screen. The board shows no buttons.",
   },
   {
@@ -368,7 +368,13 @@ export interface Results {
   git: { sha: string; branch: string; dirty: boolean };
   tower: boolean;
   only?: string[];
-  setup: { board?: string; devices?: string; health?: string; server: string };
+  setup: {
+    board?: string;
+    devices?: string;
+    health?: string;
+    server: string;
+    screenId?: string;
+  };
   preflight: PreflightResult[];
   answers: Record<string, Answer>;
   timingReport?: string[];
@@ -382,6 +388,8 @@ export interface Args {
   build: boolean;
   check: boolean;
   e2e: boolean;
+  /** Screen ID badge on the TV and the iPad (#1101). On unless `--no-screen-id`. */
+  screenId: boolean;
   help: boolean;
 }
 
@@ -396,6 +404,8 @@ export const USAGE = `Usage: pnpm --dir apps/bloodtower playtest [options]
   --no-build       Start the host without building first.
   --check          Run pnpm check first and record the result.
   --e2e            Run the e2e suite first and record the result.
+  --no-screen-id   Leave the screen ID badge off. By default the build gets BT_SCREEN_STAMP=1 and the
+                   URLs below carry ?screenId=1, so every screen shows its ID (quote it in notes).
   --help           Show this text.`;
 
 /** Returns null on a usage error. A bare `--` (pnpm passes it through) is ignored. */
@@ -406,6 +416,7 @@ export const parseArgs = (argv: readonly string[]): Args | null => {
     build: true,
     check: false,
     e2e: false,
+    screenId: true,
     help: false,
   };
   for (let index = 0; index < argv.length; index += 1) {
@@ -416,6 +427,7 @@ export const parseArgs = (argv: readonly string[]): Args | null => {
     else if (arg === "--no-build") args.build = false;
     else if (arg === "--check") args.check = true;
     else if (arg === "--e2e") args.e2e = true;
+    else if (arg === "--no-screen-id") args.screenId = false;
     else if (arg === "--help" || arg === "-h") args.help = true;
     else if (arg === "--only" || arg === "--resume") {
       const value = argv[index + 1];
@@ -440,11 +452,34 @@ export const selectChecks = (tower: boolean, only?: readonly string[]): Check[] 
       (!only || only.includes(check.section)),
   );
 
-export const fillUrls = (text: string, urls: { base: string; board: string; join: string }) =>
+export interface Urls {
+  base: string;
+  /** The landing page. */
+  home: string;
+  board: string;
+  join: string;
+}
+
+/** The run's URLs. With `screenId`, each page opened by URL carries `?screenId=1` (#1101). */
+export const playtestUrls = (port: number, lan: string | undefined, screenId: boolean): Urls => {
+  const stamp = screenId ? "?screenId=1" : "";
+  const base = `http://127.0.0.1:${port}`;
+  return {
+    base,
+    home: `${base}/${stamp}`,
+    board: `${base}/board${stamp}`,
+    join: `http://${lan ?? "127.0.0.1"}:${port}/join${stamp}`,
+  };
+};
+
+export const fillUrls = (text: string, urls: Urls) =>
   text
     .replaceAll("{base}", urls.base)
+    .replaceAll("{home}", urls.home)
     .replaceAll("{board}", urls.board)
-    .replaceAll("{join}", urls.join);
+    .replaceAll("{join}", urls.join)
+    // `{board}?debug=1` after a stamped board URL: one query string, not two.
+    .replaceAll("?screenId=1?", "?screenId=1&");
 
 /** Index of the first check without an answer, or checks.length when all are answered. */
 export const nextUnanswered = (checks: readonly Check[], answers: Results["answers"]) => {
@@ -492,6 +527,7 @@ export const renderMarkdown = (checks: readonly Check[], results: Results, file:
     `- Devices: ${results.setup.devices || "not recorded"}`,
     `- Host: ${results.setup.server}`,
     `- Health: ${results.setup.health ?? "unavailable"}`,
+    `- Screen ID badge: ${results.setup.screenId ?? "not recorded"}`,
     `- Result: ${count("pass")} pass, ${count("fail")} fail, ${count("skip")} skip, ${open} not run${results.finishedAt ? "" : " (in progress)"}`,
     "",
   ];
@@ -537,9 +573,19 @@ export const renderMarkdown = (checks: readonly Check[], results: Results, file:
 const git = (...args: string[]) =>
   spawnSync("git", ["-C", REPO_ROOT, ...args], { encoding: "utf8" }).stdout.trim();
 
-const runCommand = (name: string, command: string, args: string[]): PreflightResult => {
+const runCommand = (
+  name: string,
+  command: string,
+  args: string[],
+  env?: NodeJS.ProcessEnv,
+): PreflightResult => {
   console.log(`\n> ${command} ${args.join(" ")}`);
-  const run = spawnSync(command, args, { cwd: REPO_ROOT, encoding: "utf8", stdio: "pipe" });
+  const run = spawnSync(command, args, {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+    stdio: "pipe",
+    env: env ?? process.env,
+  });
   const output = `${run.stdout ?? ""}${run.stderr ?? ""}`.trimEnd().split("\n");
   const ok = run.status === 0;
   console.log(ok ? "  pass" : "  FAIL");
@@ -577,11 +623,7 @@ const main = async (args: Args) => {
   const config = loadConfig();
   const port = config.port;
   const lan = joinHost("0.0.0.0");
-  const urls = {
-    base: `http://127.0.0.1:${port}`,
-    board: `http://127.0.0.1:${port}/board`,
-    join: `http://${lan ?? "127.0.0.1"}:${port}/join`,
-  };
+  const urls = playtestUrls(port, lan, args.screenId);
 
   let jsonFile: string;
   let results: Results;
@@ -645,13 +687,23 @@ const main = async (args: Args) => {
   const running = await health(port);
   if (running) {
     results.setup.server = `already running on port ${port}`;
+    results.setup.screenId = args.screenId
+      ? "?screenId=1 on the URLs below; a host built without BT_SCREEN_STAMP=1 shows it only on pages opened with that URL"
+      : "off (--no-screen-id)";
     results.setup.health = running;
   } else if (!args.server) {
     console.error(`No host answers on port ${port}. Start it, or drop --no-server.`);
     process.exit(1);
   } else {
     if (args.build) {
-      const build = runCommand("pnpm build", "pnpm", ["--dir", "apps/bloodtower", "build"]);
+      // The web UI is a static export, so the badge for every page, including the iPad's, is fixed
+      // here at build time (BT_SCREEN_STAMP, next.config.ts). The URLs add ?screenId=1 besides.
+      const build = runCommand(
+        "pnpm build",
+        "pnpm",
+        ["--dir", "apps/bloodtower", "build"],
+        args.screenId ? { ...process.env, BT_SCREEN_STAMP: "1" } : undefined,
+      );
       if (!build.ok) {
         results.preflight.push(build);
         save();
@@ -681,6 +733,9 @@ const main = async (args: Args) => {
     }
     results.setup.server = `started by playtest on port ${port}${results.tower ? " with TOWER_URL" : " (mock tower)"}; log ${relative(REPO_ROOT, logFile)}`;
     results.setup.health = body;
+    results.setup.screenId = args.screenId
+      ? "on (build with BT_SCREEN_STAMP=1)"
+      : "off (--no-screen-id)";
   }
   save();
 
@@ -697,6 +752,11 @@ const main = async (args: Args) => {
       `Join:        ${urls.join}${lan ? "" : "  (no LAN address: connect the Mac to Wi-Fi)"}`,
     );
     if (results.tower) console.log("Tower:       tower-poc must be running on port 4747.");
+    console.log(
+      args.screenId
+        ? "Screen ID:   on. Every screen shows a corner badge (screen#variant) on the TV and the iPad. Quote it in your notes."
+        : "Screen ID:   off (--no-screen-id). Add ?screenId=1 to a page URL to see it.",
+    );
     if (!args.resume) {
       results.setup.board = (
         (await ask("\nBoard display (e.g. LG TV 1920x1080), Enter to skip: ")) ?? ""

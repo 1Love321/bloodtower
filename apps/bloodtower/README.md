@@ -78,6 +78,17 @@ Errors and warnings are JSON lines under `data/logs/`. Pages send `log` on the v
 
 A worktree reads ports, SQLite folder, and `packsDir` from `.wt.json` (`pnpm wt`). `PORT`, `DATA_DIR`, and `PACKS_DIR` override for one run.
 
+## Screen ID badge (for playtest feedback)
+
+A small corner badge names the screen on show, `{screen}#{variant}` (for example `c4.12-tomb#...`), with a **Copy** button that copies the ID and the component path. It works on the TV (`/board`, and `/` for the landing) and on the iPad (`/device`, `/join`). **Quote the ID in every playtest note**, with the surface (TV or iPad; see the [glossary](../../design/game-design/glossary.md)).
+
+- `pnpm --dir apps/bloodtower playtest` turns it on for you: it builds the web UI with `BT_SCREEN_STAMP=1`, so every page, including the iPad scanned from the join QR code, shows it, and the URLs it prints carry `?screenId=1`. Pass `--no-screen-id` to leave it off.
+- For any other run, add `?screenId=1` to the page URL: `http://<host>:4787/board?screenId=1` for the TV and `http://<host>:4787/device?screenId=1` for the iPad (`/` and `/join` too). The join page and the title page keep it when they move on.
+- Or build with `BT_SCREEN_STAMP=1 pnpm --dir apps/bloodtower build`, which turns it on for every page of that build (the web UI is a static export, so the flag is fixed at build time).
+- It is not `?debug=1`, which is a different, board-only switch.
+
+Every screen the host can show before play (splash, join, Base board, tower choice and wake, Pick Story, Game settings, Claim Heroes, Board setup, Begin, piece check, Not playable yet) has a stamp variant on both the TV and the iPad, and so do the landing and the join page; `src/web/lib/startupStamps.test.ts` fails when a new screen has none. The code is `src/web/lib/ScreenMark.ts` and `ScreenMarkBadge.tsx`; the design is [plans/visual-testing-design.md](plans/visual-testing-design.md).
+
 ## Other commands
 
 ```bash
@@ -87,7 +98,7 @@ pnpm build    # pack:lint:all, then the web static export
 pnpm start    # one process serving the export; run pnpm build first
 pnpm e2e      # builds, then Playwright on port 4788 (first time: pnpm -F bloodtower-e2e e2e:install); watch, slow down or narrow it: docs/e2e-local.md
 pnpm simulate --games 1000 --days 10 --seed s   # headless Proving Grounds slice
-pnpm playtest # guided playtest: builds and starts the host, walks Bob through each check (add --tower for the real tower), saves docs/playtests/<stamp>.{json,md}
+pnpm playtest # guided playtest: builds and starts the host with the screen ID badge on (--no-screen-id to skip), walks Bob through each check (add --tower for the real tower), saves docs/playtests/<stamp>.{json,md}
 ```
 
 `pnpm check` at the repo root runs Biome, import guards, and tests for every package.
