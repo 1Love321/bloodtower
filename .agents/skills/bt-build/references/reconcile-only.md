@@ -19,7 +19,7 @@ A reconcile-only run covers every open `Plan:` milestone, not only the newest, s
    - `ok: true`: the plan is open. Reconcile it, as [What it does](#what-it-does) says, with its own issues and the PRs that close them, and file its follow-ups in its milestone. Finish it before the next title.
    - The only error is `no open milestone titled …`: it's closed. Leave it out of the run and the report.
    - Any other failure: change nothing in that plan, name it in the report's `plans` and put its error under `for Bob`, then go on to the next title.
-3. After the last plan, run plan-run's step 5, the asset check, **once**. An open `kind:art` or `kind:story` issue in any milestone covers a group. File uncovered groups in the highest-numbered open plan that has a `kind:art` or `kind:story` issue, open or closed, or in the highest-numbered open plan if none has.
+3. After the last plan, run "Reconcile first"'s item 5, the asset check, **once**. An open `kind:art` or `kind:story` issue in any milestone covers a group. File uncovered groups in the highest-numbered open plan that has a `kind:art` or `kind:story` issue, open or closed, or in the highest-numbered open plan if none has.
 
 The `gh pr list` reads below cover the whole repo, so run each once and use it for every plan. A PR that closes issues in two plans is handled and reported once.
 
@@ -47,9 +47,10 @@ For each open plan in turn ([Every open plan](#every-open-plan)), and for each *
 2. **The issue**, in every case: if it's still open, comment "PR #<pr> merged." and report that it needs closing; remove each `plan:*` label it still has; comment `plan-run: done in PR #<pr>, merged head <sha>`.
 3. **Cleanup on this machine**, with [After the merge](after-the-merge.md#after-the-merge) step 3's tests. Worktrees and branches on another machine are left alone: this run starts no task there. Name them in the after-merge comment for Bob or the next coordinator.
 4. **The after-merge comment** on the PR, in the form above.
-5. **Settle the PR's threads**: rebuild the list with `t3_thread_list` as [If you lost the list](after-the-merge.md#record-the-threads-as-you-dispatch) says (on this machine and each linked one), and settle each with `t3_thread_organize`, action `settle`. Never settle a coordinator or other top-level thread, or this run's own thread.
 
-Then the rest of reconcile: plan-run's step 4 (stray `plan:*` labels on closed issues, except an issue whose PR this run left for its owner, skipped for a refused command or put under `for Bob`: leave its labels as they are), the [between-sessions](closeout.md#closed-without-merging) check for `plan:ready` PRs closed without merging (with the same ownership checks, skipping any issue an open PR still closes, adding `plan:blocked` and its comment so the issue waits for Bob, and settling the PR's threads afterwards). Then the next plan; after the last one, [the asset check](#every-open-plan), once.
+It settles no threads: T3 settles finished child threads itself.
+
+Then the rest of reconcile: "Reconcile first"'s item 4 (stray `plan:*` labels on closed issues, except an issue whose PR this run left for its owner, skipped for a refused command or put under `for Bob`: leave its labels as they are), the [between-sessions](closeout.md#closed-without-merging) check for `plan:ready` PRs closed without merging (with the same ownership checks, skipping any issue an open PR still closes, adding `plan:blocked` and its comment so the issue waits for Bob). Then the next plan; after the last one, [the asset check](#every-open-plan), once.
 
 **Commands.** A scheduled run has no one to approve a command, so use only these, one per call, with `--repo <owner/repo>` on every `gh` command: `date -u +%Y-%m-%dT%H:%M:%SZ`, `python3 .agents/skills/plan-run/plan.py --full --milestone "<title>"`, `gh pr list`, `gh pr view`, `gh issue view`, `gh issue list`, `gh issue edit`, `gh issue comment`, `gh issue close`, `gh issue create`, `gh pr comment`, `git worktree list`, `git -C <W> status --porcelain`, `git -C <W> log @{u}..`, `git rev-parse <branch>`, `git worktree remove <W>`, `git branch -D <branch>`. No `gh api`, no pipes, `&&`, `;`, `cat` or heredocs (the `|` inside the quoted `--jq` filter of [Every open plan](#every-open-plan)'s `gh issue list` is jq's, not a shell pipe; run that command as written). Write comment and issue bodies with the Write tool to files outside the checkout and pass them with `--body-file`. If a command is refused or stops for approval, don't work around it: skip that PR's remaining steps and name the command in the report.
 
@@ -60,14 +61,14 @@ Then the rest of reconcile: plan-run's step 4 (stray `plan:*` labels on closed i
 End with exactly one line:
 
 ```text
-bt-build reconcile-only <YYYY-MM-DD>: plans <"Plan: x", "Plan: y" | none | unknown>; reconciled <PR #a, #b | none>; issues filed <#c, #d | none>; threads settled <n>; closed unmerged <PR #e | none>; left for owner <issue #g (PR #f, #h, owner <owner id>) | none>; for Bob <short note | none>
+bt-build reconcile-only <YYYY-MM-DD>: plans <"Plan: x", "Plan: y" | none | unknown>; reconciled <PR #a, #b | none>; issues filed <#c, #d | none>; closed unmerged <PR #e | none>; left for owner <issue #g (PR #f, #h, owner <owner id>) | none>; for Bob <short note | none>
 ```
 
 `plans` names every open `Plan:` milestone the run took, each title in quotes, including one with nothing to do or that failed. `none` means no open plan; `unknown` means the list of titles couldn't be had, with the command and its error under `for Bob`. The other fields cover all the plans together.
 
 `left for owner` names each issue left to its owner with every PR of it this run skipped, since the 6-hour rule leaves the whole issue, not one PR. Inside the parentheses the PRs and `owner <owner id>` are separated by `, `; two issues are separated by `, ` too (`issue #g (…), issue #i (…)`). Only the fields themselves are separated by `;`.
 
-When every list after `plans` is empty and nothing was settled, end with `bt-build reconcile-only <YYYY-MM-DD>: plans <"Plan: x", "Plan: y" | none>; nothing to do` instead.
+When every list after `plans` is empty, end with `bt-build reconcile-only <YYYY-MM-DD>: plans <"Plan: x", "Plan: y" | none>; nothing to do` instead.
 
 ### The daily task
 
@@ -88,3 +89,5 @@ schedule_task({
 ```
 
 `fixed_time` with no `weekdays` runs every day; 06:00 is Hammer's local time, before Bob's day starts. `bindToCurrentThread` keeps every run in that Haiku thread, so the reports collect in one place, and `freshSession` starts each run with an empty context. Don't add `projectId` or `environmentId`: the bound thread already fixes the machine and project. Check with `t3_thread_configure` (no `modelSelection`) that the thread still reads `claude-haiku-5-5`, and report the next run time the tool returns.
+
+**A webhook instead of the clock** (#928): when you set it up from a `full-access` thread on Hammer, prefer a per-merge `schedule_task` to the daily scan: `schedule: { type: "webhook" }`, `filters` on `pull_request` with `action: "closed"`, `dedupe: { coalesceKey: "{{body.pull_request.number}}", coalesceWindowSeconds: 120 }` and `freshSession: true`.

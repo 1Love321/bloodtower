@@ -2,7 +2,7 @@
 
 Bob can merge days after a PR is ready, and plan-run does its closeout only after the merge, so follow-ups and stale worktrees waited on the next coordinator session (8 PRs merged 2026-11-24/25, #621–#636, were only reconciled on 2026-11-30). In Bloodtower the closeout runs when the PR becomes ready instead.
 
-This overrides these parts of plan-run step 5 ("When a watched PR changes"):
+This overrides these parts of plan-run's [events.md](../../plan-run/events.md#5-when-a-watched-pr-changes) ("When a watched PR changes"):
 - **"After a merge" item 1, the "Done when" ticks**, and **item 2, "Follow-ups"**: done at `plan:ready`.
 - **"After a merge" item 3, "Clean up"**: done at `plan:ready`; at the merge it only re-checks.
 - **The "Green, mergeable … approved" bullet**: it gains the closeout below.
@@ -28,7 +28,7 @@ Run it again each time the PR comes back to `plan:ready` on a new head (step 1 t
 
 ### A fix or update round after the closeout
 
-A fix round (from Bob's review or a late finding) or an update round can follow the closeout. plan-run continues the author's own thread with `t3_thread_send` when it can, and that thread last saw its worktree in place. So whenever the closeout's step 3 removed the worktree or branch, add to the fix-round or update-round message:
+A fix round (from Bob's review or a late finding) or an update round can follow the closeout. plan-run starts it as a fresh `delegate_task`, or continues the author's live thread with `t3_thread_send`, and that thread last saw its worktree in place. So whenever the closeout's step 3 removed the worktree or branch, add to the fix-round or update-round message:
 
 ```text
 The coordinator removed your worktree <W> and local branch <pr-branch> when
@@ -40,7 +40,7 @@ otherwise run `git switch <pr-branch>`, then `git merge --ff-only
 origin/<pr-branch>`.
 ```
 
-`<W>` is the literal path from step 3. This is plan-run's "Fix round" row written out, so a fresh `delegate_task` round that already follows that row needs nothing extra. On a T3-isolated round (worktree isolation on this machine), say instead: "Your local branch may be gone; `gh pr checkout <pr>` restores it from the remote."
+`<W>` is the literal path from step 3. This is the "Fix round" row of plan-run's [dispatch.md](../../plan-run/dispatch.md#work-on-a-linked-machine) written out, so a fresh `delegate_task` round that already follows that row needs nothing extra. On a T3-isolated round (worktree isolation on this machine), say instead: "Your local branch may be gone; `gh pr checkout <pr>` restores it from the remote."
 
 ### A new head after `plan:ready`
 
@@ -64,7 +64,7 @@ As well as plan-run's "Closed without merging" bullet:
 - Remove `plan:ready` from the plan issue too (plan-run only removes `plan:in-progress`). Otherwise plan.py keeps it as awaiting merge and holds every overlapping issue.
 - Close every open issue whose body says `From PR #<pr>, pending merge`, each with `gh issue close <n> --comment "PR #<pr> closed without merging, so this follow-up is dropped. Reopen it if the work comes back."`.
 - Untick the "Done when" boxes the closeout ticked on the plan issue, since nothing merged.
-- **Keep it out of dispatch until Bob says so.** plan-run's bullet says not to dispatch the issue again unless Bob says so. But once `plan:in-progress` and `plan:ready` are off, the issue is plain open with no `plan:*` label, and plan.py's `status_of` reports that as `ready`, so the next pass would put it in `dispatch`. A comment alone doesn't change that. So add `plan:blocked` to the plan issue (plan.py reports it as `blocked-on-owner` and never dispatches it) and comment: `PR #<pr> closed without merging. plan:blocked until Bob says whether to build this again: remove plan:blocked to let plan-run dispatch it, or close the issue to drop it.` Only Bob removes that label, as plan-run's "Only Bob … resolves `plan:blocked`" says.
+- **Keep it out of dispatch until Bob says so.** plan-run's bullet says not to dispatch the issue again unless Bob says so. But once `plan:in-progress` and `plan:ready` are off, the issue is plain open with no `plan:*` label, and plan.py's `status_of` reports that as `ready`, so the next pass would put it in `dispatch`. A comment alone doesn't change that. So add `plan:blocked` to the plan issue (plan.py reports it as `blocked-on-owner` and never dispatches it) and comment: `PR #<pr> closed without merging. plan:blocked until Bob says whether to build this again: remove plan:blocked to let plan-run dispatch it, or close the issue to drop it.` Only Bob removes that label, as plan-run's cleanup.md ("Only Bob … resolves `plan:blocked`") says.
 - Name the closed issues, and the plan issue now `plan:blocked`, in your report.
 
 **Between sessions.** In plan-run's "Reconcile first", after its step 4, also check every open plan issue that still has `plan:ready`:

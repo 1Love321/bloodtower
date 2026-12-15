@@ -8,7 +8,7 @@ The two-week reviewer verdict (#706) needs to know what each reviewer adds, so e
 
 One row per finding. `Found by` names every source that raised it: `A`, `B`, `Low`, `CI`, `verifier` or `Bob`, comma-separated (`A, B` when both reviews raised it). `Outcome` is `fixed`, `dismissed: not a bug` or `follow-up` (`follow-up #<issue>` once filed). A round with no findings has one row with `—` in Finding, Found by and Outcome. In `pnpm review:score`, a finding counts toward its reviewer's "Found by nobody else" only when it is `fixed` or `follow-up`; a `dismissed: not a bug` finding shows in the Dismissed column instead (Bob, #751).
 
-This adds to plan-run step 5's fix-round message ("to update the PR body's Test evidence and Round log").
+This adds to the fix-round message in plan-run's events.md ("to update the PR body's Test evidence and Round log").
 
 **In every fix-round message**, send this with the findings:
 
