@@ -223,7 +223,7 @@ Never eat, hide or ignore an error, however small ([decision 0003](design/decisi
 
 ### Hooks that will stop you
 
-Claude Code (`.claude/settings.json`) and Antigravity (`.agents/hooks.json`) both run the same guards: each calls `.agents/hooks/run-guards.mjs <read|write|shell>`, which runs the guards `.agents/hooks/guards.json` lists for that class, in that order. A guard that is missing or crashes blocks the call.
+Claude Code (`.claude/settings.json`), Codex (`.codex/hooks.json`) and Antigravity (`.agents/hooks.json`) run the same guards: each calls `.agents/hooks/run-guards.mjs <read|write|shell>`, which runs the guards `.agents/hooks/guards.json` lists for that class, in that order. A guard that is missing or crashes blocks the call.
 
 | Hook | Blocks |
 |---|---|

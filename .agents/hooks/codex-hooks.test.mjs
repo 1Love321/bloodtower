@@ -1,0 +1,337 @@
+// Tests the Codex hook config (.codex/hooks.json) and run-guards.mjs's apply_patch adapter (#1073).
+// Every call goes through the configured command with a payload shaped like Codex's PreToolUse input,
+// in a shell whose agent-session variables are removed, so the config itself must mark the session.
+// Nothing here starts Codex or applies a patch: the guards only read the payload.
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { stripAgentEnv } from "../../scripts/agent-session.mjs";
+import { claudePayloads, guardsForClass, parseCodexPatch } from "./run-guards.mjs";
+
+for (const name of Object.keys(process.env)) {
+  if (name.startsWith("GIT_")) delete process.env[name];
+}
+
+const HOOKS = dirname(fileURLToPath(import.meta.url));
+const REPO = resolve(HOOKS, "../..");
+const PINS = JSON.parse(readFileSync(join(REPO, "scripts/pinned-versions.json"), "utf8"));
+const [PINNED, PINNED_VERSION] = Object.entries(PINS)[0];
+
+const codexPre = () =>
+  JSON.parse(readFileSync(join(REPO, ".codex/hooks.json"), "utf8")).hooks.PreToolUse;
+const claudePre = () =>
+  JSON.parse(readFileSync(join(REPO, ".claude/settings.json"), "utf8")).hooks.PreToolUse;
+
+const commandsFor = (groups, tool) =>
+  groups
+    .filter((group) => group.matcher.split("|").includes(tool))
+    .flatMap((group) => group.hooks.map((hook) => hook.command));
+
+const CLASS_ARG = /run-guards\.mjs"\s+([a-z]+)/;
+const guardSetFor = (groups, tool) =>
+  new Set(
+    commandsFor(groups, tool).flatMap((command) => guardsForClass(command.match(CLASS_ARG)[1])),
+  );
+
+/** A Codex PreToolUse payload (pre-tool-use.command.input in codex-cli 0.177). */
+const codexCall = (tool_name, tool_input, cwd) => ({
+  session_id: "codex-test-session",
+  transcript_path: null,
+  cwd,
+  hook_event_name: "PreToolUse",
+  model: "gpt-6.3-astra",
+  permission_mode: "default",
+  tool_name,
+  tool_input,
+  tool_use_id: "call_test",
+  turn_id: "turn_test",
+});
+
+/**
+ * Runs the configured Codex command for `tool` in `cwd`, with no agent-session variables set.
+ * The command finds run-guards.mjs at the top of the repo `cwd` is in; fixture repos have none, so
+ * by default `$d` is pointed at this checkout and the rest of the command runs as configured.
+ */
+const decide = (tool, payload, cwd, { ownRunner = false } = {}) => {
+  const [configured] = commandsFor(codexPre(), tool);
+  assert.ok(configured, `.codex/hooks.json has no command for ${tool}`);
+  const findRepo = /^d="\$\(git rev-parse --show-toplevel 2>\/dev\/null \|\| pwd\)"; /;
+  assert.match(configured, findRepo);
+  const command = ownRunner ? configured : configured.replace(findRepo, `d='${REPO}'; `);
+  const res = spawnSync("sh", ["-c", command], {
+    cwd,
+    input: JSON.stringify(payload),
+    encoding: "utf8",
+    env: stripAgentEnv(process.env),
+  });
+  if (res.status === 0) return "allow";
+  if (res.status === 2) return "deny";
+  assert.fail(`codex hook exited ${res.status}, stderr: ${res.stderr}`);
+};
+
+const shell = (command, cwd, options) =>
+  decide("Bash", codexCall("Bash", { command }, cwd), cwd, options);
+const patch = (body, cwd, key = "command", options = {}) =>
+  decide(
+    "apply_patch",
+    codexCall("apply_patch", { [key]: `*** Begin Patch\n${body}\n*** End Patch\n` }, cwd),
+    cwd,
+    options,
+  );
+
+let tmp;
+let onMain;
+let onFeature;
+let fixCommitted;
+let stepWorktree;
+
+const gitIn = (dir, ...args) =>
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], {
+    cwd: dir,
+    stdio: "ignore",
+  });
+
+const makeRepo = (name, branch) => {
+  const dir = join(tmp, name);
+  mkdirSync(join(dir, "apps/real/intent"), { recursive: true });
+  gitIn(dir, "init", "-q", "-b", "main");
+  writeFileSync(join(dir, "apps/real/intent/intent.md"), "Bob's words\n");
+  writeFileSync(join(dir, "app.test.mjs"), 'it.fails("bug", () => {});\n');
+  writeFileSync(
+    join(dir, "package.json"),
+    `{\n  "dependencies": {\n    "${PINNED}": "${PINNED_VERSION}"\n  }\n}\n`,
+  );
+  gitIn(dir, "add", ".");
+  gitIn(dir, "commit", "-q", "-m", "init");
+  if (branch !== "main") gitIn(dir, "checkout", "-q", "-b", branch);
+  return dir;
+};
+
+before(() => {
+  tmp = mkdtempSync(join(tmpdir(), "dark-tower-codex-hooks-"));
+  onMain = makeRepo("main", "main");
+  onFeature = makeRepo("feature", "feat/app-thing");
+  fixCommitted = makeRepo("fix", "fix/app-bug");
+  gitIn(fixCommitted, "commit", "-q", "--allow-empty", "-m", "failing test");
+  stepWorktree = join(tmp, "BloodTower-work", "feat", "app-step");
+  gitIn(onMain, "worktree", "add", "-q", "-b", "feat/app-step", stepWorktree, "main");
+  writeFileSync(join(stepWorktree, ".wt.json"), JSON.stringify({ ports: { dev: 4757 } }));
+});
+
+after(() => rmSync(tmp, { recursive: true, force: true }));
+
+describe(".codex/hooks.json", () => {
+  it("wires Bash to the shell class and apply_patch to the write class, failing closed", () => {
+    for (const [tool, toolClass] of [
+      ["Bash", "shell"],
+      ["apply_patch", "write"],
+    ]) {
+      const commands = commandsFor(codexPre(), tool);
+      assert.equal(commands.length, 1, tool);
+      assert.match(
+        commands[0],
+        new RegExp(`run-guards\\.mjs" ${toolClass} --claude \\|\\| exit 2$`),
+      );
+      // Codex is not known to set its session variables for hook processes, so the config sets one
+      // and no-agent-merge applies whatever the hook environment holds.
+      assert.match(commands[0], /CODEX_THREAD_ID="\$\{CODEX_THREAD_ID:-codex-hook\}" node /);
+    }
+  });
+
+  it("runs the same guards as Claude's Bash and Edit hooks", () => {
+    assert.deepEqual(guardSetFor(codexPre(), "Bash"), guardSetFor(claudePre(), "Bash"));
+    assert.deepEqual(guardSetFor(codexPre(), "apply_patch"), guardSetFor(claudePre(), "Edit"));
+  });
+
+  it("launches from the repo root, .agents/ and apps/, and allows ordinary calls", () => {
+    for (const cwd of [REPO, join(REPO, ".agents"), join(REPO, "apps")]) {
+      const own = { ownRunner: true };
+      assert.equal(shell("ls", cwd, own), "allow", cwd);
+      assert.equal(patch("*** Add File: scratch-note.md\n+x", cwd, "command", own), "allow", cwd);
+    }
+  });
+
+  it("denies when run-guards.mjs cannot be found", () => {
+    const bare = join(tmp, "bare");
+    mkdirSync(bare, { recursive: true });
+    const own = { ownRunner: true };
+    assert.equal(shell("ls", bare, own), "deny");
+    assert.equal(patch("*** Add File: a.md\n+x", bare, "command", own), "deny");
+  });
+});
+
+describe("Codex shell calls (Bash)", () => {
+  it("blocks agent merges, force pushes and pushes to main without Codex env variables", () => {
+    assert.equal(shell("gh pr merge 12 --squash", onFeature), "deny");
+    assert.equal(shell("git push --force origin feat/app-thing", onFeature), "deny");
+    assert.equal(shell("git push origin HEAD:main", onFeature), "deny");
+    assert.equal(shell("git push -u origin feat/app-thing", onFeature), "allow");
+  });
+
+  it("blocks commits on main, hook bypasses, .env access, intent and pin edits", () => {
+    assert.equal(shell("git commit -m x", onMain), "deny");
+    assert.equal(shell("git commit --no-verify -m x", onFeature), "deny");
+    // protect-env reads shell commands for writes only: `cat .env.local` is not caught by any guard.
+    // Claude's Read tool has a permissions.deny rule; Codex reads through the shell, so this is a
+    // known Codex gap (docs/codex-readiness.md, "Gaps").
+    assert.equal(shell("echo SECRET=1 >> .env.local", onFeature), "deny");
+    assert.equal(shell("echo x > apps/real/intent/intent.md", onFeature), "deny");
+    assert.equal(shell(`pnpm add ${PINNED}@0.0.1`, onFeature), "deny");
+    assert.equal(shell("git status", onFeature), "allow");
+  });
+
+  it("reads an argv command as the script it runs", () => {
+    const argv = (command) => decide("Bash", codexCall("Bash", { command }, onFeature), onFeature);
+    assert.equal(argv(["bash", "-lc", "gh pr merge 1"]), "deny");
+    assert.equal(argv(["gh", "pr", "merge", "1"]), "deny");
+    assert.equal(argv(["git", "status"]), "allow");
+  });
+});
+
+describe("Codex edits (apply_patch)", () => {
+  it("blocks adding, changing, deleting or moving into intent files", () => {
+    assert.equal(patch("*** Add File: apps/real/intent/new.md\n+x", onFeature), "deny");
+    assert.equal(
+      patch("*** Update File: apps/real/intent/intent.md\n@@\n-Bob's words\n+mine", onFeature),
+      "deny",
+    );
+    assert.equal(patch("*** Delete File: apps/real/intent/intent.md", onFeature), "deny");
+    assert.equal(
+      patch(
+        "*** Update File: app.test.mjs\n*** Move to: apps/real/intent/moved.mjs\n@@\n it.fails",
+        onFeature,
+      ),
+      "deny",
+    );
+  });
+
+  it("blocks .env files and a pin change, and allows the same patch shape elsewhere", () => {
+    assert.equal(patch("*** Add File: .env.local\n+SECRET=1", onFeature), "deny");
+    assert.equal(patch("*** Delete File: .env", onFeature), "deny");
+    assert.equal(
+      patch(
+        `*** Update File: package.json\n@@\n-    "${PINNED}": "${PINNED_VERSION}"\n+    "${PINNED}": "0.0.1"`,
+        onFeature,
+      ),
+      "deny",
+    );
+    assert.equal(patch("*** Update File: scripts/pinned-versions.json\n@@\n-{\n+{ ", REPO), "deny");
+    assert.equal(patch("*** Add File: notes/new.md\n+hello", onFeature), "allow");
+  });
+
+  it("denies a multi-file patch when any one file is protected", () => {
+    assert.equal(
+      patch("*** Add File: notes/a.md\n+a\n*** Add File: apps/real/intent/b.md\n+b", onFeature),
+      "deny",
+    );
+  });
+
+  it("locks tests on a fix/* branch but allows removing a .fails marker", () => {
+    assert.equal(
+      patch(
+        '*** Update File: app.test.mjs\n@@\n-it.fails("bug", () => {});\n+it("bug", () => {});',
+        fixCommitted,
+      ),
+      "allow",
+    );
+    assert.equal(
+      patch(
+        '*** Update File: app.test.mjs\n@@\n-it.fails("bug", () => {});\n+it.skip("bug", () => {});',
+        fixCommitted,
+      ),
+      "deny",
+    );
+  });
+
+  it("keeps a step worktree's edits inside it", () => {
+    assert.equal(patch("*** Add File: inside.md\n+x", stepWorktree), "allow");
+    assert.equal(patch(`*** Add File: ${join(onMain, "outside.md")}\n+x`, stepWorktree), "deny");
+  });
+
+  it("finds the patch in command (string or argv), patch or input, and denies malformed patches", () => {
+    const body = "*** Add File: apps/real/intent/x.md\n+x";
+    assert.equal(patch(body, onFeature, "patch"), "deny");
+    assert.equal(patch(body, onFeature, "input"), "deny");
+    const argvPatch = ["apply_patch", `*** Begin Patch\n${body}\n*** End Patch\n`];
+    assert.equal(
+      decide("apply_patch", codexCall("apply_patch", { command: argvPatch }, onFeature), onFeature),
+      "deny",
+    );
+    for (const input of [
+      {},
+      { command: "echo no patch here" },
+      { command: "*** Begin Patch\n*** Add File: a.md\n+x\n" },
+      { command: "*** Begin Patch\n*** End Patch\n" },
+      { command: "*** Begin Patch\n*** Rename File: a.md\n*** End Patch\n" },
+    ]) {
+      assert.equal(
+        decide("apply_patch", codexCall("apply_patch", input, onFeature), onFeature),
+        "deny",
+        JSON.stringify(input),
+      );
+    }
+  });
+});
+
+describe("parseCodexPatch and claudePayloads", () => {
+  it("parses adds, deletes, updates with hunks and moves", () => {
+    const ops = parseCodexPatch(
+      [
+        "*** Begin Patch",
+        "*** Environment ID: local",
+        "*** Add File: a.md",
+        "+one",
+        "+two",
+        "*** Delete File: b.md",
+        "*** Update File: c.md",
+        "*** Move to: d.md",
+        "@@ heading",
+        " keep",
+        "-old",
+        "+new",
+        "@@",
+        "+appended",
+        "*** End of File",
+        "*** End Patch",
+      ].join("\n"),
+    );
+    assert.deepEqual(ops, [
+      { op: "add", path: "a.md", lines: ["one", "two"] },
+      { op: "delete", path: "b.md" },
+      {
+        op: "update",
+        path: "c.md",
+        moveTo: "d.md",
+        hunks: [
+          { old: ["keep", "old"], new: ["keep", "new"] },
+          { old: [], new: ["appended"] },
+        ],
+      },
+    ]);
+  });
+
+  it("turns one patch into one guarded call per file, with absolute paths", () => {
+    const calls = claudePayloads(
+      codexCall(
+        "apply_patch",
+        {
+          command: "*** Begin Patch\n*** Add File: a.md\n+x\n*** Delete File: b.md\n*** End Patch",
+        },
+        "/work",
+      ),
+    );
+    assert.deepEqual(
+      calls.map((call) => [call.tool_name, call.tool_input]),
+      [
+        ["Write", { file_path: "/work/a.md", content: "x\n" }],
+        ["Write", { file_path: "/work/b.md", content: "" }],
+      ],
+    );
+    const bash = codexCall("Bash", { command: "ls" }, "/work");
+    assert.deepEqual(claudePayloads(bash), [bash]);
+  });
+});

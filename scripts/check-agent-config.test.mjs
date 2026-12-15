@@ -336,7 +336,7 @@ const safeguardFixture = (overrides = {}) => {
 };
 
 describe("safeguard enforcement audit and unattended readiness", () => {
-  it("verifies Claude ready, Antigravity interactive-only, and Codex blocked on the current repo", () => {
+  it("verifies Claude ready, Antigravity interactive-only, and Codex blocked only on hook trust", () => {
     const audit = auditSafeguards(repoRoot);
     assert.deepEqual(audit.sharedGaps, []);
 
@@ -353,10 +353,14 @@ describe("safeguard enforcement audit and unattended readiness", () => {
     assert.ok(audit.providers.codex.enforced.includes("git:pre-commit"));
     assert.ok(audit.providers.codex.enforced.includes("git:commit-msg"));
     assert.ok(audit.providers.codex.enforced.includes("git:pre-push"));
-    const codexCodes = audit.providers.codex.gaps.map((gap) => gap.code);
-    assert.ok(codexCodes.includes("missing-pre-tool-use-config"));
-    assert.ok(codexCodes.includes("unblocked-merge-and-hook-bypass"));
-    assert.ok(codexCodes.includes("lefthook-pre-push-empty-diff-skip"));
+    // .codex/hooks.json and the apply_patch adapter are in the repo (#1073). Hook trust is per
+    // machine and stays unverified here, so Codex is still not ready for unattended use.
+    assert.ok(audit.providers.codex.enforced.includes("pre-tool-use:shell"));
+    assert.ok(audit.providers.codex.enforced.includes("pre-tool-use:write"));
+    assert.deepEqual(
+      audit.providers.codex.gaps.map((gap) => gap.code),
+      ["codex-hook-trust-unverified"],
+    );
 
     assert.equal(audit.providers.antigravity.sessionRecognized, true);
     assert.equal(audit.providers.antigravity.interactiveOnly, true);
@@ -482,6 +486,52 @@ describe("safeguard enforcement audit and unattended readiness", () => {
       ),
       ["missing-codex-patch-adapter"],
     );
+  });
+
+  it("fails the repo check when .codex/hooks.json stops wiring a guard, but not on hook trust", () => {
+    const codexHooks = (tools) =>
+      JSON.stringify({
+        hooks: {
+          PreToolUse: tools.map(([matcher, toolClass]) => ({
+            matcher,
+            hooks: [
+              { command: `node "$d/.agents/hooks/run-guards.mjs" ${toolClass} --claude || exit 2` },
+            ],
+          })),
+        },
+      });
+    const adapter =
+      'export const claudePayloads = (input) => (input.tool_name === "apply_patch" ? [] : [input]);\n';
+
+    const wired = safeguardFixture({
+      ".codex/hooks.json": codexHooks([
+        ["Bash", "shell"],
+        ["apply_patch", "write"],
+      ]),
+      ".agents/hooks/run-guards.mjs": adapter,
+    });
+    assert.deepEqual(run(wired).problems, []);
+
+    const noPatchHook = safeguardFixture({
+      ".codex/hooks.json": codexHooks([["Bash", "shell"]]),
+      ".agents/hooks/run-guards.mjs": adapter,
+    });
+    assert.match(
+      problemsOf(noPatchHook),
+      /codex safeguards \(incomplete-pre-tool-use-hooks\).*write:apply_patch/,
+    );
+
+    const noAdapter = safeguardFixture({
+      ".codex/hooks.json": codexHooks([
+        ["Bash", "shell"],
+        ["apply_patch", "write"],
+      ]),
+    });
+    assert.match(problemsOf(noAdapter), /codex safeguards \(missing-codex-patch-adapter\)/);
+    assert.doesNotMatch(problemsOf(noAdapter), /codex-hook-trust-unverified/);
+
+    const unparsable = safeguardFixture({ ".codex/hooks.json": "{" });
+    assert.match(problemsOf(unparsable), /codex safeguards \(invalid-pre-tool-use-config\)/);
   });
 
   it("rejects commented-out or skipped lefthook guard lines and incomplete guard class lists", () => {
@@ -787,7 +837,8 @@ describe("safeguard enforcement audit and unattended readiness", () => {
       encoding: "utf8",
     });
     assert.equal(codexCli.status, 1);
-    assert.match(codexCli.stderr, /missing-pre-tool-use-config/);
+    assert.match(codexCli.stderr, /codex-hook-trust-unverified/);
+    assert.doesNotMatch(codexCli.stderr, /missing-pre-tool-use-config|missing-codex-patch-adapter/);
 
     const agyCli = spawnSync(process.execPath, [SCRIPT, "--unattended", "antigravity"], {
       cwd: repoRoot,

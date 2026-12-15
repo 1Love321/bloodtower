@@ -2,8 +2,9 @@
 //
 // Fails on: a repo path or link in the instruction docs that does not exist, a #anchor
 // no heading matches, a dangling symlink under .claude/ or .agents/, a SKILL.md over the
-// Antigravity caps, a tracked packs/*/assets/index.json (R2), and a Forgekit-managed file
-// that differs from .forgekit/manifest.json (#1062).
+// Antigravity caps, a tracked packs/*/assets/index.json (R2), a Forgekit-managed file
+// that differs from .forgekit/manifest.json (#1062), and a hook config (Claude, Codex,
+// Antigravity) that no longer wires every guard (#1070, #1073).
 //
 // Link rules (so commands and placeholders are not flagged):
 //   - Only markdown links `[text](target)` and inline-code spans that are a bare repo
@@ -402,6 +403,14 @@ export const checkAgentConfig = (root, { exceptions = KNOWN_EXCEPTIONS } = {}) =
     if (existsSync(join(root, ".claude/settings.json"))) {
       for (const gap of audit.providers.claude.gaps) {
         problems.push(`claude safeguards (${gap.code}): ${gap.message}`);
+      }
+    }
+    if (existsSync(join(root, ".codex/hooks.json"))) {
+      // Hook trust is recorded per machine by Codex, not in the repo: bin/check-codex in Foundry and
+      // docs/codex-readiness.md cover it. Everything else must hold in every checkout.
+      for (const gap of audit.providers.codex.gaps) {
+        if (gap.code === "codex-hook-trust-unverified") continue;
+        problems.push(`codex safeguards (${gap.code}): ${gap.message}`);
       }
     }
     if (existsSync(join(root, ".agents/hooks.json"))) {
