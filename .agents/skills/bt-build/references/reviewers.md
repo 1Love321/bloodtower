@@ -69,6 +69,8 @@ Review B runs on **Claude Sonnet 5.5** (Bob, 2026-12-01) and Low reviews on **Cl
 
 ## Low reviews by Grok
 
+**Off under Forgekit 0.4.0 (Bob, 2026-12-15).** Config Low reviews are done by a non-author coding agent only: `review/gate.py` counts only a coding session or human for a non-author-session gate, so a Grok verdict leaves the PR `pending`. Skip steps 1 to 3 and dispatch the Claude Haiku reviewer (step 4). #1072 rewrites this section.
+
 A Low review of **config or skill text** (a PR whose highest gate is `kind:config`, with no art) may go to Grok Bot instead. Art never does, and `kind:code` reviews don't change. One request per head:
 
 1. Send it: `ask-grok --project bloodtower "<request>"` (no `--wait`). The request carries the PR URL, the full head SHA, the round, the last reviewed head and earlier findings, and the [Reviewers](#reviewers) brief's Low scope and blocker bar, and asks for a reply whose first line is `verdict APPROVE` or `verdict REQUEST_CHANGES`. No secrets.

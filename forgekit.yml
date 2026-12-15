@@ -1,0 +1,161 @@
+# Forgekit project policy for Bloodtower.
+# Schema: bpaksi/forgekit schema/project.json (schemaVersion: 1), contract docs/ownership.md.
+# Host names, machine paths and credentials never go here: AGENTS.md's local block names
+# Bloodtower's machines (Hammer, Anvil) and the Grok Bot assistants.
+
+schemaVersion: 1
+
+project:
+  name: bloodtower
+  forge: github
+  defaultBranch: main
+  worktreeRequired: true
+
+release:
+  # No ref or commit: prepare.py pauses for owner reconciliation on either (release-verification.md).
+  version: "0.4.0"
+  manifestPath: ".forgekit/manifest.json"
+  upgrade:
+    mode: pr
+    autoMerge: false
+    requireOwnerApprovalForBreaking: true
+    onLocalDrift: pause
+
+commands:
+  workingDirectory: "."
+  install: "pnpm install --frozen-lockfile"
+  lint: "pnpm exec biome check ."
+  typecheck: "pnpm -r --if-present typecheck"
+  test: "pnpm -r --workspace-concurrency=1 --if-present test"
+  testTargeted: null
+  testFull: "pnpm check"
+  build: "pnpm build"
+  # The asset check is read-only gh calls, written out in AGENTS.md's local block.
+  assetCheck: null
+
+providers:
+  allowed:
+    - claude
+  interactive:
+    inheritCoordinatorProvider: true
+    allowSilentFallback: false
+    requireOwnerApprovalForSwitch: true
+  scheduled:
+    provider: claude
+    allowSilentFallback: false
+    requireVerifiedGuards: true
+
+specialists:
+  # Review A. Read-only; it never authors code.
+  wright:
+    adapter: grok
+    assistant: wright
+    kinds:
+      - code
+    readOnly: true
+    neverPush: true
+  gamewright:
+    adapter: grok
+    assistant: gamewright
+    kinds:
+      - design
+    readOnly: false
+    neverPush: true
+  loremaster:
+    adapter: grok
+    assistant: loremaster
+    kinds:
+      - story
+    readOnly: false
+    neverPush: true
+  illusionist:
+    adapter: grok
+    assistant: illusionist
+    kinds:
+      - art
+    readOnly: false
+    neverPush: true
+
+review:
+  allowSelfReview: false
+  requireCurrentHead: true
+  allowAgentMerge: false
+  maxRounds: 3
+  onRoundLimitReached: needs-owner
+  defaultReviewer: non-author-session
+  byKind:
+    code:
+      # Review A is Grok's gate. When Grok can't review, the PR waits: no substitute reviewer.
+      - id: review-a
+        reviewer: specialist
+        specialist: wright
+        level: full
+        excludeAuthor: true
+      - id: review-b
+        reviewer: non-author-session
+        level: full
+        excludeAuthor: true
+    config:
+      # Non-author coding agent only. Grok config Low reviews are off under 0.4.0: gate.py accepts only a coding session or human here (AGENTS.md local block).
+      - id: low-review
+        reviewer: non-author-session
+        level: low
+        excludeAuthor: true
+    art:
+      # Never Grok: Illusionist authors the art.
+      - id: low-review
+        reviewer: non-author-session
+        level: low
+        excludeAuthor: true
+        excludeAuthorAdapter: grok
+    test: []
+    docs: []
+    design: []
+    story: []
+
+merge:
+  workflow: merge-policy.yml
+  automaticLabels:
+    - "merge:auto"
+    - "merge:trial"
+  ownerLabel: "merge:bob"
+
+safety:
+  allowForcePush: false
+  allowNoVerify: false
+  allowAmendPushed: false
+  allowDirectDefaultBranchCommit: false
+  requireSecretScan: true
+  # Bloodtower's hooks guard only apps/*/intent/** and scripts/pinned-versions.json. The rest
+  # (workflows, hooks, forgekit.yml) are declared policy: forgekit guards.py is not installed.
+  protectedPaths:
+    - ".github/workflows/**"
+    - ".agents/hooks/**"
+    - "apps/*/intent/**"
+    - "scripts/pinned-versions.json"
+    - "forgekit.yml"
+
+concurrency:
+  maxRunning: 2
+  overlapPolicy: group
+
+extensions:
+  t3:
+    enabled: true
+    required: false
+    features:
+      - preview
+      - pr-watch
+      - delegation
+      - thread-recovery
+      - issue-linking
+  foundry:
+    enabled: true
+    required: false
+    features:
+      - linked-execution
+      - mailbox
+  grok:
+    enabled: true
+    required: false
+    sendSecrets: false

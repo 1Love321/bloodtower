@@ -324,9 +324,9 @@ Record these values in the upgrade PR body before modifying any managed file:
 If rollback is needed while the upgrade PR is open (never rewrite pushed history on a shared branch):
 1. From the upgrade worktree, create a clean revert commit restoring all managed paths from the base commit:
    ```bash
-   git checkout <base-main-sha> -- .forgekit .forgekit.yml .forgekit/ AGENTS.md CLAUDE.md GEMINI.md .agents/skills/plan-run/ .agents/skills/plan-write/ .agents/skills/bt-build/ .agents/hooks/ .agents/roles/
+   git revert --no-edit <upgrade-commit>
    ```
-   (Remove any newly added `.forgekit.yml` or `.forgekit/` files that did not exist at `<base-main-sha>` with `git rm`.)
+   A revert removes everything the upgrade added (`forgekit.yml`, `.forgekit/`, the new skills and `.agents/roles/reviewer.md`) and restores the `.forgekit` marker. Without a single upgrade commit, restore each managed path with `git checkout <base-main-sha> -- <path>` and `git rm` every path that did not exist at `<base-main-sha>`.
 2. Verify `git diff <base-main-sha> --stat` is empty (or contains only intended partial rollback changes).
 3. Run the verification suite in §8.4, commit with `revert(config): roll back Forgekit upgrade attempt`, push, or close the PR without merging and apply `plan:blocked` if waiting on Bob.
 
@@ -350,3 +350,32 @@ Run from the rollback worktree root and attach results to the PR:
 3. **Plan scheduler integrity:** `node --test scripts/plan-py.test.mjs` passes all 8 `one PR per area` tests.
 4. **Full repo check:** `pnpm check` exits `0` (Biome, pin check, import check, e2e-waits check, hook tests, typecheck, unit tests).
 5. **Active worktree preservation:** `git worktree list` shows the same pre-existing worktrees with unchanged HEADs and no unintended dirty state in sibling worktrees.
+
+---
+
+## 9. B3 Upgrade Record (`#1062`, Forgekit `0.4.0`)
+
+The first managed upgrade, from the legacy `0.2.0` marker straight to `0.4.0` (skipping `0.3.0`, which would have overwritten the rules `0.4.0` ports; Bob approved the skip). Bloodtower had no manifest, so `prepare.py`'s reviewed path could not run; the migration ran once through `sync.sh`, locally, because `sync.yml` needs `FORGEKIT_SYNC_TOKEN`, which is not set.
+
+| Item | Value |
+| --- | --- |
+| Base `origin/main` | `3dd24abf927b3d042adbd4bdc3a8eb7e430f845b` (`.forgekit` reads `0.2.0`) |
+| Release | Forgekit `0.4.0`, annotated tag `v0.4.0` on `5eb5185951bded0c823b5de2c17128eb640f8a2f` |
+| Templates tree | `aa88b1681e01ff5e6aa299f50371a902caff9f0b` (`git rev-parse v0.4.0:templates`) |
+| Command | `bash scripts/sync.sh --consumer <worktree> --forgekit <checkout of v0.4.0>` (no `--version`; `VERSION` reads `0.4.0`) |
+| Content SHA-256 | `12c4f068da5def720a39a526db84fd5899581bdc0e63b7dbcc4c90d5a2ea9ce8`, equal to the qualified row in Forgekit `docs/release-verification.md` |
+| Manifest SHA-256 | `d500d34d7be2aadd28936ee7aee7a19d61c8b92c532c38e22e308ca719c265ca`. It differs from the clean-install `ffb80d3b…` only in `links`: Bloodtower keeps `.claude/skills` as one link to `../.agents/skills` instead of one link per skill |
+| CI workflow | Not seeded: `sync.sh` found Bloodtower's own workflows (`check.yml` and others) and added no `ci.yml` |
+| Policy | [`forgekit.yml`](../forgekit.yml): `release.version: "0.4.0"`, `release.upgrade.mode: pr`, no `ref` or `commit`; `concurrency.overlapPolicy: group`; Review A as the `wright` Grok specialist gate and Review B; `merge` with `merge-policy.yml`, `merge:auto`, `merge:trial` and owner label `merge:bob`; `review.maxRounds: 3` |
+
+Managed content after the upgrade: `AGENTS.md` and `CLAUDE.md` outside their local blocks, the skills `build`, `doctor`, `plan-run`, `plan-write`, `project-status`, `resume-work` and `review`, and the role `.agents/roles/reviewer.md`. Every other skill, role and hook is Bloodtower's and stays outside the manifest. Bloodtower's machines, Grok assistants, review matrix and merge tiers moved into `AGENTS.md`'s local block.
+
+Evidence, from a scratch clone of the upgrade branch:
+- **Verify and rerun:** `sync.sh --verify` exits 0; a second plain `sync.sh` changes nothing.
+- **Local drift refuses:** an edit to `.agents/skills/plan-run/SKILL.md`, or to `AGENTS.md` outside its local block, stops `sync.sh` with `forgekit: managed drift at <path>`, exit 1, no file content printed, HEAD unchanged and the edit kept. In this repo `node scripts/check-agent-config.mjs` (part of `pnpm check`) fails on the same drift, on a file added inside a managed skill and on a `forgekit.yml` pin that differs from the manifest, so drift cannot merge unnoticed.
+- **Reviewed upgrades work from here:** `prepare.py <clone>` from the `v0.4.0` checkout reports `Already current` with no pause.
+- **Review gates:** `review/gate.py` with this policy dispatches Review A (`wright`) and Review B for `kind:code`, reports `blocked` (no substitute) for Review A when Grok is disabled, and one Low review for `kind:config` and `kind:art`, with Grok excluded for art.
+- **Rollback:** `git revert` of the upgrade commit leaves no diff against the base; `.forgekit` reads `0.2.0` again, and `check-agent-config` and `plan-py.test.mjs` pass.
+- **Worktrees stay pinned:** `git worktree list` showed 133 entries before and after; only the upgrade worktree's HEAD moved. A sibling worktree (`plan/1076-shards-and-scope`) kept its HEAD, its `0.2.0` marker and a clean status.
+
+Not in this upgrade: the `bt-build` `after-the-merge.md` T3 auto-settle simplification (`#1062` requirement 4) and the `AGENTS.md` and `bt-build` slimming of `#1072`.

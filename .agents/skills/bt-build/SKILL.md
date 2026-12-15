@@ -102,7 +102,9 @@ Read [references/reviewers.md](references/reviewers.md#reviewers) before you dis
 
 ## Low reviews by Grok
 
-Read [references/reviewers.md](references/reviewers.md#low-reviews-by-grok) before you send a config or skill-text Low review to Grok Bot.
+**Off under Forgekit 0.4.0 (Bob, 2026-12-15): config Low reviews go to a non-author coding agent only; do not send one to Grok Bot.** The managed `review/gate.py` doesn't count a Grok verdict for a non-author-session gate. The reference below is kept for #1072 to rewrite.
+
+Read [references/reviewers.md](references/reviewers.md#low-reviews-by-grok) only if that changes.
 
 ## Update rounds for behind PRs
 

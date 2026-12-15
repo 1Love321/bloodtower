@@ -8,6 +8,10 @@ import { fileURLToPath } from "node:url";
 
 const PLAN_PY = fileURLToPath(new URL("../.agents/skills/plan-run/plan.py", import.meta.url));
 
+// The flags plan-run passes under forgekit.yml: concurrency.overlapPolicy group, and the
+// Grok specialists Loremaster (kind:story) and Illusionist (kind:art).
+const POLICY_FLAGS = ["--overlap", "group", "--grok-kind", "kind:art", "--grok-kind", "kind:story"];
+
 const issue = (number, touches, { labels = [], kind = "kind:code" } = {}) => ({
   number,
   title: `issue ${number}`,
@@ -21,7 +25,14 @@ const plan = (issues, cap = 2) => {
   try {
     const file = join(dir, "plan.json");
     writeFileSync(file, JSON.stringify({ milestones: [{ number: 1, title: "Plan: x" }], issues }));
-    const out = execFileSync("python3", [PLAN_PY, "--from-json", file, "--max-running", `${cap}`]);
+    const out = execFileSync("python3", [
+      PLAN_PY,
+      ...POLICY_FLAGS,
+      "--from-json",
+      file,
+      "--max-running",
+      `${cap}`,
+    ]);
     return JSON.parse(out);
   } finally {
     rmSync(dir, { recursive: true, force: true });

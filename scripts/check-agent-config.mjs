@@ -2,7 +2,8 @@
 //
 // Fails on: a repo path or link in the instruction docs that does not exist, a #anchor
 // no heading matches, a dangling symlink under .claude/ or .agents/, a SKILL.md over the
-// Antigravity caps, and a tracked packs/*/assets/index.json (R2).
+// Antigravity caps, a tracked packs/*/assets/index.json (R2), and a Forgekit-managed file
+// that differs from .forgekit/manifest.json (#1062).
 //
 // Link rules (so commands and placeholders are not flagged):
 //   - Only markdown links `[text](target)` and inline-code spans that are a bare repo
@@ -15,7 +16,15 @@
 // Archived plans, specs and cards are not in the scanned list.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+} from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AGENT_PROVIDERS, PROVIDER_ENV_VARS } from "./agent-session.mjs";
@@ -190,11 +199,6 @@ const cleanGitEnv = () => {
  * Cleanup is reported under Follow-ups on the #979 PR.
  */
 export const KNOWN_EXCEPTIONS = [
-  // Another repo's file (bpaksi/foundry), named in prose.
-  {
-    pattern: /^AGENTS\.md: path docs\/plan-foundry-v2\.md does not exist$/,
-    why: "file lives in bpaksi/foundry",
-  },
   // Relative to a pack folder (packs/<id>/assets/index.json), not to the repo root.
   { pattern: /^AGENTS\.md: path assets\/index\.json does not exist$/, why: "pack-relative path" },
   // README names the folders #943 archived, on purpose.
@@ -212,12 +216,112 @@ export const KNOWN_EXCEPTIONS = [
     pattern: /^docs\/sdlc\.md: path assets\/stories\/ does not exist$/,
     why: "stale reference in docs/sdlc.md",
   },
-  // forgekit's plan-run skill is over Antigravity's caps; trimming it is its own change.
-  {
-    pattern: /^\.agents\/skills\/plan-run\/SKILL\.md: \d+ bytes, over \d+$/,
-    why: "plan-run skill over the byte cap",
-  },
 ];
+
+const LOCAL_START = Buffer.from("<!-- forgekit:local:start -->");
+const LOCAL_END = Buffer.from("<!-- forgekit:local:end -->");
+const FORGEKIT_SHARED = new Set(["AGENTS.md", "CLAUDE.md"]);
+
+/**
+ * A managed file's hash as Forgekit's manifest records it (forgekit scripts/manifest/install.py,
+ * `digest`): AGENTS.md and CLAUDE.md drop the lines inside their local block, markers kept.
+ * Returns null when a shared file has no well-formed local block.
+ */
+export const forgekitDigest = (rel, data) => {
+  let bytes = data;
+  if (FORGEKIT_SHARED.has(rel)) {
+    const start = data.indexOf(LOCAL_START);
+    const end = data.indexOf(LOCAL_END, Math.max(start, 0));
+    const startEol = start < 0 ? -1 : data.indexOf(0x0a, start);
+    const endBol = end < 0 ? -1 : data.lastIndexOf(0x0a, end);
+    if (start < 0 || end <= start || startEol < 0 || startEol > endBol) return null;
+    bytes = Buffer.concat([data.subarray(0, startEol + 1), data.subarray(endBol + 1)]);
+  }
+  return createHash("sha256").update(bytes).digest("hex");
+};
+
+/**
+ * Forgekit-managed files must match .forgekit/manifest.json, so a local edit fails here instead
+ * of landing and being refused (or lost) at the next upgrade. Managed content changes only
+ * through a Forgekit release; Bloodtower's own rules go in the local blocks.
+ */
+const checkForgekitManifest = (root, problems) => {
+  const meta = join(root, ".forgekit");
+  if (!existsSync(meta) && !existsSync(join(root, "forgekit.yml"))) return;
+  const say = (message) => problems.push(`forgekit: ${message}`);
+  const manifestFile = join(meta, "manifest.json");
+  if (!existsSync(manifestFile)) {
+    say(".forgekit/manifest.json is missing; install Forgekit with its sync.sh");
+    return;
+  }
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
+  } catch (error) {
+    say(`.forgekit/manifest.json is not JSON (${error instanceof Error ? error.message : error})`);
+    return;
+  }
+  const hashes = manifest?.sha256;
+  const links = manifest?.links;
+  if (
+    typeof hashes !== "object" ||
+    hashes === null ||
+    typeof links !== "object" ||
+    links === null
+  ) {
+    say(".forgekit/manifest.json has no sha256 or links map");
+    return;
+  }
+  const drift = (path) =>
+    say(`managed drift at ${path}; managed files change only through a Forgekit release`);
+  const safe = (path) => !path.startsWith("/") && !path.split("/").includes("..");
+  for (const [path, expected] of Object.entries(hashes)) {
+    if (!safe(path)) {
+      say(`manifest path ${path} leaves the repo`);
+      continue;
+    }
+    const stat = lstatSync(join(root, path), { throwIfNoEntry: false });
+    if (!stat?.isFile()) {
+      say(`managed file ${path} is missing or not a regular file`);
+      continue;
+    }
+    if (forgekitDigest(path, readFileSync(join(root, path))) !== expected) drift(path);
+  }
+  // A file added inside a managed skill is drift too, as Forgekit's own verify reports it.
+  const managedSkills = new Set(
+    Object.keys(hashes)
+      .map((path) => /^\.agents\/skills\/([^/]+)\//.exec(path)?.[1])
+      .filter((name) => name && name !== ".."),
+  );
+  for (const name of managedSkills) {
+    walk(join(root, ".agents/skills", name), (full, entry) => {
+      const rel = relative(root, full).split(sep).join("/");
+      if (!entry.isDirectory() && !(rel in hashes)) drift(rel);
+    });
+  }
+  for (const [path, target] of Object.entries(links)) {
+    const stat = safe(path) && lstatSync(join(root, path), { throwIfNoEntry: false });
+    if (!stat?.isSymbolicLink() || readlinkSync(join(root, path)) !== target) drift(path);
+  }
+  const pin = existsSync(join(meta, "VERSION"))
+    ? readFileSync(join(meta, "VERSION"), "utf8").trim()
+    : null;
+  if (pin !== manifest.version) {
+    say(`.forgekit/VERSION (${pin}) does not match the manifest (${manifest.version})`);
+  }
+  const policy = existsSync(join(root, "forgekit.yml"))
+    ? readFileSync(join(root, "forgekit.yml"), "utf8")
+    : "";
+  const pinned =
+    /^release:[ \t]*\n(?:(?:[ \t]+.*|[ \t]*)\n)*?[ \t]+version:[ \t]*["']?([^"'\s#]+)/m.exec(
+      policy,
+    )?.[1];
+  if (pinned !== manifest.version) {
+    say(
+      `forgekit.yml release.version (${pinned}) does not match the manifest (${manifest.version})`,
+    );
+  }
+};
 
 /** Runs every check against the repo at `root`. Returns { ok, problems }. */
 export const checkAgentConfig = (root, { exceptions = KNOWN_EXCEPTIONS } = {}) => {
@@ -286,6 +390,8 @@ export const checkAgentConfig = (root, { exceptions = KNOWN_EXCEPTIONS } = {}) =
       }
     }
   }
+
+  checkForgekitManifest(root, problems);
 
   // When hook infrastructure is present in `root`, verify its configured wiring stays intact.
   if (existsSync(join(root, ".agents/hooks/guards.json"))) {

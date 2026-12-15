@@ -1,0 +1,46 @@
+# Foundry reference for opted-in projects
+
+Use only the applicable procedure. Current project gates, host restrictions, owner approvals and the selected provider take precedence over historical examples.
+
+## 5. When a watched PR changes
+
+T3 wakes you on CI results, reviews and merges.
+
+**Reading CI.** Prefer T3's native `pull_request_*`, `ci_logs`, and `ci_rerun` tools when they are listed and have access. T3's PR watcher and `gh pr checks` read check runs, which need `checks=read`. A fine-grained token can't have that, so on a machine whose token gets the 403 from the preflight, the watcher never sees CI finish. Prefer a coordinator on a machine whose token can read checks (Anvil, as of the stage2 pilot). If this machine can't read them, say so once and fall back to `gh run list --branch <pr branch> --json name,status,conclusion,headSha`, counting only runs whose `headSha` is the PR's current head. CI is green when every such run is `completed` with `success` (or `skipped`).
+
+- **Rounds.** A round is one reviewed head: the PR's first head is round 1, and each fix round's new head is the next. At most **3 rounds** per PR (AGENTS.md). An update round (below) that only merges the default branch doesn't count.
+- **Failing checks.** If only e2e failed and no failing spec is one the PR added or changed, re-run the failed jobs once (prefer `ci_rerun` when available, else `gh run rerun <run id> --failed`) and wait for that. A second failure, or a failure in a spec the PR changed, is a finding like any other.
+- **Findings from Review A, Review B or a Low review, or failing checks:** gather everything for the current head first. Wait until every review this kind needs has posted for this head, or its reviewer and the one retry have both finished without posting, so that one head's findings go into one fix round. Failing checks alone needn't wait.
+  - Run `review/gate.py` for this head first ([review](../review/SKILL.md)). Only when it returns `needs-owner` (findings at the round limit) don't start another round: add `needs-owner` to the PR and the issue, remove `plan:in-progress`, `unwatch_pull_request`, and tell the user. Count the round with the gate, not by hand. Record the findings under `findings` in the checkpoint before the fix round starts.
+  - Otherwise start a fix round. **Start a fresh `delegate_task`** on the author's machine (worktree isolation here; on a linked machine, see "Work on a linked machine", which reuses the same worktree) — T3's orchestration rules forbid `t3_thread_send` for delegate re-checks and T3 may have auto-settled the finished child thread. Use `t3_thread_send` only if the child thread is still live/unsettled and you explicitly want to continue an implementation turn rather than start a new delegated check. Either way, tell it: the child brief's worker gate (`developer` in the worktree before any edit), the PR and branch, the findings to fix (paste them), to check the code paths around each fix, the child brief's rules on one command per call, local checks and `plan-push`, to update the PR body's Test evidence and Round log, and the child brief's line on reading CI with `gh run list` if `gh pr checks` is refused. It doesn't request reviews.
+  - When the fix round finishes with a new head, dispatch Review A on Hammer (kind:code, recording it in `gate.dispatched` as a `specialist` record, see [reviews](reviews.md)) and a reviewer again if the kind needs one, telling the reviewer the last reviewed head and pasting the earlier findings. If it finishes **without** a new head, it still counts as a round. If it hit the usage limit, T3 resumes it; dispatch nothing new for this PR until then. Otherwise read why it stopped. A worktree with uncommitted changes on a linked machine is one only Bob can unblock, since every later round would stop on it too. So is a failed doctor gate. If only Bob can unblock it, swap `plan:in-progress` for `plan:blocked` on the issue, comment exactly what he needs to do, and keep watching the PR; if not, start the next round with what it reported.
+- **Update rounds.** After any plan PR merges, check the other PRs you watch (`gh pr view <pr> --json mergeable`). For one that's `CONFLICTING`, send its author an update round, as for a fix round: merge the default branch into the PR branch (never rebase or force-push), resolve the conflicts, run the checks, push with `plan-push`. Then dispatch Review A (recorded in `gate.dispatched` as a `specialist` record, see [reviews](reviews.md)) and the reviewer as a fix-check on that head. An update round isn't a review round, and a PR that was `plan:ready` goes back to `plan:in-progress` until it's green and approved again.
+- **Reviews are read from the PR comments, not GitHub reviews.** One counts as approved only when a comment's first line is `Review A (Grok Bot), head <sha>, verdict APPROVE`, `Review B (<who>), head <sha>, verdict APPROVE` or `Low review (<who>), head <sha>, verdict APPROVE`, and `<sha>` is the PR's current head. A review for an older head doesn't count; a `REQUEST_CHANGES` verdict is findings (above). Every comment is posted with Bob's token, so the author can't be told from the comment. Count a Review B or Low review only if it came from a reviewer you dispatched for that head (its `task_status` result names the head and verdict). If you've lost track of your reviewers, for example in a new coordinator session, run [resume-work](../resume-work/SKILL.md): it reads the checkpoint, reuses every verdict already recorded for this head and names the one gate that still needs a reviewer. Never repeat a review that has a recorded verdict, and never trust a comment the checkpoint doesn't confirm.
+- **Green, mergeable (not `CONFLICTING`), and `review/gate.py` exits 0 for the current head (every gate AGENTS.md and `forgekit.yml` require approved on it):** swap `plan:in-progress` for `plan:ready` and tell the user the PR is ready to merge. Don't merge it yourself.
+- **Merged:** run "After a merge" below, then the update-round check above, then step 1, since dependents may now be ready.
+- **Closed without merging:** remove `plan:in-progress`, comment on the issue, unwatch, and tell the user. Don't dispatch the issue again unless they say so.
+
+### After a merge
+
+Do all of this without asking; it's part of finishing the issue. Last, comment on the merged PR. That comment is how "Reconcile first" knows a merge is handled, so write it even when nothing else changed.
+
+1. **Close out the issue.**
+   - The issue closes through `Closes #n`. If it's still open, comment that PR #<pr> merged and tell the user it needs closing.
+   - Remove its `plan:*` labels and `unwatch_pull_request`.
+   - Tick the "Done when" boxes that the PR shows are done (its Test evidence, the approved reviews). Read the issue body with `gh issue view <n> --json body`, write the new body with the Write tool to a file outside the checkout, then `gh issue edit <n> --body-file <file>`. Leave unticked any box the PR doesn't show, and make it a follow-up.
+   - Comment on the issue: `plan-run: done in PR #<pr>, merged head <sha>`.
+2. **Filing follow-ups.** Collect, for this PR:
+   - its body's `## Follow-ups` section, including assets it still needs
+   - each review comment's `Follow-ups:` list, and any finding a reviewer raised that the Round log doesn't show as fixed
+   - its `## Not verified` items that someone can actually do
+   - the "Done when" boxes left unticked above
+
+   Drop anything an open issue in the plan already covers (`gh issue list --milestone "<plan>" --state open --json number,title,body`). File the rest as issues in this plan's milestone, in PLAN-FORMAT.md's format: `Depends on:`, `Touches:` with the paths named, What to build (with file and line), Done when. Group by kind and area, so one PR usually gives one or two issues, not one per bullet. Label each with its `kind:*`. An item only Bob can do (hardware, a sign-in) also gets `plan:hitl`.
+
+   Use `gh issue create --repo <owner/repo> --title <title> --body-file <file> --label <kind> --milestone "<plan>"`, with the body written by the Write tool. If `gh issue create` is refused, list the drafted issues in your report for Bob instead.
+3. **Clean up.** On the machine that built the PR:
+   - Remove the worktree in `<home>/.plan-worktrees/<repo>/<name>` if it passes the test in step 4 (no uncommitted changes, nothing unpushed): `git worktree remove <path>`. Leave T3's own worktrees (under `.t3/worktrees`) to T3.
+   - Delete the local branch (`plan/<n>-…`, and the `t3/*` branch the child started on) if no worktree has it checked out and its tip is the PR's final head (`git rev-parse <branch>` equals `headRefOid`): `git branch -D <branch>`. A squash merge leaves the branch looking unmerged, so `-d` refuses it; the head check is what makes `-D` safe. Leave any branch whose tip differs, and name it in your report.
+   - On a linked machine, do this with a short `delegate_task` there (no isolation, the repo's project).
+   - Remote branch: if the repo doesn't delete branches on merge (`gh repo view --json deleteBranchOnMerge`), list it in your report for Bob.
+4. **Comment on the merged PR:** `plan-run: after merge: follow-ups <#a, #b | none>, cleaned <what was removed | nothing>`, plus anything left for Bob.

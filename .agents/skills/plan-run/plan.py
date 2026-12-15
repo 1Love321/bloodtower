@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Read a forgekit plan (GitHub issues in a `Plan:` milestone), validate it, and
-report what is ready to dispatch. See PLAN-FORMAT.md. Ready issues whose Touches overlap are
-grouped into one PR: `dispatch` lists each group's lowest issue, `groups` all of its issues.
+report what is ready to dispatch. See PLAN-FORMAT.md.
+
+Overlapping ready issues follow the project's overlap policy (`--overlap`):
+`serialize` starts one and holds the rest behind it; `group` builds them in one
+PR per area, so `dispatch` lists each group's lowest issue and `groups` all of
+its issues.
 
 Prints one JSON object. Exits 0 when the plan is valid, 1 when it is not (the
 JSON then has `errors` and an empty `dispatch`), 2 on usage or `gh` failure.
@@ -14,7 +18,6 @@ import sys
 
 KINDS = {"kind:code", "kind:test", "kind:docs", "kind:art", "kind:story", "kind:design", "kind:config"}
 GROK_KINDS = {"kind:art", "kind:story"}
-WHERE = {"where:hammer", "where:anvil"}
 DEPENDS_RE = re.compile(r"^[ \t]*Depends on:[ \t]*(.*?)[ \t]*$", re.IGNORECASE | re.MULTILINE)
 DONE_RE = re.compile(r"^##[ \t]+Done when[ \t]*$", re.IGNORECASE | re.MULTILINE)
 CHECKBOX_RE = re.compile(r"^[ \t]*[-*][ \t]+\[[ xX]\]", re.MULTILINE)
@@ -38,23 +41,38 @@ def _fatal(msg):
     return 2
 
 
-def fetch(repo, milestone_title):
-    milestones = gh_json(["api", f"repos/{repo}/milestones?state=open&per_page=100"])
-    plan = pick_milestone(milestones, milestone_title)
-    if plan is None:
-        return None, []
-    issues = gh_json([
-        "issue", "list", "-R", repo, "--milestone", plan["title"], "--state", "all",
+def fetch_issues(repo, milestone_title):
+    return gh_json([
+        "issue", "list", "-R", repo, "--milestone", milestone_title, "--state", "all",
         "--limit", "500", "--json", "number,title,state,labels,body,url",
     ])
-    return plan, issues
+
+
+def open_plan_milestones(milestones):
+    return sorted(
+        (m for m in milestones if m["title"].lower().startswith("plan:")),
+        key=lambda m: m["number"],
+    )
 
 
 def pick_milestone(milestones, title):
-    plans = [m for m in milestones if m["title"].lower().startswith("plan:")]
+    plans = open_plan_milestones(milestones)
     if title is not None:
-        plans = [m for m in plans if m["title"] == title]
-    return max(plans, key=lambda m: m["number"]) if plans else None
+        matched = [m for m in plans if m["title"] == title]
+        if matched:
+            return matched[0], None, plans
+        avail = ", ".join(f"#{m['number']} {m['title']!r}" for m in plans) or "none"
+        return None, f"no open milestone titled {title!r} (open 'Plan:' milestones: {avail})", plans
+    if not plans:
+        return None, "no open milestone titled 'Plan: …' (see PLAN-FORMAT.md)", plans
+    if len(plans) > 1:
+        avail = ", ".join(f"#{m['number']} {m['title']!r}" for m in plans)
+        return (
+            None,
+            f"multiple open 'Plan:' milestones exist ({avail}); pass --milestone \"<title>\" or --all-open",
+            plans,
+        )
+    return plans[0], None, plans
 
 
 def labels_of(issue):
@@ -69,8 +87,9 @@ def parse_issue(issue, errors):
     kinds = labels & KINDS
     if len(kinds) != 1:
         errors.append(f"#{n}: needs exactly one kind label ({', '.join(sorted(KINDS))}), has {sorted(kinds) or 'none'}")
-    if len(labels & WHERE) > 1:
-        errors.append(f"#{n}: has both where:hammer and where:anvil")
+    pins = sorted(l for l in labels if l.startswith("where:"))
+    if len(pins) > 1:
+        errors.append(f"#{n}: has conflicting machine pins {pins}")
 
     deps = []
     lines = DEPENDS_RE.findall(body)
@@ -105,7 +124,7 @@ def parse_issue(issue, errors):
         "url": issue.get("url"),
         "closed": issue["state"].upper() == "CLOSED",
         "kind": next(iter(kinds)) if len(kinds) == 1 else None,
-        "where": next(iter(labels & WHERE), None) if len(labels & WHERE) == 1 else None,
+        "where": pins[0] if pins else None,
         "long": "size:long" in labels,
         "labels": sorted(labels),
         "depends_on": deps,
@@ -138,6 +157,78 @@ def overlaps(a, b):
     return False
 
 
+def components(issues):
+    """Issues joined into areas: two share an area when their Touches overlap, directly or
+    through others. An issue with no Touches line is an area of its own. One area is one PR."""
+    areas = []
+    for i in issues:
+        joined = [a for a in areas
+                  if i["touches"] and any(b["touches"] and overlaps(i["touches"], b["touches"]) for b in a)]
+        merged = [i]
+        for a in joined:
+            merged += a
+            areas.remove(a)
+        areas.append(merged)
+    return areas
+
+
+def can_share_pr(a, b):
+    """Specialist work has another author, and two different where: pins need two machines."""
+    if a["needs_grok"] or b["needs_grok"]:
+        return False
+    return not (a["where"] and b["where"] and a["where"] != b["where"])
+
+
+def serial_dispatch(ready, busy, slots):
+    """overlap: serialize. One ready issue per area starts; a ready issue that overlaps only
+    that leader is listed in its group and held behind it."""
+    busy = list(busy)
+    dispatch, held, groups = [], [], {}
+    for i in ready:
+        if i["touches"]:
+            clash = [b["number"] for b in busy if overlaps(i["touches"], b["touches"])]
+            if clash:
+                if len(clash) == 1 and clash[0] in groups:
+                    groups[clash[0]].append(i)
+                held.append({"number": i["number"], "overlaps": clash})
+                continue
+        if len(dispatch) >= slots:
+            continue
+        if i["touches"]:
+            busy.append(i)
+        groups[i["number"]] = [i]
+        dispatch.append(i["number"])
+    # Only the leader starts, so only the leader routes the PR.
+    return list(groups.values()), held, [route_of(g[:1]) for g in groups.values()]
+
+
+def group_dispatch(ready, busy, slots):
+    """overlap: group. Ready issues of one area form one PR, at most `slots` PRs. A ready
+    issue that overlaps one PR being formed joins it. One that overlaps unmerged work, two
+    forming PRs, or one it can't share a PR with is held."""
+    groups, held = [], []
+    for i in ready:
+        clash, hits = [], []
+        if i["touches"]:
+            clash = [b["number"] for b in busy if overlaps(i["touches"], b["touches"])]
+            hits = [g for g in groups
+                    if any(m["touches"] and overlaps(i["touches"], m["touches"]) for m in g)]
+        if clash or len(hits) > 1 or (hits and not all(can_share_pr(i, m) for m in hits[0])):
+            numbers = clash + [m["number"] for g in hits for m in g]
+            held.append({"number": i["number"], "overlaps": sorted(numbers)})
+        elif hits:
+            hits[0].append(i)
+        elif len(groups) < slots:
+            groups.append([i])
+    return groups, held, [route_of(g) for g in groups]
+
+
+def route_of(group):
+    """Where a PR must run: any member's where: pin or size:long binds the whole PR."""
+    return {"where": next((i["where"] for i in group if i["where"]), None),
+            "long": any(i["long"] for i in group)}
+
+
 def find_cycle(items):
     graph = {i["number"]: [d for d in i["depends_on"] if d in items] for i in items.values()}
     state = {}
@@ -162,57 +253,6 @@ def find_cycle(items):
     return None
 
 
-def components(issues):
-    """Issues joined into areas: two share an area when their Touches overlap, directly or through
-    others. An issue with no Touches line is an area of its own. One area is one PR."""
-    areas = []
-    for i in issues:
-        joined = [a for a in areas
-                  if i["touches"] and any(b["touches"] and overlaps(i["touches"], b["touches"]) for b in a)]
-        merged = [i]
-        for a in joined:
-            merged += a
-            areas.remove(a)
-        areas.append(merged)
-    return areas
-
-
-def can_share_pr(a, b):
-    """Grok kinds have another author, and two different where: labels need two machines."""
-    if a["needs_grok"] or b["needs_grok"]:
-        return False
-    return not (a["where"] and b["where"] and a["where"] != b["where"])
-
-
-def plan_dispatch(ordered, ready, slots):
-    """Group ready issues by area into at most `slots` PRs. A ready issue that overlaps one PR
-    being formed joins it. One that overlaps unmerged work, two forming PRs, or one it can't
-    share is held. Returns (groups, held), each group a list of issues."""
-    # Open PRs (running or awaiting merge) hold back anything that could touch their files.
-    open_work = [i for i in ordered if i["status"] in ("running", "awaiting-merge") and i["touches"]]
-    groups, held = [], []
-    for i in ready:
-        clash, hits = [], []
-        if i["touches"]:
-            clash = [b["number"] for b in open_work if overlaps(i["touches"], b["touches"])]
-            hits = [g for g in groups
-                    if any(m["touches"] and overlaps(i["touches"], m["touches"]) for m in g)]
-        if clash or len(hits) > 1 or (hits and not all(can_share_pr(i, m) for m in hits[0])):
-            numbers = clash + [m["number"] for g in hits for m in g]
-            held.append({"number": i["number"], "overlaps": sorted(numbers)})
-        elif hits:
-            hits[0].append(i)
-        elif len(groups) < slots:
-            groups.append([i])
-    return groups, held
-
-
-def route_of(group):
-    """Where a group must run: any member's where: label or size:long binds the whole PR."""
-    return {"where": next((i["where"] for i in group if i["where"]), None),
-            "long": any(i["long"] for i in group)}
-
-
 def status_of(item, items):
     if item["closed"]:
         return "done"
@@ -232,7 +272,7 @@ def status_of(item, items):
     return "ready"
 
 
-def evaluate(plan, raw_issues, max_running):
+def evaluate(plan, raw_issues, max_running, *, only=(), paused=(), grok_kinds=(), overlap="serialize"):
     if plan is None:
         return {"ok": False, "errors": ["no open milestone titled 'Plan: …' (see PLAN-FORMAT.md)"], "dispatch": []}
     errors = []
@@ -240,6 +280,8 @@ def evaluate(plan, raw_issues, max_running):
     for raw in raw_issues:
         item = parse_issue(raw, errors)
         items[item["number"]] = item
+    for n in sorted(set(only) - items.keys()):
+        errors.append(f"#{n} is outside the selected milestone")
     if not items:
         errors.append(f"milestone {plan['title']!r} has no issues")
     for item in items.values():
@@ -260,14 +302,26 @@ def evaluate(plan, raw_issues, max_running):
 
     for item in items.values():
         item["status"] = status_of(item, items)
-        item["needs_grok"] = item["kind"] in GROK_KINDS
+        item["needs_grok"] = item["kind"] in grok_kinds
     ordered = [items[n] for n in sorted(items)]
-    running = [i["number"] for i in ordered if i["status"] == "running"]
-    ready = [i for i in ordered if i["status"] == "ready"]
-    # The cap counts PRs, and issues that share an area share a PR.
-    slots = max(0, max_running - len(components([i for i in ordered if i["status"] == "running"])))
-    groups, held = plan_dispatch(ordered, ready, slots)
-    routes = [route_of(g) for g in groups]
+    # A pause may mask an active claim. Keep its slot and scope until released.
+    running = [i["number"] for i in ordered if not i["closed"] and "plan:in-progress" in i["labels"]]
+    for i in ordered:
+        if not i["closed"] and (i["number"] in paused or "plan:paused" in i["labels"]):
+            i["status"] = "paused"
+    ready = [i for i in ordered if i["status"] == "ready" and (not only or i["number"] in only)]
+    # Unmerged work (running, awaiting merge or a paused claim) holds back any ready issue
+    # whose Touches overlap it, under either policy, so plan PRs don't conflict.
+    busy = [i for i in ordered if not i["closed"] and i["touches"]
+            and {"plan:in-progress", "plan:ready", "plan:paused"}.intersection(i["labels"])]
+    if overlap == "group":
+        # The cap counts PRs, and claimed issues that share an area share a PR.
+        claimed = [i for i in ordered if i["number"] in running]
+        slots = max(0, max_running - len(components(claimed)))
+        groups, held, routes = group_dispatch(ready, busy, slots)
+    else:
+        slots = max(0, max_running - len(running))
+        groups, held, routes = serial_dispatch(ready, busy, slots)
     groups = [[i["number"] for i in g] for g in groups]
     dispatch = [g[0] for g in groups]
     warnings = [f"#{i['number']}: no 'Touches:' line, so it isn't checked for overlap"
@@ -276,10 +330,11 @@ def evaluate(plan, raw_issues, max_running):
         "issues": ordered,
         "counts": {s: sum(1 for i in ordered if i["status"] == s)
                    for s in ("done", "running", "awaiting-merge", "ready", "waiting",
-                             "blocked-on-owner", "needs-human", "needs-owner")},
+                             "blocked-on-owner", "needs-human", "needs-owner", "paused")},
         "running": running,
         "max_running": max_running,
         "dispatch": dispatch,
+        "overlap": overlap,
         "groups": groups,
         "routes": routes,
         "held_for_overlap": held,
@@ -307,25 +362,74 @@ def compact(result):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--repo", help="owner/name (default: the current repo)")
-    ap.add_argument("--milestone", help="exact milestone title (default: newest open 'Plan:' milestone)")
+    ap.add_argument("--milestone", help="exact milestone title (required when >1 open 'Plan:' milestone exists)")
+    ap.add_argument("--all-open", action="store_true",
+                    help="evaluate every open 'Plan:' milestone (for unattended reconcile flows)")
     ap.add_argument("--max-running", type=int, default=2, help="concurrency cap across all machines (default 2)")
+    ap.add_argument("--only", action="append", type=int, default=[], help="restrict starts to this issue (repeatable)")
+    ap.add_argument("--paused", action="append", type=int, default=[], help="skip this issue this pass (repeatable)")
+    ap.add_argument("--grok-kind", action="append", choices=sorted(GROK_KINDS), default=[],
+                    help="enabled specialist assignment (repeatable)")
+    ap.add_argument("--overlap", choices=("serialize", "group"), default="serialize",
+                    help="project concurrency.overlapPolicy for overlapping ready issues (default serialize)")
     ap.add_argument("--from-json", help="read {milestones, issues} from a file instead of gh (for tests)")
     ap.add_argument("--full", action="store_true",
                     help="print every issue (closed ones too) with its url, indented; the default is compact")
     args = ap.parse_args()
     if args.max_running < 1:
         return _fatal("--max-running must be at least 1")
+    if args.all_open and (args.only or args.paused or args.grok_kind):
+        return _fatal("--all-open is reconcile-only")
+    if args.all_open and args.milestone is not None:
+        return _fatal("--all-open and --milestone cannot be combined")
 
     if args.from_json:
         with open(args.from_json) as f:
             data = json.load(f)
-        plan = pick_milestone(data["milestones"], args.milestone)
-        issues = data["issues"] if plan else []
+        milestones = data["milestones"]
+        issues_for = lambda ms: (
+            data["issues_by_milestone"].get(ms["title"], [])
+            if "issues_by_milestone" in data
+            else data.get("issues", [])
+        )
     else:
         repo = args.repo or gh_json(["repo", "view", "--json", "nameWithOwner"])["nameWithOwner"]
-        plan, issues = fetch(repo, args.milestone)
+        milestones = gh_json(["api", f"repos/{repo}/milestones?state=open&per_page=100"])
+        issues_for = lambda ms: fetch_issues(repo, ms["title"])
 
-    result = evaluate(plan, issues, args.max_running)
+    if args.all_open:
+        plans = open_plan_milestones(milestones)
+        if not plans:
+            result = {
+                "ok": False,
+                "errors": ["no open milestone titled 'Plan: …' (see PLAN-FORMAT.md)"],
+                "plans": [],
+                "dispatch": [],
+            }
+        else:
+            evaluated = [evaluate(ms, issues_for(ms), args.max_running) for ms in plans]
+            for entry in evaluated:
+                entry.update(dispatch=[], groups=[], routes=[])
+            result = {
+                "ok": all(r["ok"] for r in evaluated),
+                "plans": evaluated,
+                "errors": [e for r in evaluated for e in r.get("errors", [])],
+            }
+        print(json.dumps(result, indent=2 if args.full else None, separators=None if args.full else (",", ":")))
+        return 0 if result["ok"] else 1
+
+    plan, pick_err, all_plans = pick_milestone(milestones, args.milestone)
+    if pick_err is not None:
+        result = {
+            "ok": False,
+            "errors": [pick_err],
+            "open_plans": [{"number": m["number"], "title": m["title"]} for m in all_plans],
+            "dispatch": [],
+        }
+    else:
+        result = evaluate(plan, issues_for(plan), args.max_running, only=args.only,
+                          paused=args.paused, grok_kinds=args.grok_kind, overlap=args.overlap)
+
     if args.full:
         print(json.dumps(result, indent=2))
     else:
