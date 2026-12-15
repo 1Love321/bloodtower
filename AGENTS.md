@@ -145,6 +145,7 @@ Active planning and parallel dispatch follow forgekit: plans live as GitHub issu
 ### Conventions
 
 - Conventional commits with the app as scope: `feat(bloodtower): …`.
+- **Name the play surface** in issues, docs, briefs and playtest feedback with Bob's four terms: **Tower** (the physical tower), **Board** (the physical game board), **TV** (the primary game interface for all visuals and audio) and **iPad** (the controller), plus the screen ID from the badge. Don't write "screen", "storyboard" or "map" alone. Definitions, synonyms and where the code spells them differently (`/board` and `LiveBoard` are the TV, `/device` is the iPad): [Play surfaces](design/game-design/glossary.md#play-surfaces). How to show the screen ID: see the "Screen ID badge" section of [apps/bloodtower/README.md](apps/bloodtower/README.md).
 - Dependencies are exact pins (`.npmrc` sets `save-exact`). `ultimatedarktower` stays at `7.1.2`; `scripts/pinned-versions.json` lists the pins and only Bob changes it.
 - TypeScript is pinned to `6.0.3`. Version 7 was not evaluated; see the M0 plan.
 - Apps never import from another app's folder. Shared code goes through `packages/`. `pnpm check` enforces this.
