@@ -120,6 +120,19 @@ const markIds = (board: Page) =>
     .locator("[data-band] [data-corruption-mark]")
     .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-corruption-mark")));
 
+/**
+ * The board's markup without the lantern's idle flare. BoardLantern adds and drops `is-flare` on a
+ * random timer that is not tied to game state, so a "the click changed nothing" check that compares
+ * the whole board would catch a flare starting or ending mid-check (#1088). Only that one class is
+ * taken out: the lantern's lit state and everything else still count.
+ */
+const boardMarkup = (board: Page) =>
+  board.locator("main.bt-board").evaluate((el) => {
+    const copy = el.cloneNode(true) as Element;
+    copy.querySelector("[data-board-lantern]")?.classList.remove("is-flare");
+    return copy.outerHTML;
+  });
+
 const shot = async (page: Page, testInfo: TestInfo, name: string) => {
   const path = testInfo.outputPath(`${name}.png`);
   await waitForBoardAnimationsSettled(page);
@@ -189,14 +202,12 @@ test.describe("CU/10 the corruption mark on the band", { tag: "@ipad-only" }, ()
       await expect(mark.locator("button, [data-action]")).toHaveCount(0);
       await expect(mark).not.toHaveAttribute("data-action", /.*/);
       await expect(mark).not.toHaveAttribute("tabindex", /.*/);
-      const stateBefore = await board.locator("main.bt-board").evaluate((el) => el.outerHTML);
+      const stateBefore = await boardMarkup(board);
       const sentBefore = await sent(board);
       await mark.click({ force: true });
       await holdsFor(300, async () => {
         expect(await sent(board)).toBe(sentBefore);
-        expect(await board.locator("main.bt-board").evaluate((el) => el.outerHTML)).toBe(
-          stateBefore,
-        );
+        expect(await boardMarkup(board)).toBe(stateBefore);
       });
 
       // EV-09: save and quit, restart the host, Continue: the mark is recomputed, B only.
