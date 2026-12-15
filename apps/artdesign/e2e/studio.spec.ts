@@ -3,7 +3,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { idle, openRow } from "./support/app.ts";
+import { idle, openRow, openTab } from "./support/app.ts";
 import { png, readManifest, readPack } from "./support/packs.ts";
 import { BASE_ID, workspace } from "./support/workspace.ts";
 
@@ -27,6 +27,7 @@ test("the focus editor stays on screen and usable over the Row studio", async ({
   const before = asset(id);
   const editor = await openRow(page, BASE_ID, rowKey, id);
   await expect(editor).toBeInViewport();
+  await openTab(editor, "Media & Takes");
   const take = editor.getByLabel("New take file");
   await take.click();
   await expect(take).toBeFocused();
@@ -40,7 +41,7 @@ test("the focus editor stays on screen and usable over the Row studio", async ({
 test("redo of a final asset makes it a draft with no file", async ({ page }) => {
   const editor = await openRow(page, BASE_ID, rowKey, id);
   const studio = page.getByRole("region", { name: "Row studio" });
-  await expect(editor).toBeVisible();
+  await openTab(editor, "Media & Takes");
   const note = studio.getByLabel("Redo note");
   await note.click();
   await expect(note).toBeFocused();
@@ -120,7 +121,7 @@ test("approve to final needs the confirm dialog", async ({ page }) => {
   expect((await refused.json()).error.code).toBe("GF_APPROVE_CONFIRM");
   expect(asset(id).status).toBe("draft");
 
-  await openRow(page, BASE_ID, rowKey, id);
+  await openTab(await openRow(page, BASE_ID, rowKey, id), "Media & Takes");
   const studio = page.getByRole("region", { name: "Row studio" });
   const approve = studio.getByRole("button", { name: "Approve to final" });
 

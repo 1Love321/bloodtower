@@ -1,7 +1,7 @@
 "use client";
 
-// Composite & chain editor: a multi-lane timeline (visuals, voice, SFX, beds, tower cues,
-// transitions), the step or layer form, and instant playback of the unsaved draft on <StagePlayer />.
+// Composite & chain editor (#1049): the unsaved draft plays on the Center Stage; the step or layer
+// form, the multi-lane timeline and the beats that use it are the inspector's tabs; one Save.
 import type { SourceAsset, SourceCharacter } from "@dark-tower/pack-core";
 import { useMemo, useState } from "react";
 import { moodsOf } from "../../lib/character.ts";
@@ -16,6 +16,7 @@ import {
   type Timeline,
   timelineOf,
 } from "../../lib/timeline.ts";
+import { InspectorTabs, SaveBar, StageCanvas, saveAll, UsedInBeats } from "./MediaTakesTab.tsx";
 import { assetIds, type EditorContext, RefInput } from "./parts.tsx";
 import { StagePreview } from "./StagePreview.tsx";
 
@@ -23,7 +24,7 @@ type Chain = Extract<SourceAsset, { type: "chain" }>;
 type Composite = Extract<SourceAsset, { type: "composite" }>;
 const TRANSITIONS = ["cut", "fade", "crossfade", "wait"] as const;
 
-function TimelineView({ timeline }: { timeline: Timeline }) {
+export function TimelineView({ timeline }: { timeline: Timeline }) {
   return (
     <section className="timeline" aria-label="Timeline">
       {LANES.map((lane) => (
@@ -52,7 +53,7 @@ function TimelineView({ timeline }: { timeline: Timeline }) {
   );
 }
 
-const effectiveAssets = (ctx: EditorContext): Record<string, SourceAsset> =>
+export const effectiveAssets = (ctx: EditorContext): Record<string, SourceAsset> =>
   Object.fromEntries(
     ctx.rows
       .filter((row) => row.section === "assets" && !row.suppressed)
@@ -309,32 +310,51 @@ export function SequenceEditor({ ctx, asset }: { ctx: EditorContext; asset: Chai
   );
   return (
     <div className="editor sequence-editor">
-      <TimelineView timeline={timeline} />
-      {draft.type === "chain" ? (
-        <ChainForm ctx={ctx} draft={draft} onChange={setDraft} />
-      ) : (
-        <CompositeForm ctx={ctx} draft={draft} onChange={setDraft} />
-      )}
-      <div className="actions">
-        <button
-          type="button"
-          className="primary"
-          disabled={!ctx.editable || ctx.busy || !dirty}
-          onClick={() => void ctx.save(draft)}
-        >
-          Save {draft.type}
-        </button>
-        <button type="button" disabled={!dirty} onClick={() => setDraft(asset)}>
-          Revert
-        </button>
-        {dirty && <span className="muted small">Unsaved: the preview plays the draft.</span>}
-      </div>
-      <StagePreview
-        library={library}
-        refFor={() => ctx.row.id}
-        moods={moods}
-        onError={ctx.notify}
+      <style href="artdesign-sequence" precedence="medium">
+        {CSS}
+      </style>
+      <StageCanvas label="Sequence stage">
+        <StagePreview
+          library={library}
+          refFor={() => ctx.row.id}
+          moods={moods}
+          onError={ctx.notify}
+        />
+        {dirty && <p className="muted small">Unsaved: the preview plays the draft.</p>}
+      </StageCanvas>
+      <InspectorTabs
+        tabs={[
+          {
+            id: "stage",
+            label: "Stage & Bindings",
+            content:
+              draft.type === "chain" ? (
+                <ChainForm ctx={ctx} draft={draft} onChange={setDraft} />
+              ) : (
+                <CompositeForm ctx={ctx} draft={draft} onChange={setDraft} />
+              ),
+          },
+          { id: "timing", label: "Timing", content: <TimelineView timeline={timeline} /> },
+          { id: "beats", label: "Used in Beats", content: <UsedInBeats ctx={ctx} /> },
+        ]}
+      />
+      <SaveBar
+        dirty={dirty}
+        busy={ctx.busy}
+        onSave={() => void saveAll(ctx, [{ kind: "entry", row: ctx.row, value: draft }])}
+        onDiscard={() => setDraft(asset)}
       />
     </div>
   );
 }
+
+// The step table fits the inspector: fixed narrow columns, and the ref takes what is left.
+const CSS = `
+.sequence-editor table.steps { table-layout: fixed; }
+.sequence-editor table.steps th:nth-child(1) { width: 18px; }
+.sequence-editor table.steps th:nth-child(3) { width: 88px; }
+.sequence-editor table.steps th:nth-child(4) { width: 76px; }
+.sequence-editor table.steps th:nth-child(5) { width: 34px; }
+.sequence-editor table.steps input, .sequence-editor table.steps select { width: 100%; min-width: 0; }
+.sequence-editor table.steps td.actions button { width: 100%; }
+`;

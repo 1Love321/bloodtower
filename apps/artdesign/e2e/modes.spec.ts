@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { openRow } from "./support/app.ts";
+import { openRow, saveButton } from "./support/app.ts";
 import { BASE_ID, STORY_ID, workspace } from "./support/workspace.ts";
 
 const ws = workspace();
@@ -26,7 +26,7 @@ test("story mode shows inherited rows read-only and refuses a write", async ({ p
   await expect(editor.getByRole("note")).toContainText("Inherited from base");
   await expect(editor.getByText("base", { exact: true }).first()).toBeVisible();
   await expect(editor.getByLabel("Spoken text")).toBeDisabled();
-  await expect(editor.getByRole("button", { name: "Save text" })).toBeDisabled();
+  await expect(saveButton(page)).toBeDisabled();
   await expect(editor.getByRole("button", { name: "Override in this story" })).toBeEnabled();
   // The raw JSON is shown, not editable.
   await expect(editor.getByRole("button", { name: "Save JSON" })).toHaveCount(0);

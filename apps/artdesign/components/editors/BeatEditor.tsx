@@ -1,35 +1,47 @@
 "use client";
 
-// Beat Registry binding picker & inspector: the beat's `when` context, its bindings in each layer,
-// a binding form limited to the beat's scoped modifiers (no `venue`), the resolved specificity
-// fallback chain (story -> base) for a test context, and a cycle-variant / test-mood preview.
+// Beats & Scenes (#1049): the live stage for a test context on the Center Stage; the channel slot
+// cards and bindings, the specificity fallback chain (story -> base) and the timing as tabs; one
+// Save. A binding is limited to the beat's scoped modifiers (no `venue`).
 import {
   type BeatContext,
   type BeatTemplate,
+  captionCapMessage,
+  type SourceAsset,
   type SourceCharacter,
   selectFromPool,
   tierOf,
 } from "@dark-tower/pack-core";
-import { useRouter } from "next/navigation";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { planAsset } from "@dark-tower/stage-player";
+import { useMemo, useRef, useState } from "react";
 import {
   BINDABLE_GUARDS,
   BINDABLE_SCOPES,
   bindingIssues,
   bindingsFor,
   fallbackChain,
+  own,
   type StoredBinding,
 } from "../../lib/authoring.ts";
 import { moodsOf } from "../../lib/character.ts";
-import type { AutoCompile } from "../../lib/compile-report.ts";
-import type {
-  GameArtItem,
-  GameArtSearch as GameArtSearchAnswer,
-} from "../../lib/server/gameart.ts";
+import { asAsset, editableEntry } from "../../lib/edit-target.ts";
+import type { Row } from "../../lib/rows.ts";
 import { stageLibraryOf } from "../../lib/stage.ts";
-import { asNotice, call, type Notice } from "../api.ts";
+import { timelineOf } from "../../lib/timeline.ts";
+import { GameArtButton } from "./GameArtModal.tsx";
+import {
+  InspectorTabs,
+  SaveBar,
+  StageCanvas,
+  saveAll,
+  useRemembered,
+  type Write,
+} from "./MediaTakesTab.tsx";
 import { assetIds, type EditorContext } from "./parts.tsx";
+import { effectiveAssets, TimelineView } from "./SequenceEditor.tsx";
 import { StagePreview, useAnchors } from "./StagePreview.tsx";
+
+type Atomic = Extract<SourceAsset, { type: "atomic" }>;
 
 type Form = {
   id: string;
@@ -100,308 +112,6 @@ const describe = (binding: StoredBinding): string => {
   return parts.length > 0 ? parts.join(" · ") : "global";
 };
 
-const KINDS = {
-  image: ["image", "portrait", "mouth_set"],
-  audio: ["sfx", "voice", "ambient", "music"],
-} as const;
-
-type Modality = keyof typeof KINDS;
-
-const slug = (title: string): string =>
-  title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "") || "gameart";
-
-const freeId = (rows: EditorContext["rows"], stem: string): string => {
-  const taken = new Set(rows.filter((row) => row.section === "assets").map((row) => row.id));
-  let id = stem;
-  for (let n = 2; taken.has(id); n++) id = `${stem}-${n}`;
-  return id;
-};
-
-const previewUrl = (id: number, file: string): string =>
-  `/api/gameart/media?${new URLSearchParams({ id: String(id), file })}`;
-
-/** The writable pools that already hold an asset: where a new sibling of it may go. */
-export const poolsWith = (rows: EditorContext["rows"], id: string): string[] =>
-  rows
-    .filter((row) => {
-      const value = row.value as { type?: unknown; refs?: unknown };
-      return (
-        row.section === "assets" &&
-        !row.readOnly &&
-        value.type === "pool" &&
-        Array.isArray(value.refs) &&
-        value.refs.includes(id)
-      );
-    })
-    .map((row) => row.key);
-
-/** One catalog file with its preview, the id and kind it will get, and "Add as draft". */
-function ArtFile(props: {
-  item: GameArtItem;
-  file: string;
-  modality: Modality;
-  kind: string;
-  defaultId: string;
-  busy: boolean;
-  onAdd: (id: string, kind: string) => void;
-  onError: (notice: Notice) => void;
-}) {
-  const { item, file } = props;
-  // Until the author types one, the id follows the rows, so a taken one is not offered again.
-  const [typed, setId] = useState<string | undefined>(undefined);
-  const id = typed ?? props.defaultId;
-  const [kind, setKind] = useState(props.kind);
-  const [failed, setFailed] = useState(false);
-  const loadError = () => {
-    const message = `cannot load GameArt ${item.id}/${file}; the server log has the reason.`;
-    console.error(`[GF_MEDIA_LOAD] ${message}`);
-    setFailed(true);
-    props.onError({ code: "GF_MEDIA_LOAD", message });
-  };
-  return (
-    <li>
-      {props.modality === "image" ? (
-        // biome-ignore lint/performance/noImgElement: a catalog file, proxied by /api/gameart/media.
-        <img className="thumb" src={previewUrl(item.id, file)} alt={file} onError={loadError} />
-      ) : (
-        // biome-ignore lint/a11y/useMediaCaption: a raw sound file being auditioned.
-        <audio
-          controls
-          preload="none"
-          src={previewUrl(item.id, file)}
-          aria-label={file}
-          onError={loadError}
-        />
-      )}
-      {failed && (
-        <span className="code" role="alert">
-          GF_MEDIA_LOAD
-        </span>
-      )}
-      <span className="mono small">{file}</span>
-      <label className="field inline">
-        <span>New id</span>
-        <input value={id} onChange={(event) => setId(event.target.value)} />
-      </label>
-      <label className="field inline">
-        <span>Kind</span>
-        <select value={kind} onChange={(event) => setKind(event.target.value)}>
-          {KINDS[props.modality].map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button
-        type="button"
-        disabled={props.busy || id.trim() === ""}
-        onClick={() => props.onAdd(id.trim(), kind)}
-      >
-        Add as draft
-      </button>
-    </li>
-  );
-}
-
-/**
- * Search Gamefoundry's GameArt catalog from an editor and add a file to the open pack as a draft
- * (DEC-384). `onAdded` binds the new asset where the editor wants it.
- */
-export function GameArtSearch(props: {
-  ctx: EditorContext;
-  modalities: readonly Modality[];
-  /** The kind offered first. */
-  kind?: string | undefined;
-  /** Pool rows the new asset may join. */
-  pools?: readonly string[] | undefined;
-  onAdded?: ((id: string) => Promise<unknown>) | undefined;
-  children?: ReactNode;
-}) {
-  const { ctx } = props;
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [modality, setModality] = useState<Modality>(props.modalities[0] ?? "image");
-  const [keyword, setKeyword] = useState("");
-  const [tags, setTags] = useState("");
-  const [pool, setPool] = useState("");
-  const [answer, setAnswer] = useState<GameArtSearchAnswer | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [added, setAdded] = useState<string | undefined>(undefined);
-
-  if (!open) {
-    return (
-      <button type="button" onClick={() => setOpen(true)}>
-        Search GameArt
-      </button>
-    );
-  }
-
-  const run = async (job: () => Promise<void>) => {
-    setBusy(true);
-    try {
-      await job();
-    } catch (error) {
-      const notice = asNotice(error);
-      console.error(`[${notice.code}] GameArt: ${notice.message}`);
-      ctx.notify(notice);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const search = (offset: number) =>
-    void run(async () => {
-      const params = new URLSearchParams({ modality });
-      if (keyword.trim() !== "") params.set("q", keyword.trim());
-      if (tags.trim() !== "") params.set("tags", tags.trim());
-      if (offset > 0) params.set("offset", String(offset));
-      const found = await call<GameArtSearchAnswer>(`/api/gameart?${params}`, "GET");
-      setAnswer((before) =>
-        offset > 0 && found.available && before?.available
-          ? { ...found, items: [...before.items, ...found.items] }
-          : found,
-      );
-    });
-
-  const add = (item: GameArtItem, file: string, id: string, kind: string) =>
-    void run(async () => {
-      const body = await call<{ compile?: AutoCompile }>("/api/gameart", "POST", {
-        pack: ctx.packId,
-        gameartId: item.id,
-        file,
-        id,
-        kind,
-        ...(pool === "" ? {} : { pool }),
-      });
-      setAdded(id);
-      // The pack changed on disk: reload the rows, or a later pool save drops the new asset.
-      router.refresh();
-      if (body.compile?.status === "error") ctx.notify(body.compile.error);
-      else if (body.compile?.status === "failed") {
-        const first = body.compile.report.errors[0];
-        if (first) ctx.notify({ code: first.code, message: first.message });
-      }
-      await props.onAdded?.(id);
-    });
-
-  return (
-    <section className="gameart" aria-label="GameArt search">
-      <h3>GameArt</h3>
-      <form
-        className="row-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          search(0);
-        }}
-      >
-        <label className="field inline">
-          <span>Keyword</span>
-          <input value={keyword} onChange={(event) => setKeyword(event.target.value)} />
-        </label>
-        <label className="field inline">
-          <span>Tags</span>
-          <input
-            value={tags}
-            placeholder="comma-separated"
-            onChange={(event) => setTags(event.target.value)}
-          />
-        </label>
-        {props.modalities.length > 1 && (
-          <label className="field inline">
-            <span>Type</span>
-            <select
-              value={modality}
-              disabled={busy}
-              onChange={(event) => {
-                setModality(event.target.value as Modality);
-                setAnswer(null);
-              }}
-            >
-              {props.modalities.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <button type="submit" disabled={busy}>
-          Search
-        </button>
-      </form>
-      {props.children}
-      {props.pools !== undefined && props.pools.length > 0 && (
-        <label className="field inline">
-          <span>Also add to pool</span>
-          <select value={pool} onChange={(event) => setPool(event.target.value)}>
-            <option value="">none</option>
-            {props.pools.map((key) => (
-              <option key={key} value={key}>
-                {key.replace(/^assets:/, "")}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {added !== undefined && (
-        <p className="small" role="status">
-          Added {added} as a draft.{" "}
-          <a href={`/?${new URLSearchParams({ pack: ctx.packId, row: `assets:${added}` })}`}>
-            Open {added}
-          </a>
-        </p>
-      )}
-      {answer !== null && !answer.available && (
-        <p className="muted small">GameArt is off: {answer.reason}</p>
-      )}
-      {answer?.available && (
-        <>
-          <p className="muted small">{answer.total} found.</p>
-          <ul className="gameart-results">
-            {answer.items.map((item) => (
-              <li key={item.id}>
-                <strong>{item.title}</strong>{" "}
-                <span className="muted small">
-                  {item.author} · {item.licenses.join(", ") || "licence unavailable"}
-                  {item.tags.length > 0 && ` · ${item.tags.join(", ")}`}
-                </span>
-                {item.files.length === 0 ? (
-                  <p className="muted small">No downloaded file; fetch it in Gamefoundry first.</p>
-                ) : (
-                  <ul>
-                    {item.files.map((file) => (
-                      <ArtFile
-                        key={`${modality}:${file.name}`}
-                        item={item}
-                        file={file.name}
-                        modality={modality}
-                        kind={props.kind ?? KINDS[modality][0]}
-                        defaultId={freeId(ctx.rows, slug(item.title))}
-                        busy={busy || ctx.busy}
-                        onAdd={(id, kind) => add(item, file.name, id, kind)}
-                        onError={ctx.notify}
-                      />
-                    ))}
-                  </ul>
-                )}
-              </li>
-            ))}
-          </ul>
-          {answer.hasMore && (
-            <button type="button" disabled={busy} onClick={() => search(answer.items.length)}>
-              More
-            </button>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
-
 /** Every asset the beat plays, once each, with its type and status; a click opens its editor. */
 function BoundAssets({
   ctx,
@@ -447,6 +157,51 @@ function BoundAssets({
   );
 }
 
+const unique = (values: readonly (string | undefined)[]): string[] => [
+  ...new Set(values.filter((value) => value !== undefined)),
+];
+
+const rowOf = (ctx: EditorContext, id: string): Row | undefined =>
+  ctx.rows.find((row) => row.key === `assets:${id}`);
+
+/** One channel of what plays: the assets in it, each openable. */
+function SlotCard(props: {
+  ctx: EditorContext;
+  name: string;
+  ids: readonly string[];
+  onOpenRow: ((key: string) => void) | undefined;
+  children?: React.ReactNode;
+}) {
+  const { ctx, name, ids, onOpenRow } = props;
+  return (
+    <section className="slot-card" aria-label={`${name} slot`}>
+      <h4>{name}</h4>
+      {ids.length === 0 && <p className="muted small">Nothing plays in this channel.</p>}
+      {ids.map((id) => {
+        const row = rowOf(ctx, id);
+        return (
+          <p key={id}>
+            <span className="mono">{id}</span>{" "}
+            <span className={`badge status-${row?.status ?? "missing"}`}>
+              {row?.status ?? "missing"}
+            </span>{" "}
+            {row !== undefined && onOpenRow !== undefined && (
+              <button
+                type="button"
+                aria-label={`Open ${id} from ${name}`}
+                onClick={() => onOpenRow(row.key)}
+              >
+                Open
+              </button>
+            )}
+          </p>
+        );
+      })}
+      {props.children}
+    </section>
+  );
+}
+
 export function BeatEditor({
   ctx,
   beat,
@@ -469,13 +224,18 @@ export function BeatEditor({
   const allowedGuards = BINDABLE_GUARDS.filter((key) => beat.scopes.includes(key));
   const ids = useMemo(() => new Set(assetIds(ctx.rows)), [ctx.rows]);
   const [form, setForm] = useState<Form>(() => emptyForm(beat, layers[writable]));
-  const [context, setContext] = useState<Record<string, string>>({});
+  /** The form as it was last filled: a change from it is a binding to save. */
+  const [baseline, setBaseline] = useState<Form>(form);
+  const [deletes, setDeletes] = useState<readonly string[]>([]);
+  const [lines, setLines] = useState<Record<string, string>>({});
+  const [context, setContext] = useRemembered<Record<string, string>>("context", {});
   const [bindAdded, setBindAdded] = useState(true);
   /** What an import binds with when it finishes: the editor as it is then, not at the click. */
-  const latest = useRef({ ctx, form, layers, bindAdded });
-  latest.current = { ctx, form, layers, bindAdded };
+  const latest = useRef({ layers, bindAdded });
+  latest.current = { layers, bindAdded };
   const draftBinding = bindingOf(beat.id, form);
   const issues = bindingIssues(draftBinding, ids);
+  const formDirty = JSON.stringify(form) !== JSON.stringify(baseline);
 
   const testCtx: BeatContext = {};
   for (const key of BINDABLE_SCOPES) if (context[key]) testCtx[key] = context[key];
@@ -505,6 +265,87 @@ export function BeatEditor({
           drawCount: variant,
         });
 
+  // What the first draw plays, by channel.
+  const ref = refFor(0);
+  const steps =
+    ref === undefined ? [] : planAsset(library, ref, { seed: "artdesign", variant: 0 }).steps;
+  const visuals = unique(steps.flatMap((step) => [step.backdrop?.id, step.portrait?.id]));
+  const voices = unique(steps.map((step) => step.voice?.id));
+  const captions = unique(steps.map((step) => step.ref)).filter(
+    (id) => rowOf(ctx, id)?.detail === "caption",
+  );
+  const speakers = unique(steps.map((step) => step.speaker?.character));
+  const beds = unique(steps.flatMap((step) => [step.ambient?.id, step.music?.id]));
+  const sounds = unique(steps.map((step) => step.sfx?.id));
+  const cues = unique(steps.map((step) => step.towerCue?.id));
+  const assets = useMemo(() => effectiveAssets(ctx), [ctx]);
+  const played = ref === undefined ? undefined : own(assets, ref);
+
+  const storedLine = (row: Row): Atomic | undefined => {
+    const entry = asAsset(editableEntry(row));
+    return entry?.type === "atomic" ? entry : undefined;
+  };
+  const lineRows = [...captions, ...voices].flatMap((id) => rowOf(ctx, id) ?? []);
+  const capProblem = Object.entries(lines)
+    .map(([key, text]) => {
+      const row = ctx.rows.find((item) => item.key === key);
+      return row?.detail === "caption" ? captionCapMessage(text, row.id) : undefined;
+    })
+    .find((message) => message !== undefined);
+  const problem =
+    capProblem ??
+    (formDirty && issues.length > 0 ? "The binding below has problems to fix." : undefined);
+  const dirty = formDirty || deletes.length > 0 || Object.keys(lines).length > 0;
+
+  const reset = (next: Form) => {
+    setForm(next);
+    setBaseline(next);
+  };
+  const save = () => {
+    const writes: Write[] = [];
+    for (const [key, text] of Object.entries(lines)) {
+      const row = ctx.rows.find((item) => item.key === key);
+      const stored = row === undefined ? undefined : storedLine(row);
+      if (row === undefined || stored === undefined) continue;
+      const value = { ...stored };
+      if (text === "") delete value.text;
+      else value.text = text;
+      writes.push({
+        kind: "entry",
+        row,
+        value,
+        done: () =>
+          setLines((current) => {
+            const next = { ...current };
+            delete next[key];
+            return next;
+          }),
+      });
+    }
+    for (const id of deletes) {
+      if (formDirty && id === draftBinding.id) continue;
+      writes.push({
+        kind: "authoring",
+        op: { op: "binding.delete", id },
+        once: true,
+        done: () => setDeletes((current) => current.filter((item) => item !== id)),
+      });
+    }
+    if (formDirty) {
+      writes.push({
+        kind: "authoring",
+        op: { op: "binding.put", binding: draftBinding },
+        done: () => reset(emptyForm(beat, [...layers[writable], draftBinding])),
+      });
+    }
+    void saveAll(ctx, writes);
+  };
+  const discard = () => {
+    setForm(baseline);
+    setDeletes([]);
+    setLines({});
+  };
+
   const layerList = (name: "story" | "base") => {
     const list = bindingsFor(layers[name], beat.id);
     const editable = name === writable;
@@ -520,235 +361,348 @@ export function BeatEditor({
           <p className="muted small">No bindings.</p>
         ) : (
           <ul className="bindings">
-            {list.map((binding) => (
-              <li key={binding.id}>
-                <span className="mono">{binding.id}</span>{" "}
-                <span className="muted">{describe(binding)}</span> →{" "}
-                <span className="mono">{binding.refs.join(", ")}</span>
-                {binding.mode === "random" && <span className="muted small"> (random)</span>}{" "}
-                {editable && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={ctx.busy}
-                      onClick={() => setForm(formOf(binding))}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      disabled={ctx.busy}
-                      onClick={() => void ctx.authoringOp({ op: "binding.delete", id: binding.id })}
-                    >
-                      Delete
-                    </button>
-                  </>
-                )}
-              </li>
-            ))}
+            {list.map((binding) => {
+              const removed = editable && deletes.includes(binding.id);
+              return (
+                <li key={binding.id}>
+                  <span className={removed ? "mono removed" : "mono"}>{binding.id}</span>{" "}
+                  <span className="muted">{describe(binding)}</span> →{" "}
+                  <span className="mono">{binding.refs.join(", ")}</span>
+                  {binding.mode === "random" && <span className="muted small"> (random)</span>}{" "}
+                  {removed && <span className="small">deleted on Save </span>}
+                  {editable && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={ctx.busy}
+                        onClick={() => {
+                          reset(formOf(binding));
+                          setDeletes(deletes.filter((id) => id !== binding.id));
+                        }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={ctx.busy || removed}
+                        onClick={() => setDeletes([...deletes, binding.id])}
+                      >
+                        Delete
+                      </button>
+                    </>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
     );
   };
 
-  return (
-    <div className="editor beat-editor">
-      <section aria-label="Beat template">
-        <p className="when">{beat.when}</p>
-        <dl className="facts">
-          <dt>Pacing</dt>
-          <dd>{beat.pacing}</dd>
-          <dt>Channels</dt>
-          <dd>{beat.channels.join(", ")}</dd>
-          <dt>Expected kinds</dt>
-          <dd>{beat.expectedKinds.join(", ")}</dd>
-          <dt>Base default</dt>
-          <dd>{beat.baseDefault}</dd>
-          <dt>Modifiers</dt>
-          <dd>{[...allowedScopes, ...allowedGuards].join(", ") || "global only"}</dd>
-        </dl>
-      </section>
-
-      <section aria-label="Bindings">
-        <h3>Bindings</h3>
-        {ctx.mode === "story" && layerList("story")}
-        {layerList("base")}
-      </section>
-
-      <BoundAssets ctx={ctx} onOpenRow={onOpenRow} />
-
-      <GameArtSearch
-        ctx={ctx}
-        modalities={["image", "audio"]}
-        onAdded={async (id) => {
-          const now = latest.current;
-          if (!now.bindAdded) return;
-          // The form's scope and guard, on a new binding that plays only the new asset.
-          await now.ctx.authoringOp({
-            op: "binding.put",
-            binding: bindingOf(beat.id, {
-              ...now.form,
-              id: nextId(beat, now.layers[writable]),
-              refs: id,
-            }),
-          });
-        }}
-      >
-        <label className="field inline">
-          <input
-            type="checkbox"
-            checked={bindAdded}
-            onChange={(event) => setBindAdded(event.target.checked)}
-          />
-          <span>Bind it to this beat, with the scope of the form below</span>
-        </label>
-      </GameArtSearch>
-
-      <form
-        className="binding-form"
-        aria-label="Bind beat"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (issues.length > 0) return;
-          void ctx
-            .authoringOp({ op: "binding.put", binding: draftBinding })
-            .then((ok) => ok && setForm(emptyForm(beat, [...layers[writable], draftBinding])));
-        }}
-      >
-        <h3>Bind in {ctx.packId}</h3>
-        <label className="field">
-          <span>Binding id</span>
-          <input value={form.id} onChange={(e) => setForm({ ...form, id: e.target.value })} />
-        </label>
-        <div className="profile-grid">
-          {allowedScopes.map((key) => (
-            <label className="field" key={key}>
-              <span>{key}</span>
-              <input
-                value={form.scope[key] ?? ""}
-                placeholder="any"
-                onChange={(e) =>
-                  setForm({ ...form, scope: { ...form.scope, [key]: e.target.value } })
+  const slots = (
+    <section className="slots" aria-label="Plays now">
+      <h3>Plays now</h3>
+      {ref === undefined && (
+        <p className="muted small">Nothing bound matches this context: the base default plays.</p>
+      )}
+      <SlotCard ctx={ctx} name="Visual" ids={visuals} onOpenRow={onOpenRow} />
+      <SlotCard ctx={ctx} name="Speaker & Dialog" ids={voices} onOpenRow={onOpenRow}>
+        {speakers.map((id) => (
+          <p key={id} className="small">
+            Speaker:{" "}
+            <span className="mono">
+              {ctx.rows.find((r) => r.key === `characters:${id}`)?.name ?? id}
+            </span>
+          </p>
+        ))}
+        {lineRows.map((row) => {
+          const stored = storedLine(row);
+          const text = lines[row.key] ?? stored?.text ?? "";
+          const caption = row.detail === "caption";
+          const over = caption ? captionCapMessage(text, row.id) : undefined;
+          return (
+            <label className="field" key={row.key}>
+              <span>
+                {caption ? "Caption" : "Line of"} {row.id}
+              </span>
+              <textarea
+                aria-label={`${caption ? "Caption" : "Line of"} ${row.id}`}
+                rows={2}
+                value={text}
+                disabled={row.readOnly || row.editPath === undefined}
+                onChange={(event) =>
+                  setLines((current) => ({ ...current, [row.key]: event.target.value }))
                 }
               />
+              {over !== undefined && <span className="small error">{over}</span>}
             </label>
-          ))}
-          {allowedGuards.includes("chapter") && (
-            <label className="field">
-              <span>chapter</span>
-              <input
-                value={form.chapter}
-                placeholder="any"
-                onChange={(e) => setForm({ ...form, chapter: e.target.value })}
-              />
-            </label>
-          )}
-          {allowedGuards.includes("first_visit") && (
-            <label className="field">
-              <span>first_visit</span>
-              <select
-                value={form.firstVisit}
-                onChange={(e) =>
-                  setForm({ ...form, firstVisit: e.target.value as Form["firstVisit"] })
-                }
-              >
-                <option value="">any</option>
-                <option value="true">true</option>
-                <option value="false">false</option>
-              </select>
-            </label>
-          )}
-        </div>
-        <label className="field">
-          <span>Assets (comma-separated)</span>
-          <input value={form.refs} onChange={(e) => setForm({ ...form, refs: e.target.value })} />
-        </label>
-        <label className="field inline">
-          <span>Draw mode</span>
-          <select
-            value={form.mode}
-            onChange={(e) => setForm({ ...form, mode: e.target.value as Form["mode"] })}
-          >
-            <option value="shuffle-bag">shuffle-bag</option>
-            <option value="random">random</option>
-          </select>
-        </label>
-        {issues.length > 0 && (
-          <ul className="issues" aria-label="Binding problems">
-            {issues.map((issue) => (
-              <li key={issue} className="error">
-                <span className="code">GF_BINDING_INVALID</span> {issue}
-              </li>
-            ))}
-          </ul>
+          );
+        })}
+      </SlotCard>
+      <SlotCard ctx={ctx} name="Ambient / Music Bed" ids={beds} onOpenRow={onOpenRow} />
+      <SlotCard ctx={ctx} name="SFX" ids={sounds} onOpenRow={onOpenRow} />
+      <SlotCard ctx={ctx} name="Tower Cue" ids={cues} onOpenRow={onOpenRow}>
+        {steps.flatMap((step) =>
+          step.towerCue ? (
+            <p key={step.towerCue.id} className="small">
+              Cue <span className="mono">{step.towerCue.cue}</span> · preview only, the tower is not
+              driven
+            </p>
+          ) : (
+            []
+          ),
         )}
-        <p className="muted small">
-          Specificity tier {tierOf(draftBinding.scope)} (0 is most specific, 8 global)
-        </p>
-        <button type="submit" className="primary" disabled={ctx.busy || issues.length > 0}>
-          Save binding
-        </button>
-      </form>
+      </SlotCard>
+    </section>
+  );
 
-      <section aria-label="Fallback chain">
-        <h3>Resolved fallback chain</h3>
-        <div className="profile-grid">
-          {allowedScopes.map((key) => (
-            <label className="field" key={key}>
-              <span>ctx {key}</span>
-              <input
-                value={context[key] ?? ""}
-                onChange={(e) => setContext({ ...context, [key]: e.target.value })}
-              />
-            </label>
-          ))}
-          <label className="field">
-            <span>ctx chapter</span>
+  const bindForm = (
+    <form
+      className="binding-form"
+      aria-label="Bind beat"
+      onSubmit={(event) => event.preventDefault()}
+    >
+      <h3>Bind in {ctx.packId}</h3>
+      <label className="field">
+        <span>Binding id</span>
+        <input value={form.id} onChange={(e) => setForm({ ...form, id: e.target.value })} />
+      </label>
+      <div className="profile-grid">
+        {allowedScopes.map((key) => (
+          <label className="field" key={key}>
+            <span>{key}</span>
             <input
-              value={context.chapter ?? ""}
-              onChange={(e) => setContext({ ...context, chapter: e.target.value })}
+              value={form.scope[key] ?? ""}
+              placeholder="any"
+              onChange={(e) =>
+                setForm({ ...form, scope: { ...form.scope, [key]: e.target.value } })
+              }
             />
           </label>
+        ))}
+        {allowedGuards.includes("chapter") && (
           <label className="field">
-            <span>ctx first_visit</span>
+            <span>chapter</span>
+            <input
+              value={form.chapter}
+              placeholder="any"
+              onChange={(e) => setForm({ ...form, chapter: e.target.value })}
+            />
+          </label>
+        )}
+        {allowedGuards.includes("first_visit") && (
+          <label className="field">
+            <span>first_visit</span>
             <select
-              value={context.first_visit ?? ""}
-              onChange={(e) => setContext({ ...context, first_visit: e.target.value })}
+              value={form.firstVisit}
+              onChange={(e) =>
+                setForm({ ...form, firstVisit: e.target.value as Form["firstVisit"] })
+              }
             >
-              <option value="">false</option>
+              <option value="">any</option>
               <option value="true">true</option>
+              <option value="false">false</option>
             </select>
           </label>
-        </div>
-        {chain.length === 0 ? (
-          <p className="muted">
-            Nothing bound matches: the base default plays ({beat.baseDefault}).
-          </p>
-        ) : (
-          <ol className="chain" aria-label="Candidates">
-            {chain.map((candidate, index) => (
-              <li
-                key={`${candidate.layer}:${candidate.binding.id}`}
-                className={index === 0 ? "winner" : ""}
-              >
-                <span className={`badge origin-${candidate.layer}`}>{candidate.layer}</span>{" "}
-                <span className="mono">{candidate.binding.id}</span> · tier {candidate.tier}
-                {index === 0 ? " · wins" : " · fallback"}
-              </li>
-            ))}
-          </ol>
         )}
-      </section>
+      </div>
+      <label className="field">
+        <span>Assets (comma-separated)</span>
+        <input value={form.refs} onChange={(e) => setForm({ ...form, refs: e.target.value })} />
+      </label>
+      <label className="field inline">
+        <span>Draw mode</span>
+        <select
+          value={form.mode}
+          onChange={(e) => setForm({ ...form, mode: e.target.value as Form["mode"] })}
+        >
+          <option value="shuffle-bag">shuffle-bag</option>
+          <option value="random">random</option>
+        </select>
+      </label>
+      {issues.length > 0 && (
+        <ul className="issues" aria-label="Binding problems">
+          {issues.map((issue) => (
+            <li key={issue} className="error">
+              <span className="code">GF_BINDING_INVALID</span> {issue}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="muted small">
+        Specificity tier {tierOf(draftBinding.scope)} (0 is most specific, 8 global)
+      </p>
+    </form>
+  );
 
-      <StagePreview
-        library={library}
-        beatId={beat.id}
-        refFor={refFor}
-        moods={moods}
-        anchors={anchors}
-        onError={ctx.notify}
+  const contextSelector = (
+    <fieldset className="context-bar" aria-label="Test context">
+      {allowedScopes.map((key) => (
+        <label className="field inline" key={key}>
+          <span>ctx {key}</span>
+          <input
+            value={context[key] ?? ""}
+            onChange={(e) => setContext({ ...context, [key]: e.target.value })}
+          />
+        </label>
+      ))}
+      <label className="field inline">
+        <span>ctx chapter</span>
+        <input
+          value={context.chapter ?? ""}
+          onChange={(e) => setContext({ ...context, chapter: e.target.value })}
+        />
+      </label>
+      <label className="field inline">
+        <span>ctx first_visit</span>
+        <select
+          value={context.first_visit ?? ""}
+          onChange={(e) => setContext({ ...context, first_visit: e.target.value })}
+        >
+          <option value="">false</option>
+          <option value="true">true</option>
+        </select>
+      </label>
+    </fieldset>
+  );
+
+  return (
+    <div className="editor beat-editor">
+      <style href="artdesign-beat" precedence="medium">
+        {CSS}
+      </style>
+      <StageCanvas label="Beat stage">
+        <StagePreview
+          library={library}
+          beatId={beat.id}
+          refFor={refFor}
+          moods={moods}
+          anchors={anchors}
+          onError={ctx.notify}
+        />
+        {contextSelector}
+      </StageCanvas>
+      <InspectorTabs
+        tabs={[
+          {
+            id: "bindings",
+            label: "Stage & Bindings",
+            content: (open) => (
+              <>
+                {slots}
+                <BoundAssets ctx={ctx} onOpenRow={onOpenRow} />
+                <section aria-label="Bindings">
+                  <h3>Bindings</h3>
+                  {ctx.mode === "story" && layerList("story")}
+                  {layerList("base")}
+                </section>
+                <label className="field inline">
+                  <input
+                    type="checkbox"
+                    checked={bindAdded}
+                    onChange={(event) => setBindAdded(event.target.checked)}
+                  />
+                  <span>Bind it to this beat, with the scope of the form below</span>
+                </label>
+                <GameArtButton
+                  ctx={ctx}
+                  open={open}
+                  modalities={["image", "audio"]}
+                  onAdded={(id) => {
+                    const now = latest.current;
+                    if (!now.bindAdded) return;
+                    // The form's scope and guard, on a binding that plays only the new asset.
+                    setForm((current) => ({
+                      ...current,
+                      id: now.layers[writable].some((b) => b.id === current.id)
+                        ? nextId(beat, now.layers[writable])
+                        : current.id,
+                      refs: id,
+                    }));
+                  }}
+                />
+                {bindForm}
+              </>
+            ),
+          },
+          {
+            id: "context",
+            label: "Context & Fallbacks",
+            content: (
+              <>
+                <section aria-label="Beat template">
+                  <p className="when">{beat.when}</p>
+                  <dl className="facts">
+                    <dt>Pacing</dt>
+                    <dd>{beat.pacing}</dd>
+                    <dt>Channels</dt>
+                    <dd>{beat.channels.join(", ")}</dd>
+                    <dt>Expected kinds</dt>
+                    <dd>{beat.expectedKinds.join(", ")}</dd>
+                    <dt>Base default</dt>
+                    <dd>{beat.baseDefault}</dd>
+                    <dt>Modifiers</dt>
+                    <dd>{[...allowedScopes, ...allowedGuards].join(", ") || "global only"}</dd>
+                  </dl>
+                </section>
+                <section aria-label="Fallback chain">
+                  <h3>Resolved fallback chain</h3>
+                  {chain.length === 0 ? (
+                    <p className="muted">
+                      Nothing bound matches: the base default plays ({beat.baseDefault}).
+                    </p>
+                  ) : (
+                    <ol className="chain" aria-label="Candidates">
+                      {chain.map((candidate, index) => (
+                        <li
+                          key={`${candidate.layer}:${candidate.binding.id}`}
+                          className={index === 0 ? "winner" : ""}
+                        >
+                          <span className={`badge origin-${candidate.layer}`}>
+                            {candidate.layer}
+                          </span>{" "}
+                          <span className="mono">{candidate.binding.id}</span> · tier{" "}
+                          {candidate.tier}
+                          {index === 0 ? " · wins" : " · fallback"}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </section>
+              </>
+            ),
+          },
+          {
+            id: "timing",
+            label: "Timing",
+            content: (
+              <section aria-label="Timing">
+                <p>
+                  Pacing: <span className="mono">{beat.pacing}</span>
+                </p>
+                {ref !== undefined && (played?.type === "chain" || played?.type === "composite") ? (
+                  <TimelineView timeline={timelineOf(played, assets, ref)} />
+                ) : (
+                  <p className="muted small">
+                    Timeline unavailable: what wins is not a sequence or a composite.
+                  </p>
+                )}
+              </section>
+            ),
+          },
+        ]}
       />
+      <SaveBar dirty={dirty} busy={ctx.busy} problem={problem} onSave={save} onDiscard={discard} />
     </div>
   );
 }
+
+const CSS = `
+.context-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; border: 0; margin: 0; padding: 0; }
+.context-bar input { width: 9em; }
+.slot-card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; }
+.slot-card h4 { margin: 0 0 8px; }
+.slot-card p { margin: 4px 0; overflow-wrap: anywhere; }
+.bindings .removed { text-decoration: line-through; }
+`;

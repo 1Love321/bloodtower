@@ -3,7 +3,7 @@
 // way back to the beat that keeps the filters and the live preview.
 import { listBeats } from "@dark-tower/pack-core";
 import { expect, test } from "@playwright/test";
-import { idle } from "./support/app.ts";
+import { idle, openTab, saveButton, stage } from "./support/app.ts";
 import { readPack } from "./support/packs.ts";
 import { BASE_ID, STORY_ID, workspace } from "./support/workspace.ts";
 
@@ -66,15 +66,15 @@ test("filter beats, open one, edit a bound asset and come back to the beat", asy
   const item = bound.getByRole("listitem").filter({ hasText: id });
   await expect(item).toContainText("audio");
   await expect(item).toContainText("final");
-  await expect(beat.getByRole("region", { name: "Live preview" })).toBeVisible();
+  await expect(stage(page).getByRole("region", { name: "Live preview" })).toBeVisible();
 
   // Open a bound asset in its own editor, with the live preview still there, and edit it.
   await bound.getByRole("button", { name: `Open ${id}` }).click();
   const voice = page.getByRole("complementary", { name: `Editor: ${id}` });
   await expect(voice).toBeVisible();
-  await expect(voice.getByRole("region", { name: "Live preview" })).toBeVisible();
+  await expect(stage(page).getByRole("region", { name: "Live preview" })).toBeVisible();
   await voice.getByLabel("Spoken text").fill("The tower is lost.");
-  await voice.getByRole("button", { name: "Save text" }).click();
+  await saveButton(page).click();
   await expect.poll(() => readPack(ws.baseDir).assets[id]?.text).toBe("The tower is lost.");
   await idle(page);
 
@@ -86,7 +86,7 @@ test("filter beats, open one, edit a bound asset and come back to the beat", asy
   await expect(page.getByLabel("Channel")).toHaveValue("voice");
   await expect(page.getByLabel("Beat status")).toHaveValue("final");
   await expect(rowOf("battle.start")).toHaveCount(0);
-  await expect(beat.getByRole("region", { name: "Live preview" })).toBeVisible();
+  await expect(stage(page).getByRole("region", { name: "Live preview" })).toBeVisible();
 });
 
 test("in a story, an inherited base asset opens read-only", async ({ page }) => {
@@ -94,9 +94,10 @@ test("in a story, an inherited base asset opens read-only", async ({ page }) => 
   const beats = page.getByRole("table", { name: "Beats" });
   await beats.getByRole("row").filter({ hasText: "day.dawn" }).click();
   const beat = page.getByRole("complementary", { name: "Editor: day.dawn" });
-  await beat.getByRole("button", { name: "Open bd.dawn" }).click();
+  await beat.getByRole("button", { name: "Open bd.dawn", exact: true }).click();
   const image = page.getByRole("complementary", { name: "Editor: bd.dawn" });
   await expect(image.getByRole("note")).toContainText("Inherited from base");
+  await openTab(image, "Media & Takes");
   await expect(image.getByRole("button", { name: "Add take" })).toBeDisabled();
   await page.getByRole("button", { name: "Back to beat" }).click();
   await expect(page.getByRole("complementary", { name: "Editor: day.dawn" })).toBeVisible();
