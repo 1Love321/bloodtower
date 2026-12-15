@@ -96,7 +96,7 @@ review:
         level: full
         excludeAuthor: true
     config:
-      # bt-build may ask Grok Bot for a config or skill-text Low review (AGENTS.md local block).
+      # Non-author coding agent only. Grok config Low reviews are off under 0.4.0: gate.py accepts only a coding session or human here (AGENTS.md local block).
       - id: low-review
         reviewer: non-author-session
         level: low
@@ -126,6 +126,8 @@ safety:
   allowAmendPushed: false
   allowDirectDefaultBranchCommit: false
   requireSecretScan: true
+  # Bloodtower's hooks guard only apps/*/intent/** and scripts/pinned-versions.json. The rest
+  # (workflows, hooks, forgekit.yml) are declared policy: forgekit guards.py is not installed.
   protectedPaths:
     - ".github/workflows/**"
     - ".agents/hooks/**"

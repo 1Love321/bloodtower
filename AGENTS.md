@@ -90,7 +90,7 @@ roles below, it fills in this section; it never weakens it.
 | --- | --- | --- |
 | Code (product, tests, CI, docs) | **Anvil** and **Hammer** | Claude Code in T3 threads. Anvil is Bob's interactive machine; Hammer is always on and takes delegated and long-running work (`delegate_task` over the linked environment). Antigravity is interactive only (Local overrides below). |
 | Review A (`review-a`) | **Wright (Grok Bot)** | For every new head, the coordinator runs `ask-grok review --repo <owner/repo> --pr <n> --post` itself (a short Sonnet task on Hammer only when it isn't on its machine): one request per head, carrying the round, the last reviewed head, earlier findings and CI state, and it posts Wright's answer on the PR headed with the reviewer and the head SHA reviewed. When Grok can't review, the PR waits for it: no other reviewer stands in for Review A. |
-| Review B (`review-b`) and Low reviews (`low-review`) | **A non-author coding agent**; Grok Bot may write a config or skill-text Low review | A thread that didn't write or fix the PR (Anvil or Hammer), as `bt-build` dispatches it: Review B on Claude Sonnet 5.5 (Bob 2026-12-01), Low reviews (`kind:art`, `kind:config`) on Claude Haiku 5.5 (R1, Bob 2026-12-10) ([reviewers](.agents/skills/bt-build/references/reviewers.md)). It posts its review as a PR comment headed like Review A. For a config or skill-text Low review, `bt-build` may ask Grok Bot with `ask-grok` and post its answer, with Claude Sonnet as fallback. |
+| Review B (`review-b`) and Low reviews (`low-review`) | **A non-author coding agent** | A thread that didn't write or fix the PR (Anvil or Hammer), as `bt-build` dispatches it: Review B on Claude Sonnet 5.5 (Bob 2026-12-01), Low reviews (`kind:art`, `kind:config`) on Claude Haiku 5.5 (R1, Bob 2026-12-10) ([reviewers](.agents/skills/bt-build/references/reviewers.md)). It posts its review as a PR comment headed like Review A. Grok Bot does not write config Low reviews under Forgekit 0.4.0: the managed `review/gate.py` counts only a coding session or a human for a non-author-session gate, so a Grok verdict never moves a PR to `plan:ready`. |
 | Game design and planning | **Gamewright (Grok Bot)** | Requested with `ask-grok --to gamewright`. Returns files as a git bundle (20 MB max). `ask-grok apply <id>` puts them on a `grok/<id>` branch, and a coding thread opens the PR. |
 | Story, lore, and dialogue | **Loremaster (Grok Bot)** | Requested with `ask-grok --to loremaster`. Same bundle flow. |
 | Art, voices, and sound | **Illusionist (Grok Bot)** | Requested with `ask-grok --to illusionist`. Same bundle flow. |
@@ -103,7 +103,7 @@ roles below, it fills in this section; it never weakens it.
 **Review matrix** (`forgekit.yml` `review.byKind`):
 - Product-behavior code → Review A (Grok Bot) and Review B (non-author coding agent).
 - Test-only and docs-only PRs → merge on green, no review.
-- Build, CI and tooling config only (`kind:config`) → one Low review: Grok Bot (config and skill text, through `bt-build`) or a non-author coding agent.
+- Build, CI and tooling config only (`kind:config`) → one Low review by a non-author coding agent only. Grok Bot config Low reviews are off under Forgekit 0.4.0 (Bob, 2026-12-15).
 - Art → one Low review by a coding agent, never by Grok (its author).
 - Design and story PRs → no review.
 - A mixed PR takes the highest gate above. The merge-policy workflow keeps a PR from auto-merging until every required review has posted APPROVE on its head.
