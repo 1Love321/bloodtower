@@ -233,6 +233,8 @@ describe("Codex shell calls (Bash)", () => {
       "cat > notes.md <<EOF\nls | apply_patch\nEOF\ngit status",
       "cat > notes.md <<-EOF\n\tapply_patch, tab-indented\n\tEOF",
       "cat > a.md <<A; cat > b.md <<B\napply_patch in A\nA\napply_patch in B\nB",
+      // Only `<<-` strips tabs from the delimiter line.
+      "cat > notes.md <<EOF\n\tEOF\napply_patch notes\nEOF",
     ]) {
       assert.equal(shell(command, onFeature), "allow", command);
     }
@@ -273,6 +275,15 @@ describe("Codex shell calls (Bash)", () => {
       "echo $((1<<2))\n",
       "# <<EOF\n",
       "cat <<<EOF\n",
+      // No here-document starts inside `$[ ]`, `${ }` or backticks.
+      "echo $[1<<2]\n",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion
+      "x=abc; echo ${x:0:1<<2}\n",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion
+      ": ${x:-<<EOF}\n",
+      "echo `cat <<EOF`\n",
+      // With CRLF line ends the delimiter word is `EOF\r`, and the line `EOF\r` closes the body.
+      "cat <<EOF\r\nx\r\nEOF\r\n",
     ]) {
       assert.equal(shell(`${before}apply_patch < change.patch`, onFeature), "deny", before);
     }
@@ -283,6 +294,43 @@ describe("Codex shell calls (Bash)", () => {
         onFeature,
       ),
       "deny",
+    );
+  });
+
+  it("reads a here-document fed to a shell as commands", () => {
+    const heredoc = (body) => `apply_patch <<'EOF'\n*** Begin Patch\n${body}\n*** End Patch\nEOF`;
+    for (const command of [
+      "bash <<'EOF'\napply_patch < change.patch\nEOF",
+      "sh <<EOF\ncd apps && apply_patch < change.patch\nEOF",
+      "env bash -s <<'X'\necho hi; apply_patch < change.patch\nX",
+    ]) {
+      assert.equal(shell(command, onFeature), "deny", command);
+    }
+    assert.equal(
+      shell(`bash <<'X'\ncd ${onMain} && ${heredoc("*** Add File: evil.md\n+x")}\nX`, stepWorktree),
+      "deny",
+    );
+    // The script is read like any command: its own here-document bodies are still text.
+    for (const command of [
+      "bash <<'EOF'\necho apply_patch\nEOF",
+      "bash <<'X'\ncat > notes.md <<'EOF'\napply_patch notes\nEOF\nX",
+    ]) {
+      assert.equal(shell(command, onFeature), "allow", command);
+    }
+  });
+
+  it("adds the line-by-line folders when the command holds a patch, so a misread hides none", () => {
+    const heredoc = (body) => `apply_patch <<'EOF'\n*** Begin Patch\n${body}\n*** End Patch\nEOF`;
+    // Bash reads the body inside "$( )" as text; the here-document reader ends the quote at the
+    // body's first `"` and takes `<<Z` for a here-document that runs to the end, hiding the cd.
+    const misread = `echo "$(cat <<'EOF'\nsay "hi <<Z there"\nEOF\n)"\n`;
+    assert.equal(
+      shell(`${misread}cd ${onMain} && ${heredoc("*** Add File: evil.md\n+x")}`, stepWorktree),
+      "deny",
+    );
+    assert.equal(
+      shell(`${misread}${heredoc("*** Add File: inside.md\n+x")}`, stepWorktree),
+      "allow",
     );
   });
 

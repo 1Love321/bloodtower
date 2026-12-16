@@ -63,11 +63,14 @@ How the adapter reads a patch:
   change. Codex or the model resends the patch with the exact lines.
 - In the `Bash` hook, a command that runs `apply_patch` or `applypatch` (also inside `sh -c`/`bash -lc`)
   is turned into the same calls, from every folder the command may run it in. One whose patch isn't
-  in the command (`apply_patch < x.patch`) or whose folder only the shell knows (`cd "$X"`) is denied.
+  in the command (`apply_patch < x.patch`) or whose folder only the shell knows (`cd "$X"`) is denied,
+  when the hook reads that `apply_patch` as a command ([gap 3](#gaps) lists where it can't).
   A here-document body is text, not commands: a commit message or comment with a line that starts
-  `apply_patch` is allowed. Every patch block in the command, inside a here-document or not, is still
-  guarded, and when the command holds one, it is also guarded from the folders a line-by-line reading
-  finds, so a misread here-document can only add folders, never hide one.
+  `apply_patch` is allowed. `<<` inside quotes, a comment, `(( ))`, `$[ ]`, `${ }` or backticks
+  starts no here-document, and a body fed to a shell (`bash <<'EOF'`, `sh <<EOF`) is read as
+  commands. Every patch block in the command, inside a here-document or not, is still guarded, and
+  when the command holds one, it is also guarded from the folders a line-by-line reading finds, so
+  a misread here-document can only add folders to a patch in the command, never hide one.
 - Guards run in parallel, at most 8 processes. One hook run takes at most 60 guarded file calls
   (`MAX_CALLS`); each file counts once for every folder it is guarded from, so an intercepted patch
   of 31 files is over the limit. Measured on Hammer: 60 calls through the five write guards took 2.2
@@ -129,6 +132,16 @@ the caller (`bt-build`, `.agents/skills/review/gate.py`) still refuses a review 
      `apply_patch` in the `Bash` hook (the intercepted `apply_patch` hook should still catch that one
      through `workspace_cwd`). Reading `pushd` as `cd` alone would misplace every command after a
      `popd`, so it needs the directory stack followed, in `lib.mjs`, for every guard.
+   - `apply_patch` reading its patch from a file or a pipe, once the line it is on is hidden from the
+     hook: a script piped to a shell (`echo 'apply_patch < x.patch' | bash`, `cat <<'EOF' | bash`,
+     also allowed before this adapter), a body read by something other than a shell
+     (`source /dev/stdin <<'EOF'`), or a here-document the reader misreads, such as a `"` inside a
+     body within `"$( )"` (`say "hi <<Z there"` makes it take `<<Z` for a here-document that runs to
+     the end). The reader handles quotes, comments, `(( ))`, `$[ ]`, `${ }`, backticks, `<<-` and
+     CRLF line ends; it is a best-effort reading like the rest of `lib.mjs`. When the command itself
+     holds the patch, a misread can't hide it (see [Guard coverage](#guard-coverage)). A shell reader
+     in `lib.mjs` that understands here-documents, `${ }` and backticks would close this for every
+     guard.
 4. **Codex can edit its own hooks.** No guard protects `forgekit.yml`, `.agents/hooks/**`,
    `.github/workflows/**` or `.codex/hooks.json` (nor `.claude/settings.json` for Claude). An agent can
    change or turn off its guards in a commit; only `merge:bob` on those protected paths and the repo
