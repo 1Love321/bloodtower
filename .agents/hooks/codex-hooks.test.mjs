@@ -222,6 +222,70 @@ describe("Codex shell calls (Bash)", () => {
     assert.equal(shell("grep -rn apply_patch .", onFeature), "allow");
   });
 
+  it("reads a here-document body as text, so a line starting with apply_patch is no command", () => {
+    // Commit messages, comments and notes about this adapter name it at the start of a line. (A
+    // `gh pr` command with a here-document is pr-body-guard's to deny, so this uses `gh issue`.)
+    for (const command of [
+      "git commit -F - <<'EOF'\nGuards: tighten the adapter\n\napply_patch adapter closes fuzzy hunks\nEOF",
+      "gh issue comment 1073 --body-file - <<'EOF'\napply_patch hunks now deny when fuzzy\nEOF",
+      "cat > notes.md <<'EOF'\nsee x; apply_patch is the tool\nEOF",
+      'cat > notes.md <<"EOF"\napply_patch < x.patch\nEOF',
+      "cat > notes.md <<EOF\nls | apply_patch\nEOF\ngit status",
+      "cat > notes.md <<-EOF\n\tapply_patch, tab-indented\n\tEOF",
+      "cat > a.md <<A; cat > b.md <<B\napply_patch in A\nA\napply_patch in B\nB",
+    ]) {
+      assert.equal(shell(command, onFeature), "allow", command);
+    }
+  });
+
+  it("does not let a here-document hide a real apply_patch", () => {
+    const heredoc = (body) => `apply_patch <<'EOF'\n*** Begin Patch\n${body}\n*** End Patch\nEOF`;
+    // No space before `<<` still names the apply_patch command.
+    assert.equal(
+      shell(
+        "apply_patch<<'EOF'\n*** Begin Patch\n*** Add File: apps/real/intent/x.md\n+x\n*** End Patch\nEOF",
+        onFeature,
+      ),
+      "deny",
+    );
+    // A clean here-document before a real patch does not cover it.
+    assert.equal(
+      shell(
+        `cat > notes.md <<'EOF'\napply_patch notes\nEOF\ncd ${onMain} && ${heredoc("*** Add File: evil.md\n+x")}`,
+        stepWorktree,
+      ),
+      "deny",
+    );
+    assert.equal(
+      shell(
+        `cat > notes.md <<-EOF\n\tx\n\tEOF\n${heredoc("*** Add File: apps/real/intent/x.md\n+x")}`,
+        onFeature,
+      ),
+      "deny",
+    );
+    // Only a delimiter line closes a body; text that is no here-document hides nothing.
+    for (const before of [
+      "cat <<'EOF'\nx\n EOF\nEOF\n",
+      "cat <<-EOF\n\tx\n\tEOF\n",
+      "echo '<<EOF'\n",
+      "echo '<< EOF here'\n",
+      'echo "<< EOF here"\n',
+      "echo $((1<<2))\n",
+      "# <<EOF\n",
+      "cat <<<EOF\n",
+    ]) {
+      assert.equal(shell(`${before}apply_patch < change.patch`, onFeature), "deny", before);
+    }
+    // A patch in a here-document body is guarded wherever the patch runs.
+    assert.equal(
+      shell(
+        `cat > x.patch <<'EOF'\n*** Begin Patch\n*** Add File: apps/real/intent/x.md\n+x\n*** End Patch\nEOF\napply_patch < x.patch`,
+        onFeature,
+      ),
+      "deny",
+    );
+  });
+
   it("denies a Bash call with no command the guards can read", () => {
     for (const tool_input of [{}, { cmd: "gh pr merge 1" }, { command: 42 }]) {
       assert.equal(
@@ -302,6 +366,41 @@ describe("Codex edits (apply_patch)", () => {
     assert.equal(patch(adds(MAX_CALLS), onFeature), "allow");
     // MAX_CALLS files x 5 write guards; the hook timeout in .codex/hooks.json is 15 s.
     assert.ok(Date.now() - started < 15_000, `${MAX_CALLS} files took ${Date.now() - started} ms`);
+  });
+
+  it("guards a move's source as a delete, so pins can't be moved out of package.json", () => {
+    assert.equal(
+      patch(
+        '*** Update File: package.json\n*** Move to: old/package.json\n@@\n   "dependencies": {',
+        onFeature,
+      ),
+      "deny",
+    );
+  });
+
+  it("applies an update to a file the same patch added or moved, as Codex does", () => {
+    assert.equal(
+      patch(
+        "*** Add File: notes/a.md\n+one\n*** Update File: notes/a.md\n@@\n-one\n+two",
+        onFeature,
+      ),
+      "allow",
+    );
+    // The update is guarded on the text the patch made, not on the file on disk.
+    assert.equal(
+      patch(
+        `*** Add File: notes/package.json\n+"${PINNED}": "${PINNED_VERSION}"\n*** Update File: notes/package.json\n@@\n-"${PINNED}": "${PINNED_VERSION}"\n+"${PINNED}": "0.0.1"`,
+        onFeature,
+      ),
+      "deny",
+    );
+    assert.equal(
+      patch(
+        '*** Update File: app.test.mjs\n*** Move to: notes/moved.mjs\n@@\n it.fails\n*** Update File: notes/moved.mjs\n@@\n-it.fails("bug", () => {});\n+it("bug", () => {});',
+        onFeature,
+      ),
+      "allow",
+    );
   });
 
   it("denies a multi-file patch when any one file is protected", () => {
@@ -516,6 +615,14 @@ describe("parseCodexPatch and claudePayloads", () => {
       { tool_target_is_remote: true },
     );
     assert.throws(() => claudePayloads(remote), /remote filesystem/);
+    for (const value of ["true", 1, "yes"]) {
+      assert.throws(
+        () => claudePayloads({ ...remote, tool_target_is_remote: value }),
+        /remote filesystem/,
+        JSON.stringify(value),
+      );
+    }
+    assert.equal(claudePayloads({ ...remote, tool_target_is_remote: false }).length, 1);
   });
 
   it("guards an intercepted patch from both cwd and workspace_cwd, resolving paths from cwd", () => {

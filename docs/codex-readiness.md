@@ -41,7 +41,7 @@ through the shell.
 | Force push, push to `main`, agent merge (`no-agent-merge`) | blocked | not applicable |
 | PR body (`pr-body-guard`) | checked | not applicable |
 | Test lock on `fix/*` (`test-lock`) | blocked | blocked, except removing a `.fails` marker |
-| Step worktree bounds (`worktree-guard`) | blocked, including `cd <elsewhere> && apply_patch <<'EOF'` | blocked, also for a patch Codex intercepted after a `cd` (guarded from `workspace_cwd`) |
+| Step worktree bounds (`worktree-guard`) | blocked, including `cd <elsewhere> && apply_patch <<'EOF'` (not after `pushd`, [gaps](#gaps)) | blocked, also for a patch Codex intercepted after a `cd` (guarded from `workspace_cwd`) |
 
 `no-agent-merge` acts only in an agent session. Codex's hook processes may not see the `CODEX_*`
 variables, so `.codex/hooks.json` sets `CODEX_THREAD_ID` (keeping any value Codex already set) for the
@@ -52,6 +52,9 @@ How the adapter reads a patch:
 - Every patch it finds is guarded: in `tool_input.command` (a string or argv), `patch` and `input`,
   and every `*** Begin Patch` … `*** End Patch` block in each. Text around a block, such as the
   `apply_patch <<'EOF'` line and the closing `EOF` of a heredoc, is not part of it.
+- A file the same patch already added, updated or moved is updated from the text the patch made, not
+  from the file on disk, and guarded as a Write of its whole new text. A move is guarded as a delete
+  of the old path plus a write of the new one.
 - Paths resolve from `cwd`, the folder the patch applies in. Each file is guarded twice when Codex
   also sends `workspace_cwd` (the session's folder before a `cd`): `worktree-guard` decides from the
   worktree the session is bound to, and `test-lock` from the branch of the repo being written.
@@ -61,12 +64,21 @@ How the adapter reads a patch:
 - In the `Bash` hook, a command that runs `apply_patch` or `applypatch` (also inside `sh -c`/`bash -lc`)
   is turned into the same calls, from every folder the command may run it in. One whose patch isn't
   in the command (`apply_patch < x.patch`) or whose folder only the shell knows (`cd "$X"`) is denied.
-- Guards run in parallel. One hook run takes at most 60 guarded file calls (`MAX_CALLS`): 60 calls
-  through the five write guards took 2.2 s on Hammer; the old one-by-one runner took about 11 s for
-  60 files. A larger patch is denied and has to be split.
+  A here-document body is text, not commands: a commit message or comment with a line that starts
+  `apply_patch` is allowed. Every patch block in the command, inside a here-document or not, is still
+  guarded, and when the command holds one, it is also guarded from the folders a line-by-line reading
+  finds, so a misread here-document can only add folders, never hide one.
+- Guards run in parallel, at most 8 processes. One hook run takes at most 60 guarded file calls
+  (`MAX_CALLS`); each file counts once for every folder it is guarded from, so an intercepted patch
+  of 31 files is over the limit. Measured on Hammer: 60 calls through the five write guards took 2.2
+  to 3.3 s on 12 cores and 9.7 s on 2 (the old one-by-one runner took about 11 s for 60 files). The
+  shell class runs eight guards: a 19-file patch the shell applies (57 calls) took 5.9 s on 12 cores
+  and 12.8 s on 2, close to the 15 s hook timeout ([gap 6](#gaps)). A larger patch is denied and has
+  to be split.
 
 A patch the adapter can't parse, a payload without patch text, a `Bash` payload without a command
-string or argv, a patch whose target Codex marks as remote (`tool_target_is_remote`), a missing
+string or argv, a patch whose target Codex marks as remote (`tool_target_is_remote` anything but
+absent, `false` or `"false"`), a missing
 `run-guards.mjs` and a crashing guard all deny the call.
 
 ## Provider rules
@@ -112,6 +124,11 @@ the caller (`bt-build`, `.agents/skills/review/gate.py`) still refuses a review 
      link into `apps/*/intent` or onto an `.env*` file isn't recognized. `ln` into those paths is blocked;
    - a nested shell other than the argv form the adapter unwraps: `dash -c 'gh pr merge 1'` passes
      `no-agent-merge`. (The adapter does follow `sh -c` and `bash -lc` to find an `apply_patch`.)
+   - `pushd <dir>`: the shell reader follows `cd` but not `pushd`/`popd`, so from a step worktree
+     `pushd <main checkout> && echo x > evil.md` passes `worktree-guard`, and so does the same
+     `apply_patch` in the `Bash` hook (the intercepted `apply_patch` hook should still catch that one
+     through `workspace_cwd`). Reading `pushd` as `cd` alone would misplace every command after a
+     `popd`, so it needs the directory stack followed, in `lib.mjs`, for every guard.
 4. **Codex can edit its own hooks.** No guard protects `forgekit.yml`, `.agents/hooks/**`,
    `.github/workflows/**` or `.codex/hooks.json` (nor `.claude/settings.json` for Claude). An agent can
    change or turn off its guards in a commit; only `merge:bob` on those protected paths and the repo
@@ -121,8 +138,8 @@ the caller (`bt-build`, `.agents/skills/review/gate.py`) still refuses a review 
    the `apply_patch` hook should also fire for those; [Bob's steps](#bobs-steps) check that live.
 6. **Hook timeout.** `.codex/hooks.json` gives each hook 15 s. What Codex does with the tool call when a
    hook times out isn't established (the binary logs "timed out after"; whether the call then runs is
-   unknown). The 60-call cap keeps a hook run well under it on Hammer; the live check should confirm
-   that a timeout blocks.
+   unknown). The 60-call cap keeps a write-class run well under it, but a shell-class run near the cap
+   took 12.8 s on 2 cores; the live check should confirm that a timeout blocks.
 7. **No PostToolUse formatter for Codex.** `format.mjs` needs a file path. `pnpm check` (Biome) still
    fails on unformatted files.
 8. **Live payloads are unconfirmed.** Codex 0.177.4's and 0.178.0's schema type `tool_input` as

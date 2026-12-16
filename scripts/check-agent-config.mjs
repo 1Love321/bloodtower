@@ -463,11 +463,15 @@ const hooksForTool = (entries, tool) => {
     .filter((hook) => typeof hook?.command === "string");
 };
 
+/** How a Codex hook command finds the repo: the start every one of them must have, as a pattern. */
+const CODEX_FIND_REPO = String.raw`d="\$\(git rev-parse --show-toplevel 2>/dev/null \|\| pwd\)";`;
+
 /**
  * The `class:tool` pairs no hook wires to run-guards.mjs. `requireClaudeFlag` needs `--claude`.
  * `codex` needs Codex's whole shape (#1073): the session marked with a `CODEX_THREAD_ID` default (so
  * no-agent-merge applies), `--claude` (without it the runner prints JSON and always exits 0), `|| exit 2`
- * (so a runner that can't start still blocks) and a positive `timeout`.
+ * (so a runner that can't start still blocks) and a positive `timeout`. The command is matched whole,
+ * from its first character, so nothing can run before the guards (`exit 0; CODEX_THREAD_ID=…`).
  */
 const checkToolClassHooks = (
   entries,
@@ -478,7 +482,7 @@ const checkToolClassHooks = (
   for (const [toolClass, tools] of Object.entries(classMap)) {
     const expected = new RegExp(
       codex
-        ? `(?:^|;\\s*)CODEX_THREAD_ID="\\$\\{CODEX_THREAD_ID:-[^}"\\s]+\\}"\\s+node\\s+"[^"]*run-guards\\.mjs"\\s+${toolClass}\\s+--claude\\s*\\|\\|\\s*exit\\s+2\\s*$`
+        ? `^${CODEX_FIND_REPO}\\s*CODEX_THREAD_ID="\\$\\{CODEX_THREAD_ID:-[\\w.-]+\\}"\\s+node\\s+"\\$d/\\.agents/hooks/run-guards\\.mjs"\\s+${toolClass}\\s+--claude\\s*\\|\\|\\s*exit\\s+2\\s*$`
         : requireClaudeFlag
           ? `run-guards\\.mjs["']?\\s+${toolClass}\\s+--claude(?:\\s*\\|\\|\\s*exit\\s+[1-9]\\d*)?\\s*$`
           : `run-guards\\.mjs["']?\\s+${toolClass}(?:\\s+--claude)?(?:\\s*\\|\\|\\s*exit\\s+[1-9]\\d*)?\\s*$`,

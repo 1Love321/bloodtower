@@ -18,7 +18,8 @@
 // is guarded from both: worktree-guard then still knows which worktree the session is bound to.
 // A shell command that runs `apply_patch` (Codex may send `cd <dir> && apply_patch <<'EOF'` as Bash)
 // is also turned into those calls, from every folder the command may run it in, and guarded with the
-// shell guards; a patch there that the adapter can't read denies.
+// shell guards; a patch there that the adapter can't read denies. A here-document body line that
+// starts with `apply_patch` (a commit message, a PR comment) is text, not a command.
 // Every guard runs on every call, in parallel (at most 8 at a time); the first denial in guard order
 // is reported. One run takes at most MAX_CALLS calls, so a big patch stays inside the hook timeout.
 // Both fail closed: a missing guards.json or guard file, a guard that crashes or exits non-zero,
@@ -226,14 +227,20 @@ const patchCalls = (input, texts, from, guardCwds) => {
   const call = (tool_name, tool_input) => {
     for (const cwd of cwds) payloads.push({ ...input, cwd, tool_name, tool_input });
   };
+  // The text of each file an earlier operation of the same patch wrote (empty once deleted or moved
+  // away). The guards read the file on disk, so a later update of one of these is guarded as a Write
+  // of its whole new text, not as edits to what is on disk.
+  const written = new Map();
   for (const text of texts) {
     for (const op of parseCodexPatch(text)) {
       const file_path = resolve(from, op.path);
       if (op.op === "add") {
         const content = op.lines.length > 0 ? `${op.lines.join("\n")}\n` : "";
         call("Write", { file_path, content });
+        written.set(file_path, content);
       } else if (op.op === "delete") {
         call("Write", { file_path, content: "" });
+        written.set(file_path, "");
       } else {
         const edits = op.hunks.map((hunk) => ({
           old_string: hunk.old.join("\n"),
@@ -242,12 +249,19 @@ const patchCalls = (input, texts, from, guardCwds) => {
         }));
         // A .env file is never read, not even to check a hunk (protect-env denies the call anyway).
         const secret = basename(file_path).startsWith(".env");
-        const before = !secret && existsSync(file_path) ? readFileSync(file_path, "utf8") : "";
+        const onDisk = () => (existsSync(file_path) ? readFileSync(file_path, "utf8") : "");
+        const before = secret ? "" : written.has(file_path) ? written.get(file_path) : onDisk();
         const after = secret ? "" : applyHunks(op.path, before, edits);
-        call("MultiEdit", { file_path, edits });
+        if (written.has(file_path) && !secret) call("Write", { file_path, content: after });
+        else call("MultiEdit", { file_path, edits });
         if (op.moveTo) {
+          const target = resolve(from, op.moveTo);
           call("Write", { file_path, content: "" });
-          call("Write", { file_path: resolve(from, op.moveTo), content: after });
+          call("Write", { file_path: target, content: after });
+          written.set(file_path, "");
+          written.set(target, after);
+        } else {
+          written.set(file_path, after);
         }
       }
     }
@@ -261,7 +275,9 @@ const patchCalls = (input, texts, from, guardCwds) => {
  */
 export const codexPatchPayloads = (input) => {
   // The guards read the target files here; a target on another filesystem can't be checked.
-  if (input.tool_target_is_remote === true)
+  // Anything but an explicit "no" counts, so a string "true" can't slip past.
+  const remote = input.tool_target_is_remote;
+  if (![undefined, null, false, "false"].includes(remote))
     throw new Error("apply_patch targets a remote filesystem");
   const texts = patchTextsOf(input.tool_input);
   if (texts.length === 0) throw new Error("apply_patch payload has no patch text");
@@ -272,12 +288,109 @@ export const codexPatchPayloads = (input) => {
 const PATCH_COMMANDS = new Set(["apply_patch", "applypatch"]);
 const SHELLS = /^(ba|da|k|z)?sh$/;
 
-/** The folders a shell command may run `apply_patch` in, following `cd` and `sh -c '<script>'`. */
-const patchFolders = (command, cwd, depth = 0) => {
+/**
+ * The here-document delimiter starting at `i` (past `<<` or `<<-` and any blanks), with quotes and
+ * backslashes removed as the shell removes them: `{ word, end }`, or undefined when there is none.
+ */
+const heredocWord = (command, i) => {
+  let word = "";
+  let j = i;
+  while (j < command.length && !/[\s;&|<>()]/.test(command[j])) {
+    const char = command[j];
+    if (char === "'" || char === '"') {
+      const close = command.indexOf(char, j + 1);
+      if (close === -1) return undefined;
+      word += command.slice(j + 1, close);
+      j = close + 1;
+    } else if (char === "\\" && j + 1 < command.length) {
+      word += command[j + 1];
+      j += 2;
+    } else {
+      word += char;
+      j++;
+    }
+  }
+  return word === "" ? undefined : { word, end: j };
+};
+
+/**
+ * `command` without its here-document bodies: each body and its closing delimiter line is dropped,
+ * so a body line such as `apply_patch is the tool` in a commit message is not read as a command.
+ * `<<` inside quotes, a comment or `(( ))` arithmetic starts no here-document, and `<<<` is a
+ * here-string (its word is no delimiter). `<<-` lets the delimiter line start with tabs, as in the
+ * shell. A body with no closing line runs to the end, as in the shell. `apply_patch<<EOF` gets a
+ * space before the `<<`, so the command word reads as `apply_patch`.
+ */
+export const withoutHeredocBodies = (command) => {
+  let out = "";
+  let pending = [];
+  let arithmetic = 0;
+  let i = 0;
+  while (i < command.length) {
+    const char = command[i];
+    const wordStart = i === 0 || /[\s;&|()]/.test(command[i - 1]);
+    let next = i + 1;
+    if (char === "\\") {
+      next = Math.min(i + 2, command.length);
+    } else if (char === "'") {
+      const close = command.indexOf("'", i + 1);
+      next = close === -1 ? command.length : close + 1;
+    } else if (char === '"') {
+      next = i + 1;
+      while (next < command.length && command[next] !== '"') next += command[next] === "\\" ? 2 : 1;
+      next = Math.min(next + 1, command.length);
+    } else if (char === "#" && wordStart) {
+      const eol = command.indexOf("\n", i);
+      next = eol === -1 ? command.length : eol;
+    } else if (char === "(" && command[i + 1] === "(") {
+      arithmetic++;
+      next = i + 2;
+    } else if (char === ")" && command[i + 1] === ")" && arithmetic > 0) {
+      arithmetic--;
+      next = i + 2;
+    } else if (char === "<" && command[i + 1] === "<" && arithmetic === 0) {
+      const tabs = command[i + 2] === "-";
+      let j = i + (tabs ? 3 : 2);
+      while (command[j] === " " || command[j] === "\t") j++;
+      const delimiter = heredocWord(command, j);
+      if (delimiter) {
+        pending.push({ word: delimiter.word, tabs });
+        out += ` ${command.slice(i, delimiter.end)}`;
+        i = delimiter.end;
+        continue;
+      }
+      next = i + 2;
+    } else if (char === "\n" && pending.length > 0) {
+      out += "\n";
+      i++;
+      for (const doc of pending) {
+        while (i < command.length) {
+          const eol = command.indexOf("\n", i);
+          const line = command.slice(i, eol === -1 ? command.length : eol);
+          i = eol === -1 ? command.length : eol + 1;
+          if ((doc.tabs ? line.replace(/^\t+/, "") : line) === doc.word) break;
+        }
+      }
+      pending = [];
+      continue;
+    }
+    out += command.slice(i, next);
+    i = next;
+  }
+  return out;
+};
+
+/**
+ * The folders a shell command may run `apply_patch` in, following `cd` and `sh -c '<script>'`.
+ * With `bodies` false, here-document bodies are skipped first; with true, every line is read as a
+ * command, as it was before here-documents were understood.
+ */
+const patchFolders = (command, cwd, bodies, depth = 0) => {
   if (!shellReader) throw new Error("lib.mjs could not be loaded to read the shell command");
   const { commandOf, UNKNOWN_FOLDER, walkCommands } = shellReader;
   const folders = [];
-  for (const { words, dir, others, unreadable } of walkCommands(command, cwd)) {
+  const read = bodies ? command : withoutHeredocBodies(command);
+  for (const { words, dir, others, unreadable } of walkCommands(read, cwd)) {
     const { name, args } = commandOf(words);
     if (PATCH_COMMANDS.has(name)) {
       if (unreadable || dir === UNKNOWN_FOLDER) {
@@ -288,7 +401,8 @@ const patchFolders = (command, cwd, depth = 0) => {
     const flag = args.findIndex((word) => /^-[a-z]*c$/.test(word));
     const script = flag === -1 ? undefined : args[flag + 1];
     if (SHELLS.test(name) && typeof script === "string" && depth < 3) {
-      folders.push(...patchFolders(script, dir === UNKNOWN_FOLDER ? cwd : dir, depth + 1));
+      const from = dir === UNKNOWN_FOLDER ? cwd : dir;
+      folders.push(...patchFolders(script, from, bodies, depth + 1));
     }
   }
   return [...new Set(folders.map((folder) => resolve(cwd || ".", folder)))];
@@ -297,15 +411,22 @@ const patchFolders = (command, cwd, depth = 0) => {
 /**
  * The guarded calls for every patch a shell command applies with `apply_patch`, from every folder it
  * may run in. An `apply_patch` with no patch in the command (`apply_patch < x.patch`) throws.
+ *
+ * A line of a here-document body is not a command, so `apply_patch` there names no folder. When the
+ * command does hold a patch, the folders found by reading every line as a command are added too: a
+ * misread here-document can then only add folders to guard the patch from, never hide one.
  */
 export const shellPatchPayloads = (input) => {
   const command = input.tool_input?.command ?? "";
   if (!/\bapply_?patch\b/.test(command)) return [];
-  const folders = patchFolders(command, input.cwd);
-  if (folders.length === 0) return [];
+  const folders = patchFolders(command, input.cwd, false);
   const texts = patchBlocks(command);
-  if (texts.length === 0) throw new Error("apply_patch in a shell command with no patch text");
-  return folders.flatMap((from) =>
+  if (texts.length === 0) {
+    if (folders.length === 0) return [];
+    throw new Error("apply_patch in a shell command with no patch text");
+  }
+  const every = [...new Set([...folders, ...patchFolders(command, input.cwd, true)])];
+  return every.flatMap((from) =>
     patchCalls(input, texts, from, [input.workspace_cwd, input.cwd || REPO_ROOT, from]),
   );
 };
@@ -425,9 +546,11 @@ export const translatePayload = (input) => {
 
 /**
  * The most guarded calls one hook run takes: a patch's files times the folders it is guarded from
- * (two for an intercepted patch). Each call spawns every guard of the class, in parallel: 60 calls
- * of the write class took 2.2 s on Hammer (12 cores), so even a 2-core machine stays inside the 15 s
- * hook timeout in .codex/hooks.json. A larger patch is denied and has to be split.
+ * (two for an intercepted patch, three or more for one the shell applies). Each call spawns every
+ * guard of the class, at most 8 at a time. Measured on Hammer: 60 calls of the write class (5 guards)
+ * took 2.2 to 3.3 s on 12 cores and 9.7 s on 2; 57 calls of the shell class (8 guards, a 19-file
+ * patch the shell applies) took 5.9 s on 12 cores and 12.8 s on 2, close to the 15 s hook timeout in
+ * .codex/hooks.json. A larger patch is denied and has to be split.
  */
 export const MAX_CALLS = 60;
 
@@ -496,7 +619,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 
     if (payloads.length > MAX_CALLS) {
       deny(
-        `this call would need ${payloads.length} guarded file calls, over the limit of ${MAX_CALLS}. Split the patch into smaller ones.`,
+        `this call would need ${payloads.length} guarded file calls (each file once for every folder it is guarded from), over the limit of ${MAX_CALLS}. Split the patch into smaller ones.`,
       );
     }
     const jobs = guards.map((name) => {

@@ -549,6 +549,19 @@ describe("safeguard enforcement audit and unattended readiness", () => {
       ["no || exit 2", (command) => command.replace(" || exit 2", ""), 15],
       ["exit 1", (command) => command.replace("exit 2", "exit 1"), 15],
       ["no CODEX_THREAD_ID", (command) => command.replace(/CODEX_THREAD_ID="[^"]*" /, ""), 15],
+      // Anything that runs before the guards could end the hook first.
+      ["exit 0 first", (command) => `exit 0; ${command}`, 15],
+      [
+        "exit 0 before the guards",
+        (command) => command.replace("; CODEX_THREAD_ID", "; exit 0; CODEX_THREAD_ID"),
+        15,
+      ],
+      [
+        "a command in the thread id",
+        (command) => command.replace(":-codex-hook}", ":-$(exit)}"),
+        15,
+      ],
+      ["another runner", (command) => command.replace("$d/.agents", "/tmp/x/.agents"), 15],
       ["no timeout", (command) => command, null],
       ["zero timeout", (command) => command, 0],
     ]) {
