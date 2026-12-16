@@ -336,7 +336,7 @@ const safeguardFixture = (overrides = {}) => {
 };
 
 describe("safeguard enforcement audit and unattended readiness", () => {
-  it("verifies Claude ready, Antigravity interactive-only, and Codex blocked on the current repo", () => {
+  it("verifies Claude ready, Antigravity interactive-only, and Codex blocked only on hook trust", () => {
     const audit = auditSafeguards(repoRoot);
     assert.deepEqual(audit.sharedGaps, []);
 
@@ -353,10 +353,15 @@ describe("safeguard enforcement audit and unattended readiness", () => {
     assert.ok(audit.providers.codex.enforced.includes("git:pre-commit"));
     assert.ok(audit.providers.codex.enforced.includes("git:commit-msg"));
     assert.ok(audit.providers.codex.enforced.includes("git:pre-push"));
-    const codexCodes = audit.providers.codex.gaps.map((gap) => gap.code);
-    assert.ok(codexCodes.includes("missing-pre-tool-use-config"));
-    assert.ok(codexCodes.includes("unblocked-merge-and-hook-bypass"));
-    assert.ok(codexCodes.includes("lefthook-pre-push-empty-diff-skip"));
+    // .codex/hooks.json and the apply_patch adapter are in the repo (#1073). Hook trust is per
+    // machine and stays unverified here, and shell reads of .env stay unguarded, so Codex is still
+    // not ready for unattended use.
+    assert.ok(audit.providers.codex.enforced.includes("pre-tool-use:shell"));
+    assert.ok(audit.providers.codex.enforced.includes("pre-tool-use:write"));
+    assert.deepEqual(
+      audit.providers.codex.gaps.map((gap) => gap.code),
+      ["codex-hook-trust-unverified", "codex-env-read-unguarded"],
+    );
 
     assert.equal(audit.providers.antigravity.sessionRecognized, true);
     assert.equal(audit.providers.antigravity.interactiveOnly, true);
@@ -403,24 +408,15 @@ describe("safeguard enforcement audit and unattended readiness", () => {
   });
 
   it("refuses unattended Codex until hooks.json, apply_patch adapter, and hook trust are all verified", () => {
-    const stubCodexHooks = JSON.stringify({
-      hooks: {
-        PreToolUse: [
-          { matcher: "Bash", hooks: [{ command: 'node "$d/.agents/hooks/run-guards.mjs" shell' }] },
-          {
-            matcher: "apply_patch",
-            hooks: [{ command: 'node "$d/.agents/hooks/run-guards.mjs" write' }],
-          },
-        ],
-      },
-    });
+    // The committed config, so this fixture wires the hooks the way the repo check requires.
+    const stubCodexHooks = readFileSync(join(repoRoot, ".codex/hooks.json"), "utf8");
 
     const partial = safeguardFixture({ ".codex/hooks.json": stubCodexHooks });
     const partialReport = checkUnattendedReadiness(partial, "codex");
     assert.equal(partialReport.unattendedReady, false);
     assert.deepEqual(
       partialReport.gaps.map((gap) => gap.code),
-      ["missing-codex-patch-adapter", "codex-hook-trust-unverified"],
+      ["missing-codex-patch-adapter", "codex-hook-trust-unverified", "codex-env-read-unguarded"],
     );
 
     const commentOnly = safeguardFixture({
@@ -434,7 +430,7 @@ describe("safeguard enforcement audit and unattended readiness", () => {
     assert.equal(commentReport.unattendedReady, false);
     assert.deepEqual(
       commentReport.gaps.map((gap) => gap.code),
-      ["missing-codex-patch-adapter"],
+      ["missing-codex-patch-adapter", "codex-env-read-unguarded"],
     );
 
     const complete = safeguardFixture({
@@ -447,9 +443,12 @@ describe("safeguard enforcement audit and unattended readiness", () => {
         .unattendedReady,
       false,
     );
-    assert.equal(
-      checkUnattendedReadiness(complete, "codex", { codexHookTrustVerified: true }).unattendedReady,
-      true,
+    // Verified hook trust closes every gap but the shell .env read, which no hook guards yet.
+    const trusted = checkUnattendedReadiness(complete, "codex", { codexHookTrustVerified: true });
+    assert.equal(trusted.unattendedReady, false);
+    assert.deepEqual(
+      trusted.gaps.map((gap) => gap.code),
+      ["codex-env-read-unguarded"],
     );
 
     // Recognizes Set- and object-array-based apply_patch adapters (K6 style) while still rejecting
@@ -463,10 +462,11 @@ describe("safeguard enforcement audit and unattended readiness", () => {
         ".codex/hooks.json": stubCodexHooks,
         ".agents/hooks/run-guards.mjs": source,
       });
-      assert.equal(
-        checkUnattendedReadiness(adapterFixture, "codex", { codexHookTrustVerified: true })
-          .unattendedReady,
-        true,
+      assert.deepEqual(
+        checkUnattendedReadiness(adapterFixture, "codex", {
+          codexHookTrustVerified: true,
+        }).gaps.map((gap) => gap.code),
+        ["codex-env-read-unguarded"],
         `expected adapter to be recognized: ${source}`,
       );
     }
@@ -480,8 +480,101 @@ describe("safeguard enforcement audit and unattended readiness", () => {
       checkUnattendedReadiness(errorOnly, "codex", { codexHookTrustVerified: true }).gaps.map(
         (gap) => gap.code,
       ),
-      ["missing-codex-patch-adapter"],
+      ["missing-codex-patch-adapter", "codex-env-read-unguarded"],
     );
+  });
+
+  it("fails the repo check when .codex/hooks.json stops wiring a guard, but not on hook trust", () => {
+    const codexHooks = (tools, edit = (command) => command, timeout = 15) =>
+      JSON.stringify({
+        hooks: {
+          PreToolUse: tools.map(([matcher, toolClass]) => ({
+            matcher,
+            hooks: [
+              {
+                type: "command",
+                command: edit(
+                  `d="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; CODEX_THREAD_ID="\${CODEX_THREAD_ID:-codex-hook}" node "$d/.agents/hooks/run-guards.mjs" ${toolClass} --claude || exit 2`,
+                ),
+                ...(timeout === null ? {} : { timeout }),
+              },
+            ],
+          })),
+        },
+      });
+    const adapter =
+      'export const claudePayloads = (input) => (input.tool_name === "apply_patch" ? [] : [input]);\n';
+
+    const wired = safeguardFixture({
+      ".codex/hooks.json": codexHooks([
+        ["Bash", "shell"],
+        ["apply_patch", "write"],
+      ]),
+      ".agents/hooks/run-guards.mjs": adapter,
+    });
+    assert.deepEqual(run(wired).problems, []);
+
+    const noPatchHook = safeguardFixture({
+      ".codex/hooks.json": codexHooks([["Bash", "shell"]]),
+      ".agents/hooks/run-guards.mjs": adapter,
+    });
+    assert.match(
+      problemsOf(noPatchHook),
+      /codex safeguards \(incomplete-pre-tool-use-hooks\).*write:apply_patch/,
+    );
+
+    const noAdapter = safeguardFixture({
+      ".codex/hooks.json": codexHooks([
+        ["Bash", "shell"],
+        ["apply_patch", "write"],
+      ]),
+    });
+    assert.match(problemsOf(noAdapter), /codex safeguards \(missing-codex-patch-adapter\)/);
+    assert.doesNotMatch(
+      problemsOf(noAdapter),
+      /codex-hook-trust-unverified|codex-env-read-unguarded/,
+    );
+
+    const unparsable = safeguardFixture({ ".codex/hooks.json": "{" });
+    assert.match(problemsOf(unparsable), /codex safeguards \(invalid-pre-tool-use-config\)/);
+
+    // Each piece a Codex hook needs: dropping any one of them fails the repo check.
+    const both = [
+      ["Bash", "shell"],
+      ["apply_patch", "write"],
+    ];
+    for (const [label, edit, timeout] of [
+      // Without --claude the runner prints JSON and exits 0, so Codex allows every call.
+      ["no --claude", (command) => command.replace(" --claude", ""), 15],
+      ["no || exit 2", (command) => command.replace(" || exit 2", ""), 15],
+      ["exit 1", (command) => command.replace("exit 2", "exit 1"), 15],
+      ["no CODEX_THREAD_ID", (command) => command.replace(/CODEX_THREAD_ID="[^"]*" /, ""), 15],
+      // Anything that runs before the guards could end the hook first.
+      ["exit 0 first", (command) => `exit 0; ${command}`, 15],
+      [
+        "exit 0 before the guards",
+        (command) => command.replace("; CODEX_THREAD_ID", "; exit 0; CODEX_THREAD_ID"),
+        15,
+      ],
+      [
+        "a command in the thread id",
+        (command) => command.replace(":-codex-hook}", ":-$(exit)}"),
+        15,
+      ],
+      ["another runner", (command) => command.replace("$d/.agents", "/tmp/x/.agents"), 15],
+      ["no timeout", (command) => command, null],
+      ["zero timeout", (command) => command, 0],
+    ]) {
+      const weakened = safeguardFixture({
+        ".codex/hooks.json": codexHooks(both, edit, timeout),
+        ".agents/hooks/run-guards.mjs": adapter,
+      });
+      assert.match(
+        problemsOf(weakened),
+        /codex safeguards \(incomplete-pre-tool-use-hooks\).*shell:Bash, write:apply_patch/,
+        label,
+      );
+    }
   });
 
   it("rejects commented-out or skipped lefthook guard lines and incomplete guard class lists", () => {
@@ -787,7 +880,9 @@ describe("safeguard enforcement audit and unattended readiness", () => {
       encoding: "utf8",
     });
     assert.equal(codexCli.status, 1);
-    assert.match(codexCli.stderr, /missing-pre-tool-use-config/);
+    assert.match(codexCli.stderr, /codex-hook-trust-unverified/);
+    assert.match(codexCli.stderr, /codex-env-read-unguarded/);
+    assert.doesNotMatch(codexCli.stderr, /missing-pre-tool-use-config|missing-codex-patch-adapter/);
 
     const agyCli = spawnSync(process.execPath, [SCRIPT, "--unattended", "antigravity"], {
       cwd: repoRoot,
