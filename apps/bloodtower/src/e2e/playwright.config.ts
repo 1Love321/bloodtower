@@ -114,9 +114,9 @@ export default defineConfig({
       use: { browserName: "chromium", viewport: { width: 1440, height: 900 } },
     },
     {
-      // iOS-style engine, scoped to the hydration guard only (#414).
+      // iOS-style engine, scoped to the hydration guard (#414) and the iPad hunter pick (#1096).
       name: "webkit",
-      testMatch: "**/join-hydration.spec.ts",
+      testMatch: ["**/join-hydration.spec.ts", "**/ipad-hunter-pick.spec.ts"],
       use: {
         browserName: "webkit",
         viewport: { width: 390, height: 844 },
