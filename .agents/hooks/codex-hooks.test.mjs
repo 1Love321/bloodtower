@@ -10,7 +10,7 @@ import { dirname, join, resolve } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { stripAgentEnv } from "../../scripts/agent-session.mjs";
-import { claudePayloads, guardsForClass, parseCodexPatch } from "./run-guards.mjs";
+import { claudePayloads, guardsForClass, MAX_CALLS, parseCodexPatch } from "./run-guards.mjs";
 
 for (const name of Object.keys(process.env)) {
   if (name.startsWith("GIT_")) delete process.env[name];
@@ -37,8 +37,12 @@ const guardSetFor = (groups, tool) =>
     commandsFor(groups, tool).flatMap((command) => guardsForClass(command.match(CLASS_ARG)[1])),
   );
 
-/** A Codex PreToolUse payload (pre-tool-use.command.input in codex-cli 0.177). */
-const codexCall = (tool_name, tool_input, cwd) => ({
+/**
+ * A Codex PreToolUse payload (pre-tool-use.command.input in codex-cli 0.177). `workspace_cwd` is the
+ * session's own folder; Codex sends it when a patch was intercepted after a `cd`, and `cwd` is then
+ * the folder the `cd` led to.
+ */
+const codexCall = (tool_name, tool_input, cwd, extra = {}) => ({
   session_id: "codex-test-session",
   transcript_path: null,
   cwd,
@@ -49,6 +53,7 @@ const codexCall = (tool_name, tool_input, cwd) => ({
   tool_input,
   tool_use_id: "call_test",
   turn_id: "turn_test",
+  ...extra,
 });
 
 /**
@@ -184,6 +189,49 @@ describe("Codex shell calls (Bash)", () => {
     assert.equal(shell("git status", onFeature), "allow");
   });
 
+  it("guards a patch the shell applies with apply_patch, from the folder it runs in", () => {
+    const heredoc = (body) => `apply_patch <<'EOF'\n*** Begin Patch\n${body}\n*** End Patch\nEOF`;
+    // From a step worktree, a cd into the main checkout does not take the patch out of bounds.
+    assert.equal(
+      shell(`cd ${onMain} && ${heredoc("*** Add File: evil.md\n+x")}`, stepWorktree),
+      "deny",
+    );
+    assert.equal(
+      shell(`bash -lc "cd ${onMain} && ${heredoc("*** Add File: evil.md\n+x")}"`, stepWorktree),
+      "deny",
+    );
+    assert.equal(shell(heredoc("*** Add File: inside.md\n+x"), stepWorktree), "allow");
+    // The write guards read the patch as they read an apply_patch call.
+    assert.equal(shell(heredoc("*** Add File: apps/real/intent/x.md\n+x"), onFeature), "deny");
+    assert.equal(shell(heredoc("*** Add File: .env.local\n+SECRET=1"), onFeature), "deny");
+    assert.equal(
+      shell(
+        `cd apps/real && ${heredoc("*** Update File: intent/intent.md\n@@\n-Bob's words\n+x")}`,
+        onFeature,
+      ),
+      "deny",
+    );
+    const argv = (command) => decide("Bash", codexCall("Bash", { command }, onFeature), onFeature);
+    const body = (path) => `*** Begin Patch\n*** Add File: ${path}\n+x\n*** End Patch\n`;
+    assert.equal(argv(["apply_patch", body("apps/real/intent/x.md")]), "deny");
+    assert.equal(argv(["apply_patch", body("notes/x.md")]), "allow");
+    // A patch the guards can't read, or a folder only the shell knows, denies.
+    assert.equal(shell("apply_patch < change.patch", onFeature), "deny");
+    assert.equal(shell(`cd "$X" && ${heredoc("*** Add File: a.md\n+x")}`, onFeature), "deny");
+    // Naming apply_patch without running it is not a patch.
+    assert.equal(shell("grep -rn apply_patch .", onFeature), "allow");
+  });
+
+  it("denies a Bash call with no command the guards can read", () => {
+    for (const tool_input of [{}, { cmd: "gh pr merge 1" }, { command: 42 }]) {
+      assert.equal(
+        decide("Bash", codexCall("Bash", tool_input, onFeature), onFeature),
+        "deny",
+        JSON.stringify(tool_input),
+      );
+    }
+  });
+
   it("reads an argv command as the script it runs", () => {
     const argv = (command) => decide("Bash", codexCall("Bash", { command }, onFeature), onFeature);
     assert.equal(argv(["bash", "-lc", "gh pr merge 1"]), "deny");
@@ -223,6 +271,39 @@ describe("Codex edits (apply_patch)", () => {
     assert.equal(patch("*** Add File: notes/new.md\n+hello", onFeature), "allow");
   });
 
+  it("denies a hunk that does not match the file exactly, so a loose match can't hide a pin change", () => {
+    const pinHunk = (old) =>
+      `*** Update File: package.json\n@@\n-${old}\n+    "${PINNED}": "0.0.1"`;
+    const line = `    "${PINNED}": "${PINNED_VERSION}"`;
+    // Codex's applier matches trailing spaces and indentation loosely; the guards must not read
+    // these as an unchanged file.
+    assert.equal(patch(pinHunk(`${line} `), onFeature), "deny");
+    assert.equal(patch(pinHunk(line.trimStart()), onFeature), "deny");
+    assert.equal(
+      patch("*** Update File: notes.md\n@@\n-not in the file\n+x", onFeature),
+      "deny",
+      "an update of a file that does not exist",
+    );
+    // An exact hunk on an unpinned line still goes through.
+    assert.equal(
+      patch(
+        '*** Update File: package.json\n@@\n-  "dependencies": {\n+  "dependencies":  {',
+        onFeature,
+      ),
+      "allow",
+    );
+  });
+
+  it("denies a patch over the guarded-call limit, and guards a large one in time", () => {
+    const adds = (count) =>
+      Array.from({ length: count }, (_, i) => `*** Add File: notes/n${i}.md\n+x`).join("\n");
+    assert.equal(patch(adds(MAX_CALLS + 1), onFeature), "deny");
+    const started = Date.now();
+    assert.equal(patch(adds(MAX_CALLS), onFeature), "allow");
+    // MAX_CALLS files x 5 write guards; the hook timeout in .codex/hooks.json is 15 s.
+    assert.ok(Date.now() - started < 15_000, `${MAX_CALLS} files took ${Date.now() - started} ms`);
+  });
+
   it("denies a multi-file patch when any one file is protected", () => {
     assert.equal(
       patch("*** Add File: notes/a.md\n+a\n*** Add File: apps/real/intent/b.md\n+b", onFeature),
@@ -247,26 +328,92 @@ describe("Codex edits (apply_patch)", () => {
     );
   });
 
+  it("guards every patch in the payload, not only the first", () => {
+    const wrap = (body) => `*** Begin Patch\n${body}\n*** End Patch\n`;
+    const twoFields = {
+      command: wrap("*** Add File: notes/a.md\n+a"),
+      input: wrap("*** Add File: apps/real/intent/b.md\n+b"),
+    };
+    assert.equal(
+      decide("apply_patch", codexCall("apply_patch", twoFields, onFeature), onFeature),
+      "deny",
+    );
+    const twoPatches = {
+      command: `${wrap("*** Add File: notes/a.md\n+a")}${wrap("*** Add File: apps/real/intent/b.md\n+b")}`,
+    };
+    assert.equal(
+      decide("apply_patch", codexCall("apply_patch", twoPatches, onFeature), onFeature),
+      "deny",
+    );
+  });
+
   it("keeps a step worktree's edits inside it", () => {
     assert.equal(patch("*** Add File: inside.md\n+x", stepWorktree), "allow");
     assert.equal(patch(`*** Add File: ${join(onMain, "outside.md")}\n+x`, stepWorktree), "deny");
   });
 
+  it("guards a patch Codex intercepted after a cd from the session's worktree (workspace_cwd)", () => {
+    // `cd <main checkout> && apply_patch …` from a step worktree: Codex sends the folder after the
+    // `cd` as cwd and the step worktree as workspace_cwd. The paths resolve from cwd.
+    const intercepted = (cwd, workspace_cwd) =>
+      decide(
+        "apply_patch",
+        codexCall(
+          "apply_patch",
+          { command: "*** Begin Patch\n*** Add File: evil.md\n+x\n*** End Patch\n" },
+          cwd,
+          { workspace_cwd },
+        ),
+        cwd,
+      );
+    assert.equal(intercepted(onMain, stepWorktree), "deny");
+    assert.equal(intercepted(join(stepWorktree, "apps"), stepWorktree), "allow");
+    assert.equal(intercepted(onMain, onMain), "allow");
+  });
+
   it("finds the patch in command (string or argv), patch or input, and denies malformed patches", () => {
-    const body = "*** Add File: apps/real/intent/x.md\n+x";
-    assert.equal(patch(body, onFeature, "patch"), "deny");
-    assert.equal(patch(body, onFeature, "input"), "deny");
-    const argvPatch = ["apply_patch", `*** Begin Patch\n${body}\n*** End Patch\n`];
-    assert.equal(
-      decide("apply_patch", codexCall("apply_patch", { command: argvPatch }, onFeature), onFeature),
-      "deny",
-    );
+    // An allowed target, so "no patch found" can't be why a key passes or fails.
+    const clean = "*** Add File: notes/x.md\n+x";
+    const intent = "*** Add File: apps/real/intent/x.md\n+x";
+    for (const key of ["command", "patch", "input"]) {
+      assert.equal(patch(clean, onFeature, key), "allow", key);
+      assert.equal(patch(intent, onFeature, key), "deny", key);
+    }
+    const argv = (body) =>
+      decide(
+        "apply_patch",
+        codexCall(
+          "apply_patch",
+          { command: ["apply_patch", `*** Begin Patch\n${body}\n*** End Patch\n`] },
+          onFeature,
+        ),
+        onFeature,
+      );
+    assert.equal(argv(clean), "allow");
+    assert.equal(argv(intent), "deny");
+    // The whole heredoc as the command: the EOF after the patch is not part of it.
+    const heredoc = (body) =>
+      decide(
+        "apply_patch",
+        codexCall(
+          "apply_patch",
+          { command: `apply_patch <<'EOF'\n*** Begin Patch\n${body}\n*** End Patch\nEOF\n` },
+          onFeature,
+        ),
+        onFeature,
+      );
+    assert.equal(heredoc(clean), "allow");
+    assert.equal(heredoc(intent), "deny");
     for (const input of [
       {},
       { command: "echo no patch here" },
       { command: "*** Begin Patch\n*** Add File: a.md\n+x\n" },
       { command: "*** Begin Patch\n*** End Patch\n" },
       { command: "*** Begin Patch\n*** Rename File: a.md\n*** End Patch\n" },
+      // An unknown `***` line after a clean file, a missing End Patch, a Move to after an Add File.
+      { command: "*** Begin Patch\n*** Add File: a.md\n+x\n*** Rename File: b.md\n*** End Patch" },
+      { command: "*** Begin Patch\n*** Add File: a.md\n+x" },
+      { command: "*** Begin Patch\n*** Add File: a.md\n+x\n*** Move to: b.md\n*** End Patch" },
     ]) {
       assert.equal(
         decide("apply_patch", codexCall("apply_patch", input, onFeature), onFeature),
@@ -278,6 +425,32 @@ describe("Codex edits (apply_patch)", () => {
 });
 
 describe("parseCodexPatch and claudePayloads", () => {
+  it("rejects unknown *** lines, a missing End Patch and a Move to with no Update File", () => {
+    const parse =
+      (...lines) =>
+      () =>
+        parseCodexPatch(lines.join("\n"));
+    assert.throws(
+      parse(
+        "*** Begin Patch",
+        "*** Add File: a.md",
+        "+x",
+        "*** Rename File: b.md",
+        "*** End Patch",
+      ),
+      /unknown patch line: \*\*\* Rename File/,
+    );
+    assert.throws(parse("*** Begin Patch", "*** Add File: a.md", "+x"), /does not end with/);
+    assert.throws(
+      parse("*** Begin Patch", "*** Add File: a.md", "+x", "*** Move to: b.md", "*** End Patch"),
+      /Move to without an Update File/,
+    );
+    assert.throws(
+      parse("*** Begin Patch", "*** Move to: b.md", "*** End Patch"),
+      /Move to without an Update File/,
+    );
+  });
+
   it("parses adds, deletes, updates with hunks and moves", () => {
     const ops = parseCodexPatch(
       [
@@ -333,5 +506,33 @@ describe("parseCodexPatch and claudePayloads", () => {
     );
     const bash = codexCall("Bash", { command: "ls" }, "/work");
     assert.deepEqual(claudePayloads(bash), [bash]);
+  });
+
+  it("refuses a patch whose target is on a remote filesystem", () => {
+    const remote = codexCall(
+      "apply_patch",
+      { command: "*** Begin Patch\n*** Add File: a.md\n+x\n*** End Patch" },
+      "/work",
+      { tool_target_is_remote: true },
+    );
+    assert.throws(() => claudePayloads(remote), /remote filesystem/);
+  });
+
+  it("guards an intercepted patch from both cwd and workspace_cwd, resolving paths from cwd", () => {
+    const calls = claudePayloads(
+      codexCall(
+        "apply_patch",
+        { command: "*** Begin Patch\n*** Add File: a.md\n+x\n*** End Patch" },
+        "/main",
+        { workspace_cwd: "/work" },
+      ),
+    );
+    assert.deepEqual(
+      calls.map((call) => [call.cwd, call.tool_input.file_path]),
+      [
+        ["/work", "/main/a.md"],
+        ["/main", "/main/a.md"],
+      ],
+    );
   });
 });

@@ -13,19 +13,30 @@
 // Codex sends the same Claude-shaped payload and reads the same exit codes, so .codex/hooks.json also
 // passes `--claude`. Its shell tool arrives as `Bash`. Its edit tool, `apply_patch`, carries a patch
 // instead of a file path: `codexPatchPayloads` turns it into one Write or MultiEdit call per file, and
-// every guard runs on each of them.
+// every guard runs on each of them. Paths resolve from `cwd`, the folder the patch applies in. Codex
+// puts the folder a `cd` led to in `cwd` and the session's own folder in `workspace_cwd`, so each call
+// is guarded from both: worktree-guard then still knows which worktree the session is bound to.
+// A shell command that runs `apply_patch` (Codex may send `cd <dir> && apply_patch <<'EOF'` as Bash)
+// is also turned into those calls, from every folder the command may run it in, and guarded with the
+// shell guards; a patch there that the adapter can't read denies.
+// Every guard runs on every call, in parallel (at most 8 at a time); the first denial in guard order
+// is reported. One run takes at most MAX_CALLS calls, so a big patch stays inside the hook timeout.
 // Both fail closed: a missing guards.json or guard file, a guard that crashes or exits non-zero,
 // or bad input denies the call.
 //
 // Launch: both configs run `node "<repo>/.agents/hooks/run-guards.mjs" <class>` with the repo root
 // from `git rev-parse --show-toplevel`, because neither vendor promises which folder a hook starts
 // in; hooks.test.mjs launches every configured command from the repo root, `.agents/` and `apps/`.
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+// The shell reader, for `apply_patch` run from a shell command. Loaded so that a runner copied without
+// lib.mjs still starts and denies only the calls that need it.
+const shellReader = await import("./lib.mjs").catch(() => undefined);
 const REPO_ROOT = resolve(HERE, "../..");
 const GUARDS_FILE = resolve(HERE, "guards.json");
 
@@ -71,8 +82,30 @@ const resolveGuard = (name) => {
 const BEGIN_PATCH = "*** Begin Patch";
 const END_PATCH = "*** End Patch";
 
-/** The patch text in an apply_patch payload: `tool_input.command` (a string or argv), `patch` or `input`. */
-const patchTextOf = (toolInput) => {
+const END_PATCH_LINE = /^[ \t]*\*\*\* End Patch[ \t]*$/m;
+
+/**
+ * Every patch in `text`: each runs from `*** Begin Patch` to the end of the next `*** End Patch` line,
+ * or to the end of the text when none follows (the parser then rejects it).
+ */
+const patchBlocks = (text) => {
+  const blocks = [];
+  let from = 0;
+  for (;;) {
+    const start = text.indexOf(BEGIN_PATCH, from);
+    if (start === -1) return blocks;
+    const end = END_PATCH_LINE.exec(text.slice(start));
+    const stop = end ? start + end.index + end[0].length : text.length;
+    blocks.push(text.slice(start, stop));
+    from = stop;
+  }
+};
+
+/**
+ * Every patch in an apply_patch payload's `tool_input`: in `command` (a string or argv), `patch` and
+ * `input`. All of them are guarded, so a clean patch in one field can't cover for another.
+ */
+const patchTextsOf = (toolInput) => {
   const candidates = [];
   if (typeof toolInput === "string") candidates.push(toolInput);
   for (const key of ["command", "patch", "input"]) {
@@ -80,11 +113,7 @@ const patchTextOf = (toolInput) => {
     if (typeof value === "string") candidates.push(value);
     if (Array.isArray(value)) candidates.push(...value.filter((part) => typeof part === "string"));
   }
-  for (const text of candidates) {
-    const start = text.indexOf(BEGIN_PATCH);
-    if (start !== -1) return text.slice(start);
-  }
-  return undefined;
+  return [...new Set(candidates.flatMap(patchBlocks))];
 };
 
 /**
@@ -170,46 +199,115 @@ export const parseCodexPatch = (text) => {
   return ops;
 };
 
-/** A file's text after an update's hunks, applied in order the way lib.mjs `textAfter` does. */
-const applyHunks = (before, edits) =>
-  edits.reduce((text, edit) => text.replace(edit.old_string, () => edit.new_string), before);
+/**
+ * A file's text after an update's hunks, applied in order the way lib.mjs `textAfter` does. Throws
+ * when a hunk's old text is not in the file exactly: Codex's applier also matches loosely (trailing
+ * spaces, indentation), and the guards would read such a hunk as no change at all.
+ */
+const applyHunks = (path, before, edits) =>
+  edits.reduce((text, edit) => {
+    if (edit.old_string !== "" && !text.includes(edit.old_string)) {
+      throw new Error(
+        `a hunk for ${path} does not match the file exactly; resend the patch with the file's exact lines`,
+      );
+    }
+    return text.replace(edit.old_string, () => edit.new_string);
+  }, before);
 
 /**
- * Translates a Codex apply_patch payload into the Claude calls the guards read: Write for an added
- * file, Write with no content for a deleted one (a delete is a write to that path), MultiEdit for an
- * update, and for a move a deleting Write on the old path plus a Write of the new text to the new one.
+ * The guarded calls for `texts`, patches applied in the folder `from`: Write for an added file, Write
+ * with no content for a deleted one (a delete is a write to that path), MultiEdit for an update, and
+ * for a move a deleting Write on the old path plus a Write of the new text to the new one. Paths are
+ * absolute. Each call is made once per folder in `guardCwds`, the folders the guards read as `cwd`.
  */
-export const codexPatchPayloads = (input) => {
-  const text = patchTextOf(input.tool_input);
-  if (text === undefined) throw new Error("apply_patch payload has no patch text");
-  const cwd = input.cwd || REPO_ROOT;
-  const call = (tool_name, tool_input) => ({ ...input, cwd, tool_name, tool_input });
+const patchCalls = (input, texts, from, guardCwds) => {
+  const cwds = [...new Set(guardCwds.filter(Boolean))];
   const payloads = [];
-  for (const op of parseCodexPatch(text)) {
-    const file_path = resolve(cwd, op.path);
-    if (op.op === "add") {
-      const content = op.lines.length > 0 ? `${op.lines.join("\n")}\n` : "";
-      payloads.push(call("Write", { file_path, content }));
-    } else if (op.op === "delete") {
-      payloads.push(call("Write", { file_path, content: "" }));
-    } else {
-      const edits = op.hunks.map((hunk) => ({
-        old_string: hunk.old.join("\n"),
-        new_string: hunk.new.join("\n"),
-        replace_all: false,
-      }));
-      const update = call("MultiEdit", { file_path, edits });
-      payloads.push(update);
-      if (op.moveTo) {
-        const before = existsSync(file_path) ? readFileSync(file_path, "utf8") : "";
-        payloads.push(call("Write", { file_path, content: "" }));
-        payloads.push(
-          call("Write", { file_path: resolve(cwd, op.moveTo), content: applyHunks(before, edits) }),
-        );
+  const call = (tool_name, tool_input) => {
+    for (const cwd of cwds) payloads.push({ ...input, cwd, tool_name, tool_input });
+  };
+  for (const text of texts) {
+    for (const op of parseCodexPatch(text)) {
+      const file_path = resolve(from, op.path);
+      if (op.op === "add") {
+        const content = op.lines.length > 0 ? `${op.lines.join("\n")}\n` : "";
+        call("Write", { file_path, content });
+      } else if (op.op === "delete") {
+        call("Write", { file_path, content: "" });
+      } else {
+        const edits = op.hunks.map((hunk) => ({
+          old_string: hunk.old.join("\n"),
+          new_string: hunk.new.join("\n"),
+          replace_all: false,
+        }));
+        // A .env file is never read, not even to check a hunk (protect-env denies the call anyway).
+        const secret = basename(file_path).startsWith(".env");
+        const before = !secret && existsSync(file_path) ? readFileSync(file_path, "utf8") : "";
+        const after = secret ? "" : applyHunks(op.path, before, edits);
+        call("MultiEdit", { file_path, edits });
+        if (op.moveTo) {
+          call("Write", { file_path, content: "" });
+          call("Write", { file_path: resolve(from, op.moveTo), content: after });
+        }
       }
     }
   }
   return payloads;
+};
+
+/**
+ * Translates a Codex apply_patch payload into the Claude calls the guards read (`patchCalls`). Paths
+ * resolve from `cwd`; the calls are guarded from `cwd` and from `workspace_cwd`, the session's folder.
+ */
+export const codexPatchPayloads = (input) => {
+  // The guards read the target files here; a target on another filesystem can't be checked.
+  if (input.tool_target_is_remote === true)
+    throw new Error("apply_patch targets a remote filesystem");
+  const texts = patchTextsOf(input.tool_input);
+  if (texts.length === 0) throw new Error("apply_patch payload has no patch text");
+  const cwd = input.cwd || REPO_ROOT;
+  return patchCalls(input, texts, cwd, [input.workspace_cwd, cwd]);
+};
+
+const PATCH_COMMANDS = new Set(["apply_patch", "applypatch"]);
+const SHELLS = /^(ba|da|k|z)?sh$/;
+
+/** The folders a shell command may run `apply_patch` in, following `cd` and `sh -c '<script>'`. */
+const patchFolders = (command, cwd, depth = 0) => {
+  if (!shellReader) throw new Error("lib.mjs could not be loaded to read the shell command");
+  const { commandOf, UNKNOWN_FOLDER, walkCommands } = shellReader;
+  const folders = [];
+  for (const { words, dir, others, unreadable } of walkCommands(command, cwd)) {
+    const { name, args } = commandOf(words);
+    if (PATCH_COMMANDS.has(name)) {
+      if (unreadable || dir === UNKNOWN_FOLDER) {
+        throw new Error("apply_patch runs in a folder only the shell knows");
+      }
+      folders.push(dir, ...others);
+    }
+    const flag = args.findIndex((word) => /^-[a-z]*c$/.test(word));
+    const script = flag === -1 ? undefined : args[flag + 1];
+    if (SHELLS.test(name) && typeof script === "string" && depth < 3) {
+      folders.push(...patchFolders(script, dir === UNKNOWN_FOLDER ? cwd : dir, depth + 1));
+    }
+  }
+  return [...new Set(folders.map((folder) => resolve(cwd || ".", folder)))];
+};
+
+/**
+ * The guarded calls for every patch a shell command applies with `apply_patch`, from every folder it
+ * may run in. An `apply_patch` with no patch in the command (`apply_patch < x.patch`) throws.
+ */
+export const shellPatchPayloads = (input) => {
+  const command = input.tool_input?.command ?? "";
+  if (!/\bapply_?patch\b/.test(command)) return [];
+  const folders = patchFolders(command, input.cwd);
+  if (folders.length === 0) return [];
+  const texts = patchBlocks(command);
+  if (texts.length === 0) throw new Error("apply_patch in a shell command with no patch text");
+  return folders.flatMap((from) =>
+    patchCalls(input, texts, from, [input.workspace_cwd, input.cwd || REPO_ROOT, from]),
+  );
 };
 
 /** Quotes argv words so the shell guards read a Codex argv command as one command line. */
@@ -234,8 +332,14 @@ export const claudePayloads = (input) => {
       command.length === 3 && /(^|\/)(ba|z)?sh$/.test(command[0]) && /^-l?c$/.test(command[1])
         ? command[2]
         : shellJoin(command.map(String));
-    return [{ ...input, tool_input: { ...input.tool_input, command: script } }];
+    const call = { ...input, tool_input: { ...input.tool_input, command: script } };
+    return [call, ...shellPatchPayloads(call)];
   }
+  if (input.tool_name === "Bash" && typeof command === "string") {
+    return [input, ...shellPatchPayloads(input)];
+  }
+  // Every shell guard reads `command`; a Bash call without one would pass them all unread.
+  if (input.tool_name === "Bash") throw new Error("Bash payload has no command string or argv");
   return [input];
 };
 
@@ -319,9 +423,45 @@ export const translatePayload = (input) => {
   throw new Error(`unsupported toolCall.name: ${name}`);
 };
 
-/** Runs one guard on one translated call and denies when it blocks, crashes or cannot launch. */
-const guardOne = (name, script, translated) => {
-  const result = spawnSync(process.execPath, [script], { input: translated, encoding: "utf8" });
+/**
+ * The most guarded calls one hook run takes: a patch's files times the folders it is guarded from
+ * (two for an intercepted patch). Each call spawns every guard of the class, in parallel: 60 calls
+ * of the write class took 2.2 s on Hammer (12 cores), so even a 2-core machine stays inside the 15 s
+ * hook timeout in .codex/hooks.json. A larger patch is denied and has to be split.
+ */
+export const MAX_CALLS = 60;
+
+/** Runs one guard on one translated call: `{ status, signal, stderr }` or `{ error }`. */
+const runGuardOn = (script, translated) =>
+  new Promise((done) => {
+    const child = spawn(process.execPath, [script], { stdio: ["pipe", "ignore", "pipe"] });
+    let stderr = "";
+    child.stderr.setEncoding("utf8").on("data", (chunk) => {
+      stderr += chunk;
+    });
+    child.on("error", (error) => done({ error }));
+    child.on("close", (status, signal) => done({ status, signal, stderr }));
+    // A guard may exit before it reads its input; its exit status decides, not the broken pipe.
+    child.stdin.on("error", () => {});
+    child.stdin.end(translated);
+  });
+
+/** Runs `jobs` (functions returning promises) at most `limit` at a time; results keep job order. */
+const inParallel = async (jobs, limit) => {
+  const results = new Array(jobs.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < jobs.length) {
+      const index = next++;
+      results[index] = await jobs[index]();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, jobs.length) }, worker));
+  return results;
+};
+
+/** Denies when the guard blocked, crashed or could not launch. */
+const judge = (name, result) => {
   if (result.error) {
     deny(
       `the ${name} hook failed to launch (${result.error.message}). Tell Bob; do not work around it.`,
@@ -354,15 +494,28 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       (payload) => JSON.stringify(payload),
     );
 
-    for (const name of guards) {
+    if (payloads.length > MAX_CALLS) {
+      deny(
+        `this call would need ${payloads.length} guarded file calls, over the limit of ${MAX_CALLS}. Split the patch into smaller ones.`,
+      );
+    }
+    const jobs = guards.map((name) => {
       const script = resolveGuard(name);
       if (!script) {
         deny(`guard hook "${name}" was not found. Tell Bob; do not work around it.`);
       }
-      for (const translated of payloads) {
-        guardOne(name, script, translated);
-      }
-    }
+      return { name, script };
+    });
+    // Every guard on every call, in parallel. The first denial in guard order, then call order, is
+    // the one reported, the same one running them one by one would report.
+    const pairs = jobs.flatMap(({ name, script }) =>
+      payloads.map((translated) => ({ name, run: () => runGuardOn(script, translated) })),
+    );
+    const results = await inParallel(
+      pairs.map((pair) => pair.run),
+      Math.max(1, Math.min(8, availableParallelism())),
+    );
+    for (const [index, pair] of pairs.entries()) judge(pair.name, results[index]);
     allow();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

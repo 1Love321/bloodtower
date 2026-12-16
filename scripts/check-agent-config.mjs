@@ -194,6 +194,12 @@ const cleanGitEnv = () => {
 };
 
 /**
+ * The Codex readiness gap for reading `.env` files through the shell. It stays open after hook trust
+ * is verified, so `--unattended codex` never reports ready while it is (#1073).
+ */
+export const CODEX_ENV_READ_GAP = "codex-env-read-unguarded";
+
+/**
  * Problems on main when this check landed (#979) that sit outside its Touches, so they
  * are listed here instead of loosening a rule. Each is an exact match; one that no longer
  * matches anything fails as "stale", so fixing the file means deleting its line here.
@@ -407,9 +413,10 @@ export const checkAgentConfig = (root, { exceptions = KNOWN_EXCEPTIONS } = {}) =
     }
     if (existsSync(join(root, ".codex/hooks.json"))) {
       // Hook trust is recorded per machine by Codex, not in the repo: bin/check-codex in Foundry and
-      // docs/codex-readiness.md cover it. Everything else must hold in every checkout.
+      // docs/codex-readiness.md cover it. The shell .env read gap is known and has no repo fix yet.
+      // Everything else must hold in every checkout.
       for (const gap of audit.providers.codex.gaps) {
-        if (gap.code === "codex-hook-trust-unverified") continue;
+        if (gap.code === "codex-hook-trust-unverified" || gap.code === CODEX_ENV_READ_GAP) continue;
         problems.push(`codex safeguards (${gap.code}): ${gap.message}`);
       }
     }
@@ -448,28 +455,40 @@ const matcherCoversTool = (matcher, tool) => {
   }
 };
 
-const commandsForTool = (entries, tool) => {
+const hooksForTool = (entries, tool) => {
   if (!Array.isArray(entries)) return [];
   return entries
     .filter((entry) => matcherCoversTool(entry?.matcher, tool))
     .flatMap((entry) => (Array.isArray(entry?.hooks) ? entry.hooks : []))
-    .map((hook) => hook?.command)
-    .filter((command) => typeof command === "string");
+    .filter((hook) => typeof hook?.command === "string");
 };
 
-const checkToolClassHooks = (entries, classMap, { requireClaudeFlag = false } = {}) => {
+/**
+ * The `class:tool` pairs no hook wires to run-guards.mjs. `requireClaudeFlag` needs `--claude`.
+ * `codex` needs Codex's whole shape (#1073): the session marked with a `CODEX_THREAD_ID` default (so
+ * no-agent-merge applies), `--claude` (without it the runner prints JSON and always exits 0), `|| exit 2`
+ * (so a runner that can't start still blocks) and a positive `timeout`.
+ */
+const checkToolClassHooks = (
+  entries,
+  classMap,
+  { requireClaudeFlag = false, codex = false } = {},
+) => {
   const missing = [];
   for (const [toolClass, tools] of Object.entries(classMap)) {
     const expected = new RegExp(
-      requireClaudeFlag
-        ? `run-guards\\.mjs["']?\\s+${toolClass}\\s+--claude(?:\\s*\\|\\|\\s*exit\\s+[1-9]\\d*)?\\s*$`
-        : `run-guards\\.mjs["']?\\s+${toolClass}(?:\\s+--claude)?(?:\\s*\\|\\|\\s*exit\\s+[1-9]\\d*)?\\s*$`,
+      codex
+        ? `(?:^|;\\s*)CODEX_THREAD_ID="\\$\\{CODEX_THREAD_ID:-[^}"\\s]+\\}"\\s+node\\s+"[^"]*run-guards\\.mjs"\\s+${toolClass}\\s+--claude\\s*\\|\\|\\s*exit\\s+2\\s*$`
+        : requireClaudeFlag
+          ? `run-guards\\.mjs["']?\\s+${toolClass}\\s+--claude(?:\\s*\\|\\|\\s*exit\\s+[1-9]\\d*)?\\s*$`
+          : `run-guards\\.mjs["']?\\s+${toolClass}(?:\\s+--claude)?(?:\\s*\\|\\|\\s*exit\\s+[1-9]\\d*)?\\s*$`,
     );
+    const wired = (hook) =>
+      !/[\r\n]/.test(hook.command) &&
+      expected.test(hook.command) &&
+      (!codex || (Number.isFinite(hook.timeout) && hook.timeout > 0));
     for (const tool of tools) {
-      const commands = commandsForTool(entries, tool);
-      if (!commands.some((command) => !/[\r\n]/.test(command) && expected.test(command))) {
-        missing.push(`${toolClass}:${tool}`);
-      }
+      if (!hooksForTool(entries, tool).some(wired)) missing.push(`${toolClass}:${tool}`);
     }
   }
   return missing;
@@ -1101,12 +1120,16 @@ export const auditSafeguards = (root, options = {}) => {
         );
       } else {
         const pre = parsed.value?.hooks?.PreToolUse;
-        const missing = checkToolClassHooks(pre, { shell: ["Bash"], write: ["apply_patch"] });
+        const missing = checkToolClassHooks(
+          pre,
+          { shell: ["Bash"], write: ["apply_patch"] },
+          { codex: true },
+        );
         if (missing.length > 0) {
           addGap(
             gaps,
             "incomplete-pre-tool-use-hooks",
-            `.codex/hooks.json does not wire run-guards.mjs for: ${missing.join(", ")}.`,
+            `.codex/hooks.json does not wire run-guards.mjs (CODEX_THREAD_ID default, --claude, || exit 2, a timeout) for: ${missing.join(", ")}.`,
           );
         } else {
           enforced.push("pre-tool-use:shell", "pre-tool-use:write");
@@ -1127,6 +1150,12 @@ export const auditSafeguards = (root, options = {}) => {
         }
       }
     }
+    // Hook trust does not close this one: no guard reads shell commands for reads.
+    addGap(
+      gaps,
+      CODEX_ENV_READ_GAP,
+      "Reading a .env file through the shell (cat .env.local) is not blocked: protect-env checks shell writes only, and Codex has no separate read tool for a permissions rule to deny (docs/codex-readiness.md, Gaps; Foundry #86).",
+    );
     providers.codex = {
       provider: "codex",
       sessionRecognized: PROVIDER_ENV_VARS.codex.length > 0,

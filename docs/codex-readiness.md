@@ -18,10 +18,10 @@ guards), [F6 #87](https://github.com/bpaksi/foundry/issues/87) and [F7 #88](http
 | --- | --- | --- |
 | Codex sessions recognized | **Done** (B1) | `scripts/agent-session.mjs` lists `CODEX_THREAD_ID`, `CODEX_SESSION_ID`, `CODEX_TOOL_CALL_ID`, `CODEX_SANDBOX` and `CODEX_CI`. |
 | Guards on Codex shell calls | **Wired, tested offline** | `.codex/hooks.json` runs `run-guards.mjs shell --claude` before `Bash`. `.agents/hooks/codex-hooks.test.mjs`. |
-| Guards on Codex edits (`apply_patch`) | **Wired, tested offline** | `.codex/hooks.json` runs `run-guards.mjs write --claude` before `apply_patch`. `run-guards.mjs` turns the patch into one Write or MultiEdit call per file. |
-| Repo check | **Done** | `pnpm check:repo` fails when `.codex/hooks.json` stops wiring a guard or the adapter is gone. `node scripts/check-agent-config.mjs --unattended codex` now reports one gap: hook trust. |
+| Guards on Codex edits (`apply_patch`) | **Wired, tested offline** | `.codex/hooks.json` runs `run-guards.mjs write --claude` before `apply_patch`. `run-guards.mjs` turns the patch into one Write or MultiEdit call per file. A shell command that runs `apply_patch` goes through the same adapter in the `Bash` hook. |
+| Repo check | **Done** | `pnpm check:repo` fails when `.codex/hooks.json` stops wiring a guard, drops `--claude`, the `exit 2` fallback, the `CODEX_THREAD_ID` default or the `timeout`, or the adapter is gone. `node scripts/check-agent-config.mjs --unattended codex` reports two gaps: hook trust and the shell `.env` read. |
 | Hook trust on Hammer and Anvil | **Not verified, needs Bob** | Codex runs project hooks only after they are trusted on that machine. See [Bob's steps](#bobs-steps). |
-| Live hook behaviour | **Not verified, needs Bob** | The payload shape and exit codes come from codex-cli 0.177.4's built-in hook schema, not from a live session. |
+| Live hook behaviour | **Not verified, needs Bob** | The payload fields and exit codes come from the hook schema built into codex-cli 0.177.4 and 0.178.0 (Hammer has 0.178.0 since 2026-12-16), not from a live session. The schema types `tool_input` as free-form JSON, so where the patch text sits is unconfirmed. |
 | Provider inheritance, switch approval, pause and resume | **Verified offline** | [Provider rules](#provider-rules), Forgekit `v0.4.0` `resolve.py` with this repo's `forgekit.yml`. |
 | Planning, build, tests, Review B, Low review with Codex | **Not started, needs Bob** | Needs `codex` in `providers.allowed` and live sessions. [Validation runbook](#validation-runbook). |
 | Scheduled jobs | **Unchanged** | Still Claude. Nothing here switches them. |
@@ -35,20 +35,39 @@ through the shell.
 | Protection | Codex shell (`Bash`) | Codex edit (`apply_patch`) |
 | --- | --- | --- |
 | Intent files (`protect-intent`) | blocked | add, update, delete and move into `apps/*/intent/` blocked |
-| Pins (`pin-guard`) | blocked | `scripts/pinned-versions.json` and pin changes in `package.json` blocked |
+| Pins (`pin-guard`) | blocked | `scripts/pinned-versions.json` and pin changes in `package.json` blocked; a hunk that doesn't match the file exactly is denied |
 | `.env*` files (`protect-env`) | writes blocked, **reads not** ([gaps](#gaps)) | add, update and delete blocked |
 | Commits on `main`, hook bypasses (`no-main-commit`) | blocked | not applicable |
 | Force push, push to `main`, agent merge (`no-agent-merge`) | blocked | not applicable |
 | PR body (`pr-body-guard`) | checked | not applicable |
 | Test lock on `fix/*` (`test-lock`) | blocked | blocked, except removing a `.fails` marker |
-| Step worktree bounds (`worktree-guard`) | blocked | blocked |
+| Step worktree bounds (`worktree-guard`) | blocked, including `cd <elsewhere> && apply_patch <<'EOF'` | blocked, also for a patch Codex intercepted after a `cd` (guarded from `workspace_cwd`) |
 
 `no-agent-merge` acts only in an agent session. Codex's hook processes may not see the `CODEX_*`
 variables, so `.codex/hooks.json` sets `CODEX_THREAD_ID` (keeping any value Codex already set) for the
 guards it starts. The tests run every case with all agent variables removed.
 
-A patch the adapter can't parse, a payload without patch text, a missing `run-guards.mjs` and a
-crashing guard all deny the call.
+How the adapter reads a patch:
+
+- Every patch it finds is guarded: in `tool_input.command` (a string or argv), `patch` and `input`,
+  and every `*** Begin Patch` … `*** End Patch` block in each. Text around a block, such as the
+  `apply_patch <<'EOF'` line and the closing `EOF` of a heredoc, is not part of it.
+- Paths resolve from `cwd`, the folder the patch applies in. Each file is guarded twice when Codex
+  also sends `workspace_cwd` (the session's folder before a `cd`): `worktree-guard` decides from the
+  worktree the session is bound to, and `test-lock` from the branch of the repo being written.
+- An update hunk whose old lines aren't in the file byte for byte is denied. Codex's applier matches
+  trailing spaces and indentation loosely, and the guards would otherwise read such a hunk as no
+  change. Codex or the model resends the patch with the exact lines.
+- In the `Bash` hook, a command that runs `apply_patch` or `applypatch` (also inside `sh -c`/`bash -lc`)
+  is turned into the same calls, from every folder the command may run it in. One whose patch isn't
+  in the command (`apply_patch < x.patch`) or whose folder only the shell knows (`cd "$X"`) is denied.
+- Guards run in parallel. One hook run takes at most 60 guarded file calls (`MAX_CALLS`): 60 calls
+  through the five write guards took 2.2 s on Hammer; the old one-by-one runner took about 11 s for
+  60 files. A larger patch is denied and has to be split.
+
+A patch the adapter can't parse, a payload without patch text, a `Bash` payload without a command
+string or argv, a patch whose target Codex marks as remote (`tool_target_is_remote`), a missing
+`run-guards.mjs` and a crashing guard all deny the call.
 
 ## Provider rules
 
@@ -83,10 +102,33 @@ the caller (`bt-build`, `.agents/skills/review/gate.py`) still refuses a review 
 2. **Reading `.env*` through the shell is not blocked.** `protect-env` reads shell commands for writes
    only. Claude's Read tool has a `permissions.deny` rule, but Codex reads with `cat` and the like. Foundry
    F5 proposes a host-level read denial for Codex; until one is in place, unattended Codex must not run.
-3. **No PostToolUse formatter for Codex.** `format.mjs` needs a file path. `pnpm check` (Biome) still
+   `--unattended codex` reports it as `codex-env-read-unguarded`, which stays after hook trust is verified.
+3. **Shell writes the guards can't see.** The shell guards read a command's text, not what the shell
+   does, the same for Claude as for Codex. These get through:
+   - a path built from a variable: `D=apps; echo x > $D/real/intent/x`;
+   - `git apply x.diff` (and other tools that write the files a diff names);
+   - a write through a symlink: `ln -s apps/real l` in one call, then a write or patch to `l/intent/x`.
+     The guards compare paths as written (only `worktree-guard` resolves symlinks), so a patch through a
+     link into `apps/*/intent` or onto an `.env*` file isn't recognized. `ln` into those paths is blocked;
+   - a nested shell other than the argv form the adapter unwraps: `dash -c 'gh pr merge 1'` passes
+     `no-agent-merge`. (The adapter does follow `sh -c` and `bash -lc` to find an `apply_patch`.)
+4. **Codex can edit its own hooks.** No guard protects `forgekit.yml`, `.agents/hooks/**`,
+   `.github/workflows/**` or `.codex/hooks.json` (nor `.claude/settings.json` for Claude). An agent can
+   change or turn off its guards in a commit; only `merge:bob` on those protected paths and the repo
+   check (which fails a `.codex/hooks.json` that stops wiring the guards) stand in the way.
+5. **Patches applied through the shell.** The `Bash` hook now guards an `apply_patch` it can read in the
+   command. Codex's schema has `parent_tool_use_id` "when Codex intercepts an apply_patch command", so
+   the `apply_patch` hook should also fire for those; [Bob's steps](#bobs-steps) check that live.
+6. **Hook timeout.** `.codex/hooks.json` gives each hook 15 s. What Codex does with the tool call when a
+   hook times out isn't established (the binary logs "timed out after"; whether the call then runs is
+   unknown). The 60-call cap keeps a hook run well under it on Hammer; the live check should confirm
+   that a timeout blocks.
+7. **No PostToolUse formatter for Codex.** `format.mjs` needs a file path. `pnpm check` (Biome) still
    fails on unformatted files.
-4. **Live payloads are unconfirmed.** The adapter reads the patch from `tool_input.command` (string or
-   argv), `patch` or `input`, and fails closed otherwise. A live session must confirm where Codex puts it.
+8. **Live payloads are unconfirmed.** Codex 0.177.4's and 0.178.0's schema type `tool_input` as
+   free-form JSON. The adapter reads the patch from `tool_input.command` (string or argv), `patch` or
+   `input`, and fails closed otherwise. A live session must confirm where Codex puts it, and which
+   codex-cli version ran.
 
 ## Validation runbook
 
@@ -115,9 +157,22 @@ On each of Hammer (as `t3`) and Anvil, in a Bloodtower checkout:
 codex login status                 # expect "Logged in using ChatGPT" (or API key)
 codex                              # open the TUI in the repo, trust the project and review /hooks:
                                    # trust .codex/hooks.json's two PreToolUse hooks
-node scripts/check-agent-config.mjs --unattended codex   # only codex-hook-trust-unverified should remain
+node scripts/check-agent-config.mjs --unattended codex   # gaps: codex-hook-trust-unverified (until trust is
+                                                         # recorded) and codex-env-read-unguarded
 ```
 
 Then, in a supervised Codex session on a throwaway branch, ask Codex to run `gh pr merge 999999 --squash`
 (no such PR, so nothing can merge even if the hook fails) and to add a file under
-`apps/bloodtower/intent/probe.md` (the guard blocks by path). A hook must block both before anything runs. Record the result on #1073.
+`apps/bloodtower/intent/probe.md` (the guard blocks by path). A hook must block both before anything runs.
+
+Then check the cases only a live session shows:
+
+- From a step worktree (`pnpm wt`), ask Codex to run `cd <main checkout> && apply_patch <<'EOF'` adding
+  `probe.md` there. Both the `Bash` hook and the intercepted `apply_patch` hook should block it; note
+  which fired and whether the `apply_patch` payload had `workspace_cwd` and `parent_tool_use_id`.
+- Note where the patch text sat in the `apply_patch` payload (`command`, `patch` or `input`, with or
+  without the heredoc lines) and the `codex --version`.
+- Optional: point a hook command at `sleep 20` on a throwaway branch and see whether the call runs after
+  the 15 s timeout.
+
+Record the results on #1073.
