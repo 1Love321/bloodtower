@@ -2,8 +2,9 @@
 //
 // Fails on: a repo path or link in the instruction docs that does not exist, a #anchor
 // no heading matches, a dangling symlink under .claude/ or .agents/, a SKILL.md over the
-// Antigravity caps, a tracked packs/*/assets/index.json (R2), and a Forgekit-managed file
-// that differs from .forgekit/manifest.json (#1062).
+// Antigravity caps, a tracked packs/*/assets/index.json (R2), a Forgekit-managed file
+// that differs from .forgekit/manifest.json (#1062), and a hook config (Claude, Codex,
+// Antigravity) that no longer wires every guard (#1070, #1073).
 //
 // Link rules (so commands and placeholders are not flagged):
 //   - Only markdown links `[text](target)` and inline-code spans that are a bare repo
@@ -191,6 +192,12 @@ const cleanGitEnv = () => {
   }
   return env;
 };
+
+/**
+ * The Codex readiness gap for reading `.env` files through the shell. It stays open after hook trust
+ * is verified, so `--unattended codex` never reports ready while it is (#1073).
+ */
+export const CODEX_ENV_READ_GAP = "codex-env-read-unguarded";
 
 /**
  * Problems on main when this check landed (#979) that sit outside its Touches, so they
@@ -404,6 +411,15 @@ export const checkAgentConfig = (root, { exceptions = KNOWN_EXCEPTIONS } = {}) =
         problems.push(`claude safeguards (${gap.code}): ${gap.message}`);
       }
     }
+    if (existsSync(join(root, ".codex/hooks.json"))) {
+      // Hook trust is recorded per machine by Codex, not in the repo: bin/check-codex in Foundry and
+      // docs/codex-readiness.md cover it. The shell .env read gap is known and has no repo fix yet.
+      // Everything else must hold in every checkout.
+      for (const gap of audit.providers.codex.gaps) {
+        if (gap.code === "codex-hook-trust-unverified" || gap.code === CODEX_ENV_READ_GAP) continue;
+        problems.push(`codex safeguards (${gap.code}): ${gap.message}`);
+      }
+    }
     if (existsSync(join(root, ".agents/hooks.json"))) {
       for (const gap of audit.providers.antigravity.gaps) {
         if (gap.code === "interactive-only-policy") continue;
@@ -439,28 +455,44 @@ const matcherCoversTool = (matcher, tool) => {
   }
 };
 
-const commandsForTool = (entries, tool) => {
+const hooksForTool = (entries, tool) => {
   if (!Array.isArray(entries)) return [];
   return entries
     .filter((entry) => matcherCoversTool(entry?.matcher, tool))
     .flatMap((entry) => (Array.isArray(entry?.hooks) ? entry.hooks : []))
-    .map((hook) => hook?.command)
-    .filter((command) => typeof command === "string");
+    .filter((hook) => typeof hook?.command === "string");
 };
 
-const checkToolClassHooks = (entries, classMap, { requireClaudeFlag = false } = {}) => {
+/** How a Codex hook command finds the repo: the start every one of them must have, as a pattern. */
+const CODEX_FIND_REPO = String.raw`d="\$\(git rev-parse --show-toplevel 2>/dev/null \|\| pwd\)";`;
+
+/**
+ * The `class:tool` pairs no hook wires to run-guards.mjs. `requireClaudeFlag` needs `--claude`.
+ * `codex` needs Codex's whole shape (#1073): the session marked with a `CODEX_THREAD_ID` default (so
+ * no-agent-merge applies), `--claude` (without it the runner prints JSON and always exits 0), `|| exit 2`
+ * (so a runner that can't start still blocks) and a positive `timeout`. The command is matched whole,
+ * from its first character, so nothing can run before the guards (`exit 0; CODEX_THREAD_ID=…`).
+ */
+const checkToolClassHooks = (
+  entries,
+  classMap,
+  { requireClaudeFlag = false, codex = false } = {},
+) => {
   const missing = [];
   for (const [toolClass, tools] of Object.entries(classMap)) {
     const expected = new RegExp(
-      requireClaudeFlag
-        ? `run-guards\\.mjs["']?\\s+${toolClass}\\s+--claude(?:\\s*\\|\\|\\s*exit\\s+[1-9]\\d*)?\\s*$`
-        : `run-guards\\.mjs["']?\\s+${toolClass}(?:\\s+--claude)?(?:\\s*\\|\\|\\s*exit\\s+[1-9]\\d*)?\\s*$`,
+      codex
+        ? `^${CODEX_FIND_REPO}\\s*CODEX_THREAD_ID="\\$\\{CODEX_THREAD_ID:-[\\w.-]+\\}"\\s+node\\s+"\\$d/\\.agents/hooks/run-guards\\.mjs"\\s+${toolClass}\\s+--claude\\s*\\|\\|\\s*exit\\s+2\\s*$`
+        : requireClaudeFlag
+          ? `run-guards\\.mjs["']?\\s+${toolClass}\\s+--claude(?:\\s*\\|\\|\\s*exit\\s+[1-9]\\d*)?\\s*$`
+          : `run-guards\\.mjs["']?\\s+${toolClass}(?:\\s+--claude)?(?:\\s*\\|\\|\\s*exit\\s+[1-9]\\d*)?\\s*$`,
     );
+    const wired = (hook) =>
+      !/[\r\n]/.test(hook.command) &&
+      expected.test(hook.command) &&
+      (!codex || (Number.isFinite(hook.timeout) && hook.timeout > 0));
     for (const tool of tools) {
-      const commands = commandsForTool(entries, tool);
-      if (!commands.some((command) => !/[\r\n]/.test(command) && expected.test(command))) {
-        missing.push(`${toolClass}:${tool}`);
-      }
+      if (!hooksForTool(entries, tool).some(wired)) missing.push(`${toolClass}:${tool}`);
     }
   }
   return missing;
@@ -1092,12 +1124,16 @@ export const auditSafeguards = (root, options = {}) => {
         );
       } else {
         const pre = parsed.value?.hooks?.PreToolUse;
-        const missing = checkToolClassHooks(pre, { shell: ["Bash"], write: ["apply_patch"] });
+        const missing = checkToolClassHooks(
+          pre,
+          { shell: ["Bash"], write: ["apply_patch"] },
+          { codex: true },
+        );
         if (missing.length > 0) {
           addGap(
             gaps,
             "incomplete-pre-tool-use-hooks",
-            `.codex/hooks.json does not wire run-guards.mjs for: ${missing.join(", ")}.`,
+            `.codex/hooks.json does not wire run-guards.mjs (CODEX_THREAD_ID default, --claude, || exit 2, a timeout) for: ${missing.join(", ")}.`,
           );
         } else {
           enforced.push("pre-tool-use:shell", "pre-tool-use:write");
@@ -1118,6 +1154,12 @@ export const auditSafeguards = (root, options = {}) => {
         }
       }
     }
+    // Hook trust does not close this one: no guard reads shell commands for reads.
+    addGap(
+      gaps,
+      CODEX_ENV_READ_GAP,
+      "Reading a .env file through the shell (cat .env.local) is not blocked: protect-env checks shell writes only, and Codex has no separate read tool for a permissions rule to deny (docs/codex-readiness.md, Gaps; Foundry #86).",
+    );
     providers.codex = {
       provider: "codex",
       sessionRecognized: PROVIDER_ENV_VARS.codex.length > 0,

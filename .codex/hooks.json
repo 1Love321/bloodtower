@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || pwd)\"; CODEX_THREAD_ID=\"${CODEX_THREAD_ID:-codex-hook}\" node \"$d/.agents/hooks/run-guards.mjs\" shell --claude || exit 2",
+            "timeout": 15,
+            "statusMessage": "Bloodtower guards"
+          }
+        ]
+      },
+      {
+        "matcher": "apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || pwd)\"; CODEX_THREAD_ID=\"${CODEX_THREAD_ID:-codex-hook}\" node \"$d/.agents/hooks/run-guards.mjs\" write --claude || exit 2",
+            "timeout": 15,
+            "statusMessage": "Bloodtower guards"
+          }
+        ]
+      }
+    ]
+  }
+}
