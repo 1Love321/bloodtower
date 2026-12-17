@@ -464,8 +464,9 @@ const REDEFINERS = new Set(["alias", "unalias", "enable", "hash"]);
 const redefinesName = ({ words, end }) => {
   const { name, args } = commandOf(words);
   if (REDEFINERS.has(name) || name === "function") return true;
-  // `name ( )`: only a function definition puts `(` after one word.
-  if (end === "(" && name !== "" && args.length === 0 && !COMPOUND_PREFIX.has(name)) return true;
+  // `name ( )`: only a function definition puts `(` after one word. (`if (`, `time (` and
+  // `x=(` have no command name; `[[ (` groups a test; `declare -a x=(` has more words.)
+  if (end === "(" && name !== "" && name !== "[[" && args.length === 0) return true;
   return words.some((word) => /^(PATH(\+?=|\[|$)|-vPATH$)|=PATH$|BASH_(ALIASES|CMDS)\b/.test(word));
 };
 
