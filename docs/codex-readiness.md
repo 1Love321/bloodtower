@@ -179,11 +179,12 @@ the caller (`bt-build`, `.agents/skills/review/gate.py`) still refuses a review 
      a command writes a file and has a here-document, the body is read as commands too, as on main,
      whatever runs the file and whenever (this call or a later one). Two forms are not read, where
      main read them: a commit message, tag message, note or gh body that holds a protected line is
-     text, so if a later command (in the same call or a later one) writes it back out with a tool
-     the list above doesn't count as writing (`git checkout` of a blob staged with
-     `git update-index --cacheinfo`, say) and something runs it, the guards don't see that line;
-     and a name redefined outside the command (an alias or function the shell loaded from the
-     user's profile) is not known. A body
+     text, so the guards never see that line if something writes it back out and runs it: in a
+     later call by any write (`git log -1 --format=%B > .git/hooks/pre-commit`, then
+     `git commit`), in the same call by a tool the list above doesn't count as writing
+     (`git checkout` of a blob staged with `git update-index --cacheinfo`); and a name redefined
+     outside the command (an alias or function the shell loaded from the user's profile) is not
+     known. A body
      fed to one of these runners (`sed e <<EOF`, `make -f - <<EOF`, `awk '{system($0)}' <<EOF`,
      `git -c alias.z='!sh' z <<EOF`, `python3 - <<EOF`) is read as commands too, but only line by
      line: a command inside a Python string that spans lines (`os.system("""⏎git push -f⏎""")`)
