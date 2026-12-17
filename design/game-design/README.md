@@ -46,6 +46,7 @@ A ruling is often refined by later ones. `pnpm graph show <ID>` lists them under
 | [glossary.md](glossary.md) | One meaning per word |
 | [release-1.0-punch-list.md](release-1.0-punch-list.md) | What was left before and during the 1.0 build, in priority order (2026-10-28) |
 | [v1-1-reconciliation.md](v1-1-reconciliation.md) | Desk audit for the 1.1 pass (2026-11-05) |
+| [ruined-keep-coverage-matrix.md](ruined-keep-coverage-matrix.md) | Versioned coverage matrix of The Ruined Keep's 1.0 features by surface, ID, route and evidence, with keep, defer and missing recommendations for Bob (2026-12-17, #1144) |
 | [design-check-rtdt-review.md](design-check-rtdt-review.md) | Six strengths of RtDT to keep and six weaknesses to fix, with where Bloodtower stands on each |
 | [story-toolkit.md](story-toolkit.md) | What the engine gives a story and what a pack must bring; one card per tool (MEC-040 to MEC-070) |
 | [board-map.md](board-map.md), `board-map-2026-10-27.json` | The 60 board spaces: neighbours, terrain, region |
