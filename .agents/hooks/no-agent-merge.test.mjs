@@ -104,6 +104,48 @@ describe("no-agent-merge in an agent session", () => {
       "echo 'gh pr merge 12' | sh",
       "x=$(gh pr merge 12)",
       "nohup gh api -X PUT repos/o/r/pulls/12/merge",
+      // `chrt` takes a priority before the command.
+      "chrt 5 gh pr merge 12",
+      // An input redirect written before the command.
+      "< /dev/null gh pr merge 12",
+      "0<<<'gh pr merge 12' bash",
+    ]);
+  });
+
+  // PR #1121 Review B round 1: each line after the first runs in bash, and each was hidden behind a
+  // here-document the shell reader misread (or a shell it didn't follow).
+  describe("a here-document the shell reader can't be sure of hides no command", () => {
+    expectAll(BLOCKED, [
+      // `((` after a reserved word, `time`, `!` or `for` is arithmetic: its `<<` is a shift.
+      "for ((i=1<<2;i<5;i++)); do :; done\ngh pr merge 12",
+      "if ((1<<2)); then :; fi\ngh pr merge 12",
+      "while ((0<<2)); do :; done\ngh pr merge 12",
+      "! ((1<<2))\ngh pr merge 12",
+      "time ((1<<2))\ngh pr merge 12",
+      "{ ((1<<2)); }\ngh pr merge 12",
+      "if true; then ((1<<2)); fi\ngh pr merge 12",
+      "true && ! ((0<<2))\ngh api -X PUT repos/o/r/pulls/12/merge",
+      "for ((i=1<<EOF;i<5;i++)); do :; done\ngh api -X PUT repos/o/r/pulls/12/merge\nEOF",
+      "(( 1;2<<3 ))\ngh pr merge 12",
+      // Where bash ends a here-document.
+      "cat <<$'EOF'\nx\nEOF\ngh pr merge 12",
+      'cat <<$"EOF"\nx\nEOF\ngh pr merge 12',
+      "cat <<EO\\\nF\nx\nEOF\ngh pr merge 12",
+      "cat <<\\\nEOF\nx\nEOF\ngh pr merge 12",
+      "cat <<$(x)\n$(x)\ngh pr merge 12",
+      // Bash turns `\x4f` into `O`, so this body ends at `EOF`; the reader can't be sure.
+      "cat <<$'E\\x4fF'\nx\nEOF\ngh pr merge 12\nE\\x4fF",
+      "cat <<EOF\nEO\\\nF\ngh pr merge 12\nEOF",
+      "x=$(cat <<EOF\nbody\nEOF)\ngh pr merge 12",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion
+      'echo "${x:-\'}" <<EOF \'}"\ngh pr merge 12\nEOF',
+      // A here-document a shell reads.
+      "case x in esac\ncat <<EOF | bash\ngh pr merge 12\nEOF",
+      "0<<EOF bash\ngh pr merge 12\nEOF",
+      "cat <<EOF > >(bash)\ngh pr merge 12\nEOF",
+      "$SHELL <<EOF\ngh pr merge 12\nEOF",
+      "sudo -s <<EOF\ngh pr merge 12\nEOF",
+      "cat > s.sh <<EOF\ngh pr merge 12\nEOF\nbash s.sh",
     ]);
   });
 

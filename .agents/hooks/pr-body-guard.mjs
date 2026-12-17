@@ -197,8 +197,9 @@ const createCalls = (command, depth = 0) => {
   }
   const found = [];
   // This guard reads a `bash -c` script itself (with its own quoting check), so the shell reader's
-  // copy of it is left out.
-  for (const { words } of splitCommands(text, { scripts: false })) {
+  // copy of it is left out, and it reads each here-document body as the PR body it is, never as
+  // commands (the reader's line-by-line second reading is for the guards that stop writes).
+  for (const { words } of splitCommands(text, { scripts: false, lines: false })) {
     const { name, args: all } = commandOf(words);
     const args = name === "gh" ? pastRepoFlag(all) : all;
     if (name === "gh" && args[0] === "pr" && CREATE.has(args[1])) {

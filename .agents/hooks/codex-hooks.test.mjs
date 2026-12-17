@@ -445,6 +445,32 @@ describe("Codex shell calls (Bash)", () => {
       "allow",
     );
     assert.equal(shell(`popd && ${evil}`, stepWorktree), "deny");
+    // `dirs -c` empties the stack: the popd after it fails, so apply_patch runs on main.
+    assert.equal(shell(`pushd ${onMain}; dirs -c; popd; ${evil}`, stepWorktree), "deny");
+  });
+
+  it("hides no apply_patch behind a here-document it can't be sure of (PR #1121 Review B)", () => {
+    // Bash runs `apply_patch < change.patch` in each; the patch is in a file, so the hook denies.
+    for (const before of [
+      "for ((i=1<<2;i<5;i++)); do :; done\n",
+      "if ((1<<2)); then :; fi\n",
+      "(( 1;2<<3 ))\n",
+      "cat <<$'EOF'\nx\nEOF\n",
+      "cat <<EO\\\nF\nx\nEOF\n",
+      "cat <<$(x)\n$(x)\n",
+      "x=$(cat <<EOF\nbody\nEOF)\n",
+    ]) {
+      assert.equal(shell(`${before}apply_patch < change.patch`, onFeature), "deny", before);
+    }
+    for (const command of [
+      "cat <<EOF\nEO\\\nF\napply_patch < change.patch\nEOF",
+      "case x in esac\ncat <<EOF | bash\napply_patch < change.patch\nEOF",
+      "0<<EOF bash\napply_patch < change.patch\nEOF",
+      "cat <<EOF > >(bash)\napply_patch < change.patch\nEOF",
+      "$SHELL <<EOF\napply_patch < change.patch\nEOF",
+    ]) {
+      assert.equal(shell(command, onFeature), "deny", command);
+    }
   });
 
   it("denies a Bash call with no command the guards can read", () => {

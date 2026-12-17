@@ -167,6 +167,48 @@ describe("splitCommands", () => {
     );
   });
 
+  it("ends here-documents where bash 5.3 ends them (PR #1121 Review B round 1)", () => {
+    const docs = (command) => splitCommands(command).flatMap((s) => s.heredocs);
+    const eof = { delimiter: "EOF", quoted: true, body: "x", closed: true };
+    assert.deepEqual(docs("cat <<$'EOF'\nx\nEOF"), [eof]);
+    assert.deepEqual(docs('cat <<$"EOF"\nx\nEOF'), [eof]);
+    // An expansion in a delimiter is its text, not expanded.
+    assert.deepEqual(docs("cat <<$(x)\nx\n$(x)"), [{ ...eof, delimiter: "$(x)", quoted: false }]);
+    // A line continuation is no part of the delimiter, and joins an unquoted body's lines.
+    assert.deepEqual(docs("cat <<EO\\\nF\nx\nEOF"), [{ ...eof, quoted: false }]);
+    assert.deepEqual(docs("cat <<EOF\nEO\\\nF\nrm y\nEOF"), [
+      { delimiter: "EOF", quoted: false, body: "", closed: true },
+    ]);
+    // Inside `$( )`, a line such as `EOF)` ends the body and the substitution.
+    assert.deepEqual(docs("x=$(cat <<EOF\nx\nEOF)\nrm y"), [{ ...eof, quoted: false }]);
+    // `((` after a reserved word, `!`, `time` or `for` is arithmetic, with no here-document.
+    for (const command of [
+      "if ((1<<2)); then :; fi",
+      "! ((1<<2))",
+      "for ((i=1<<2;;)); do :; done",
+    ]) {
+      assert.deepEqual(docs(command), [], command);
+    }
+    assert.deepEqual(splitCommands("(( 1;2<<3 ))")[0].words, ["(( 1;2<<3 ))"]);
+    // `case x in esac` closes the case, so the `|` after it is a pipe.
+    assert.deepEqual(
+      splitCommands("case x in esac\necho rm y | bash").map((s) => s.words.join(" ")),
+      ["case x in esac", "echo rm y", "rm y", "bash"],
+    );
+  });
+
+  it("also reads every line as a command when it is not sure of a here-document", () => {
+    const read = (command) => splitCommands(command).map((s) => s.words.join(" "));
+    // A body that never closes.
+    assert.deepEqual(read("cat <<EOF\nrm y"), ["cat", "cat << EOF", "rm y"]);
+    // A shell the reader can't see the input of.
+    assert.ok(read("cat <<'EOF' > >(bash)\nrm y\nEOF").includes("rm y"));
+    assert.ok(read("cat > s.sh <<'EOF'\nrm y\nEOF\nbash s.sh").includes("rm y"));
+    // A shell whose input it read is followed, and a `-c` script is read: one reading.
+    assert.deepEqual(read("bash <<'EOF'\nrm y\nEOF"), ["bash", "rm y"]);
+    assert.deepEqual(read("bash -c true; cat <<'EOF'\nrm y\nEOF"), ["bash -c true", "true", "cat"]);
+  });
+
   it("refuses to read a command nested deeper than it follows", () => {
     let command = "ls";
     for (let i = 0; i < 20; i++) command = `echo "$(${command})"`;
@@ -260,6 +302,25 @@ describe("walkCommands", () => {
     assert.deepEqual(dirs("pushd +1 && y"), [repo, UNKNOWN_FOLDER]);
     // A pushd that fails pushes nothing; the popd after it fails too and stays where it was.
     assert.deepEqual(dirs("pushd nope; popd; y"), [repo, UNKNOWN_FOLDER, repo]);
+    // A pushd in a pipe pushes nothing, and `dirs -c` empties the stack.
+    assert.deepEqual(dirs("pushd a | cat; popd; y"), [
+      repo,
+      UNKNOWN_FOLDER,
+      UNKNOWN_FOLDER,
+      UNKNOWN_FOLDER,
+    ]);
+    assert.deepEqual(dirs("pushd a; dirs -c; popd; y"), [repo, a, a, UNKNOWN_FOLDER]);
+  });
+
+  it("walks the line-by-line reading too when it is not sure, never certain of a cd there", () => {
+    // The body never closes: bash runs nothing after it, but the guards read each line anyway.
+    const walked = walkCommands("cat <<X\ncd a\ny", repo);
+    assert.deepEqual(
+      walked.map(({ words }) => words.join(" ")),
+      ["cat", "cat << X", "cd a", "y"],
+    );
+    assert.equal(walked[3].dir, a);
+    assert.deepEqual(walked[3].others, [repo]);
   });
 
   it("reads a folder whose real name has brackets as a folder, not a glob", () => {
@@ -307,6 +368,11 @@ describe("protect-intent", () => {
     `cat <<'EOF' | sh\nrm ${intent}\nEOF`,
     `echo "$(rm ${intent})"`,
     `pushd apps/tower-poc && rm -rf intent`,
+    // PR #1121 Review B round 1: a here-document the reader misread hid the rm.
+    `for ((i=1<<2;i<5;i++)); do :; done\nrm ${intent}`,
+    `cat <<$'EOF'\nx\nEOF\nrm ${intent}`,
+    `x=$(cat <<EOF\nbody\nEOF)\nrm ${intent}`,
+    `case x in esac\ncat <<EOF | sh\nrm ${intent}\nEOF`,
   ]);
   cases("protect-intent", shell, ALLOWED, [
     `cat ${intent}`,
@@ -323,6 +389,9 @@ describe("protect-intent", () => {
     `git commit -F - <<'EOF'\nrm ${intent}\nEOF`,
     `cat > /tmp/notes.md <<EOF\necho x > ${intent}\nEOF`,
     `pushd apps/tower-poc && popd && rm -rf intent-notes`,
+    // `>` inside `[[ ]]` compares strings, also after `if` or `!`; it writes no file.
+    `[[ $x > ${intent} ]] && echo newer`,
+    `if [[ $x > ${intent} ]]; then echo newer; fi`,
   ]);
 });
 
@@ -945,6 +1014,11 @@ describe("worktree-guard and hooks inside a step worktree", () => {
   cases("worktree-guard", inMine, BLOCKED, [
     "pushd ../../../Repo && echo x > evil.md",
     "pushd src; pushd ../../../../Repo; popd; popd; cd ../../../Repo && rm notes.txt",
+    // A popd in a pipe runs in a subshell; `dirs -c` empties the stack, so the popd after it
+    // fails; a pushd that may have failed leaves popd unsure where it lands.
+    "pushd ../../../Repo; popd | cat; echo x > evil.md",
+    "pushd ../../../Repo; dirs -c; popd; echo x > evil.md",
+    "pushd src && pushd nope; popd; echo x > ../evil.md",
     "echo x > ../app-b/src/a.ts",
     "cp src/a.ts ../../../Repo/a.ts",
     "cd ../../../Repo && rm notes.txt",
