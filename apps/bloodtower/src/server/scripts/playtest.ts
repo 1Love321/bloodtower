@@ -472,14 +472,31 @@ export const playtestUrls = (port: number, lan: string | undefined, screenId: bo
   };
 };
 
+/** `{name}` or `{name}?query`: the query is merged into the URL, not glued on. */
+const URL_SLOT = /\{(base|home|board|join)\}(\?[^\s)]*)?/g;
+
 export const fillUrls = (text: string, urls: Urls) =>
-  text
-    .replaceAll("{base}", urls.base)
-    .replaceAll("{home}", urls.home)
-    .replaceAll("{board}", urls.board)
-    .replaceAll("{join}", urls.join)
+  text.replace(URL_SLOT, (_match, name: keyof Urls, query?: string) => {
+    const base = urls[name];
+    if (!query || !base.includes("?")) return `${base}${query ?? ""}`;
     // `{board}?debug=1` after a stamped board URL: one query string, not two.
-    .replaceAll("?screenId=1?", "?screenId=1&");
+    const url = new URL(base);
+    for (const [key, value] of new URLSearchParams(query)) url.searchParams.append(key, value);
+    return url.href;
+  });
+
+/** Where the screen ID badge comes from, for the results file and the console (#1101). */
+export type ScreenIdSource = "built" | "skipped" | "running";
+
+export const screenIdNote = (screenId: boolean, source: ScreenIdSource): string => {
+  if (source === "built") {
+    return screenId ? "on (build with BT_SCREEN_STAMP=1)" : "off (--no-screen-id)";
+  }
+  const why = source === "running" ? "the host was already running" : "the build was skipped";
+  return screenId
+    ? `?screenId=1 on the URLs; ${why}, so only pages opened with that URL are sure to show it (the badge on the iPad depends on how the web UI was last built)`
+    : `off for the URLs (--no-screen-id); ${why}, so a stamped build would still show it everywhere`;
+};
 
 /** Index of the first check without an answer, or checks.length when all are answered. */
 export const nextUnanswered = (checks: readonly Check[], answers: Results["answers"]) => {
@@ -687,9 +704,7 @@ const main = async (args: Args) => {
   const running = await health(port);
   if (running) {
     results.setup.server = `already running on port ${port}`;
-    results.setup.screenId = args.screenId
-      ? "?screenId=1 on the URLs below; a host built without BT_SCREEN_STAMP=1 shows it only on pages opened with that URL"
-      : "off (--no-screen-id)";
+    results.setup.screenId = screenIdNote(args.screenId, "running");
     results.setup.health = running;
   } else if (!args.server) {
     console.error(`No host answers on port ${port}. Start it, or drop --no-server.`);
@@ -733,9 +748,7 @@ const main = async (args: Args) => {
     }
     results.setup.server = `started by playtest on port ${port}${results.tower ? " with TOWER_URL" : " (mock tower)"}; log ${relative(REPO_ROOT, logFile)}`;
     results.setup.health = body;
-    results.setup.screenId = args.screenId
-      ? "on (build with BT_SCREEN_STAMP=1)"
-      : "off (--no-screen-id)";
+    results.setup.screenId = screenIdNote(args.screenId, args.build ? "built" : "skipped");
   }
   save();
 
@@ -753,9 +766,11 @@ const main = async (args: Args) => {
     );
     if (results.tower) console.log("Tower:       tower-poc must be running on port 4747.");
     console.log(
-      args.screenId
+      args.screenId && results.setup.screenId?.startsWith("on")
         ? "Screen ID:   on. Every screen shows a corner badge (screen#variant) on the TV and the iPad. Quote it in your notes."
-        : "Screen ID:   off (--no-screen-id). Add ?screenId=1 to a page URL to see it.",
+        : args.screenId
+          ? "Screen ID:   on for the URLs above (screen#variant). This build was not made by playtest, so the iPad may show no badge: add ?screenId=1 to its URL. Quote it in your notes."
+          : "Screen ID:   off (--no-screen-id). Add ?screenId=1 to a page URL to see it.",
     );
     if (!args.resume) {
       results.setup.board = (

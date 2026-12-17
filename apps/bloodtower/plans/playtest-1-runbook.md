@@ -14,6 +14,7 @@ Bob runs one step per branch in Claude Code on the Mac. Update **Status** and **
 - Board viewports are 1024×594, 1180×820, 1920×1080 **and 3840×2160** (Bob's TV). Device viewports are iPad landscape and portrait (1180×820, 820×1180) and a phone (390×844).
 - Do not break camera tracks (#78), audio layers (#83), the visual layer (#99, #105), flash safety (no more than 3 brightness jumps a second) or reduced motion.
 - Keep the playtest script in step: when a step changes what a check in `src/server/scripts/playtest.ts` expects, update that check and its test in the same PR.
+- Quote the screen ID in every playtest note, with the surface (TV or iPad). `pnpm playtest` turns the badge on (`--no-screen-id` to skip it); the other ways are in the README's [Screen ID badge](../README.md#screen-id-badge-for-playtest-feedback) section.
 
 ## Playtest items
 
