@@ -18,8 +18,9 @@
 // is guarded from both: worktree-guard then still knows which worktree the session is bound to.
 // A shell command that runs `apply_patch` (Codex may send `cd <dir> && apply_patch <<'EOF'` as Bash)
 // is also turned into those calls, from every folder the command may run it in, and guarded with the
-// shell guards; a patch there that the adapter can't read denies. A here-document body line that
-// starts with `apply_patch` (a commit message, a PR comment) is text, not a command.
+// shell guards; a patch there that the adapter can't read denies. The command is read with lib.mjs's
+// shell reader, the one every shell guard uses: a here-document body line that starts with
+// `apply_patch` (a commit message, a PR comment) is text, not a command, unless a shell reads it.
 // Every guard runs on every call, in parallel (at most 8 at a time); the first denial in guard order
 // is reported. One run takes at most MAX_CALLS calls, so a big patch stays inside the hook timeout.
 // Both fail closed: a missing guards.json or guard file, a guard that crashes or exits non-zero,
@@ -286,150 +287,25 @@ export const codexPatchPayloads = (input) => {
 };
 
 const PATCH_COMMANDS = new Set(["apply_patch", "applypatch"]);
-const SHELLS = /^(ba|da|k|z)?sh$/;
 
 /**
- * The here-document delimiter starting at `i` (past `<<` or `<<-` and any blanks), with quotes and
- * backslashes removed as the shell removes them: `{ word, end }`, or undefined when there is none.
+ * The folders a shell command may run `apply_patch` in, read with lib.mjs's shell reader, which
+ * follows `cd`, `pushd`/`popd` and the scripts the command runs (`sh -c '<script>'`, a shell fed a
+ * here-document). With `bodies` false a here-document body is text; with true, `<<` is read as a word
+ * and every line as a command, as it was before here-documents were understood.
  */
-const heredocWord = (command, i) => {
-  let word = "";
-  let j = i;
-  while (j < command.length && !/[ \t\n;&|<>()]/.test(command[j])) {
-    const char = command[j];
-    if (char === "'" || char === '"') {
-      const close = command.indexOf(char, j + 1);
-      if (close === -1) return undefined;
-      word += command.slice(j + 1, close);
-      j = close + 1;
-    } else if (char === "\\" && j + 1 < command.length) {
-      word += command[j + 1];
-      j += 2;
-    } else {
-      word += char;
-      j++;
-    }
-  }
-  return word === "" ? undefined : { word, end: j };
-};
-
-/**
- * `command` without its here-document bodies: each body and its closing delimiter line is dropped,
- * so a body line such as `apply_patch is the tool` in a commit message is not read as a command.
- * `<<` inside quotes, a comment, `(( ))` or `$[ ]` arithmetic, `${ }` or backticks starts no
- * here-document, and `<<<` is a here-string (its word is no delimiter). `<<-` lets the delimiter
- * line start with tabs, as in the shell. Only a blank, tab or newline ends the delimiter word, so
- * with CRLF line ends the word and its closing line both end in `\r`. A body with no closing line
- * runs to the end, as in the shell. A body fed to a shell (`bash <<EOF`) is a script, so it is
- * kept, read the same way. `apply_patch<<EOF` gets a space before the `<<`, so the command word
- * reads as `apply_patch`.
- */
-export const withoutHeredocBodies = (command) => {
-  let out = "";
-  let pending = [];
-  let arithmetic = 0;
-  // Open `${`, `$[` and backticks, innermost last, by the character that closes each.
-  const nested = [];
-  // Where the current simple command starts in `out`, to tell whether a shell reads the body.
-  let commandStart = 0;
-  let i = 0;
-  while (i < command.length) {
-    const char = command[i];
-    const wordStart = i === 0 || /[ \t\n;&|()]/.test(command[i - 1]);
-    const closer = nested.at(-1);
-    let next = i + 1;
-    if (char === "\\") {
-      next = Math.min(i + 2, command.length);
-    } else if (char === "'") {
-      const close = command.indexOf("'", i + 1);
-      next = close === -1 ? command.length : close + 1;
-    } else if (char === '"') {
-      next = i + 1;
-      while (next < command.length && command[next] !== '"') next += command[next] === "\\" ? 2 : 1;
-      next = Math.min(next + 1, command.length);
-    } else if (char === "#" && wordStart) {
-      const eol = command.indexOf("\n", i);
-      next = eol === -1 ? command.length : eol;
-    } else if (char === "(" && command[i + 1] === "(") {
-      arithmetic++;
-      next = i + 2;
-    } else if (char === ")" && command[i + 1] === ")" && arithmetic > 0) {
-      arithmetic--;
-      next = i + 2;
-    } else if (char === "$" && (command[i + 1] === "{" || command[i + 1] === "[")) {
-      nested.push(command[i + 1] === "{" ? "}" : "]");
-      next = i + 2;
-    } else if (char === "`") {
-      if (closer === "`") nested.pop();
-      else nested.push("`");
-    } else if ((char === "{" && closer === "}") || (char === "[" && closer === "]")) {
-      nested.push(closer);
-    } else if (char === closer) {
-      nested.pop();
-    } else if (char === "<" && command[i + 1] === "<" && arithmetic === 0 && !closer) {
-      const tabs = command[i + 2] === "-";
-      let j = i + (tabs ? 3 : 2);
-      while (command[j] === " " || command[j] === "\t") j++;
-      const delimiter = heredocWord(command, j);
-      if (delimiter) {
-        const words = out.slice(commandStart).trim().split(/\s+/);
-        while (/^([{!]|then|do|else|elif|if|while|until)$/.test(words[0] ?? "")) words.shift();
-        const script = SHELLS.test(shellReader?.commandOf(words).name ?? "");
-        pending.push({ word: delimiter.word, tabs, script });
-        out += ` ${command.slice(i, delimiter.end)}`;
-        i = delimiter.end;
-        continue;
-      }
-      next = i + 2;
-    } else if (char === "\n" && pending.length > 0) {
-      out += "\n";
-      i++;
-      for (const doc of pending) {
-        const body = [];
-        while (i < command.length) {
-          const eol = command.indexOf("\n", i);
-          const line = command.slice(i, eol === -1 ? command.length : eol);
-          i = eol === -1 ? command.length : eol + 1;
-          if ((doc.tabs ? line.replace(/^\t+/, "") : line) === doc.word) break;
-          body.push(line);
-        }
-        if (doc.script && body.length > 0) out += `${withoutHeredocBodies(body.join("\n"))}\n`;
-      }
-      pending = [];
-      commandStart = out.length;
-      continue;
-    }
-    if (/[;&|()\n]/.test(char)) commandStart = out.length + 1;
-    out += command.slice(i, next);
-    i = next;
-  }
-  return out;
-};
-
-/**
- * The folders a shell command may run `apply_patch` in, following `cd` and `sh -c '<script>'`.
- * With `bodies` false, here-document bodies are skipped first; with true, every line is read as a
- * command, as it was before here-documents were understood.
- */
-const patchFolders = (command, cwd, bodies, depth = 0) => {
+const patchFolders = (command, cwd, bodies) => {
   if (!shellReader) throw new Error("lib.mjs could not be loaded to read the shell command");
   const { commandOf, UNKNOWN_FOLDER, walkCommands } = shellReader;
   const folders = [];
-  const read = bodies ? command : withoutHeredocBodies(command);
-  for (const { words, dir, others, unreadable } of walkCommands(read, cwd)) {
-    const { name, args } = commandOf(words);
-    if (PATCH_COMMANDS.has(name)) {
-      if (unreadable || dir === UNKNOWN_FOLDER) {
-        throw new Error("apply_patch runs in a folder only the shell knows");
-      }
-      folders.push(dir, ...others);
+  for (const { words, dir, others, unreadable } of walkCommands(command, cwd, {
+    heredocs: !bodies,
+  })) {
+    if (!PATCH_COMMANDS.has(commandOf(words).name)) continue;
+    if (unreadable || dir === UNKNOWN_FOLDER) {
+      throw new Error("apply_patch runs in a folder only the shell knows");
     }
-    const flag = args.findIndex((word) => /^-[a-z]*c$/.test(word));
-    const script = flag === -1 ? undefined : args[flag + 1];
-    if (SHELLS.test(name) && typeof script === "string" && depth < 3) {
-      const from = dir === UNKNOWN_FOLDER ? cwd : dir;
-      folders.push(...patchFolders(script, from, bodies, depth + 1));
-    }
+    folders.push(dir, ...others);
   }
   return [...new Set(folders.map((folder) => resolve(cwd || ".", folder)))];
 };

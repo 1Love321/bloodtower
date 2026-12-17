@@ -101,100 +101,756 @@ export const textAfter = (input, before) => {
   );
 };
 
+// ---------------------------------------------------------------------------------------------
+// The shell reader. Every guard that reads a shell command reads it through `splitCommands` (or
+// `walkCommands`, which follows `cd` on top of it), so they all agree on what the command runs.
+// It reads the command the way bash parses it, as far as a guard needs: quotes (`'…'`, `"…"`,
+// `$'…'`, `$"…"`), backslashes, comments, `$( )`, backticks, `<( )` and `>( )`, `${ }`, `$(( ))`,
+// `(( ))`, `$[ ]`, array subscripts in assignments (`a[1<<2]=x`), `case` patterns and
+// here-documents (quoted or not, `<<-`, CRLF line ends, several on one line, one opened inside a
+// `$( )` and read after its line). Best effort: it reads the command, it does not run it.
+//
+// A command substitution, process substitution or backtick runs commands, so their commands are
+// segments too, each in a subshell scope of its own. So is a script another command runs: a shell's
+// `-c` script, `eval`'s arguments (in the same scope, as `eval` runs in the same shell), a
+// here-document or here-string a shell reads (`bash <<EOF`, `timeout 5 bash <<EOF`,
+// `{ bash; } <<EOF`, `<<EOF bash`, `cat <<EOF | bash`, `source /dev/stdin <<EOF`), `echo`/`printf`
+// piped to a shell, and anything a substitution prints where a shell runs it (`bash -c "$( )"`,
+// `bash <( )`, `eval "$( )"`, `$( )` as the command name). A here-document body that only feeds
+// text to a command (`git commit -F - <<'EOF'`) is not a command, but `$( )` and backticks in an
+// unquoted one run, so they are read as commands too.
+// ---------------------------------------------------------------------------------------------
+
+/** Shells that run a script: from `-c`, from stdin, or from a here-document. */
+export const SHELL_NAME = /^(ba|da|k|mk|z|rba|a)?sh$/;
+const isShell = (name) => SHELL_NAME.test(name);
+/** Builtins that run a script file in the current shell, such as `/dev/stdin`. */
+const SOURCES = new Set(["source", "."]);
+/** Commands whose arguments are text a shell runs when their output is piped to one. */
+const PRINTERS = new Set(["echo", "printf"]);
+
+const ASSIGNMENT = /^[A-Za-z_]\w*(\[[^\]]*\])?\+?=/;
+const IDENTIFIER = /^[A-Za-z_]\w*$/;
+// Reserved words that come before the command they introduce.
+const LEADING_KEYWORDS = new Set(["!", "{", "if", "then", "else", "elif", "do", "while", "until"]);
+// Reserved words that end a compound command, and the word that opens each.
+const GROUP_CLOSERS = new Map([
+  ["}", "{"],
+  ["fi", "if"],
+  ["done", "do"],
+  ["esac", "case"],
+]);
+const GROUP_OPENERS = new Set(GROUP_CLOSERS.values());
+// Commands that run the command after them. Each maps to its options that take the next word as a
+// value; `timeout` also takes a duration before the command, and `chrt` a priority.
+const WRAPPERS = new Map([
+  ["env", new Set(["-u", "--unset", "-C", "--chdir", "-S", "--split-string"])],
+  ["sudo", new Set(["-u", "--user", "-g", "--group", "-C", "-D", "-h", "-p", "-r", "-t", "-U"])],
+  ["doas", new Set(["-u", "-C"])],
+  ["timeout", new Set(["-k", "--kill-after", "-s", "--signal"])],
+  [
+    "xargs",
+    new Set(["-a", "-d", "-E", "-e", "-I", "-i", "-L", "-l", "-n", "-P", "-s", "--arg-file"]),
+  ],
+  ["nice", new Set(["-n", "--adjustment"])],
+  ["ionice", new Set(["-c", "-n", "-p", "-P", "-u"])],
+  ["stdbuf", new Set(["-i", "-o", "-e"])],
+  ["chrt", new Set()],
+  ["setsid", new Set()],
+  ["nohup", new Set()],
+  ["time", new Set(["-f", "-o"])],
+  ["command", new Set()],
+  ["builtin", new Set()],
+  ["exec", new Set(["-a"])],
+]);
+
 /**
- * Splits a shell command into simple commands at `;`, `&`, `|`, newlines and parentheses.
- * Each has its words (quotes removed), its output redirect targets, the separator that ended it
- * (`end`) and the subshells it sits in (`scope`). Best effort, not a full parser.
+ * The command name and its arguments, past assignments like `FOO=1`, reserved words like `then`
+ * and wrappers like `sudo -u bob` or `timeout -k 5 60`. `command -v x` only looks `x` up, so its
+ * name stays `command`.
  */
-export const splitCommands = (command) => {
-  const segments = [];
-  let words = [];
-  let redirects = [];
-  let word = "";
-  let hasWord = false;
-  let expectRedirectTarget = false;
-  // One id per open parenthesis, so a reader can tell when a subshell has closed.
-  let scope = [];
-  let scopes = 0;
-
-  const endWord = () => {
-    if (!hasWord) return;
-    if (expectRedirectTarget) {
-      redirects.push(word);
-      expectRedirectTarget = false;
-    } else {
-      words.push(word);
-    }
-    word = "";
-    hasWord = false;
-  };
-  const endSegment = (end = "") => {
-    endWord();
-    if (words.length > 0 || redirects.length > 0) segments.push({ words, redirects, end, scope });
-    words = [];
-    redirects = [];
-    expectRedirectTarget = false;
-  };
-
-  for (let i = 0; i < command.length; i++) {
-    const char = command[i];
-    if (char === "\\" && i + 1 < command.length) {
-      word += command[++i];
-      hasWord = true;
-    } else if (char === "'") {
-      const close = command.indexOf(char, i + 1);
-      const end = close === -1 ? command.length : close;
-      word += command.slice(i + 1, end);
-      hasWord = true;
-      i = end;
-    } else if (char === '"') {
-      // Inside double quotes a backslash still escapes the next character, as in `\"`.
-      for (i++; i < command.length && command[i] !== '"'; i++) {
-        if (command[i] === "\\" && i + 1 < command.length) i++;
-        word += command[i];
-      }
-      hasWord = true;
-    } else if (char === ">" || (char === "&" && command[i + 1] === ">")) {
-      // Drop a file-descriptor number glued to the operator, as in `2>`.
-      if (hasWord && /^\d+$/.test(word)) {
-        word = "";
-        hasWord = false;
-      }
-      endWord();
-      if (char === "&") i++;
-      if (command[i + 1] === ">") i++;
-      if (command[i + 1] === "&") {
-        // `>&1` duplicates a descriptor. It names no file.
-        i++;
-        while (/[\d-]/.test(command[i + 1] ?? "")) i++;
-      } else {
-        expectRedirectTarget = true;
-      }
-    } else if (";&|\n()".includes(char)) {
-      const doubled = (char === "&" || char === "|") && command[i + 1] === char;
-      endSegment(doubled ? char + char : char);
-      if (doubled) i++;
-      if (char === "(") scope = [...scope, ++scopes];
-      if (char === ")") scope = scope.slice(0, -1);
-    } else if (/\s/.test(char)) {
-      endWord();
-    } else {
-      word += char;
-      hasWord = true;
-    }
-  }
-  endSegment();
-  return segments;
-};
-
-const WRAPPERS = new Set(["sudo", "env", "command", "time", "nohup", "exec", "builtin"]);
-
-/** The command name and its arguments, past env assignments like `FOO=1` and wrappers like `sudo`. */
 export const commandOf = (words) => {
   let i = 0;
-  while (i < words.length && (/^[A-Za-z_]\w*=/.test(words[i]) || WRAPPERS.has(words[i]))) i++;
-  const name = (words[i] ?? "").split("/").pop();
-  return { name, args: words.slice(i + 1) };
+  for (;;) {
+    while (i < words.length && (ASSIGNMENT.test(words[i]) || LEADING_KEYWORDS.has(words[i]))) i++;
+    const name = (words[i] ?? "").split("/").pop();
+    const valued = WRAPPERS.get(name);
+    if (!valued || (name === "command" && /^-[pvV]*[vV]/.test(words[i + 1] ?? ""))) {
+      return { name, args: words.slice(i + 1) };
+    }
+    i++;
+    while (i < words.length && words[i].startsWith("-") && words[i] !== "--") {
+      i += valued.has(words[i]) ? 2 : 1;
+    }
+    if (words[i] === "--") i++;
+    if ((name === "timeout" || name === "chrt") && i < words.length) i++;
+  }
+};
+
+/** How deep substitutions and nested scripts may go before the reader gives up (and the guard denies). */
+const MAX_DEPTH = 12;
+
+const BLANK = /[ \t]/;
+// Characters that end an unquoted word.
+const METACHAR = /[ \t\n;&|()<>]/;
+
+/**
+ * Reads one source text (a command, a backtick's text or a here-document body). `ctx` is shared by
+ * every reader of one `splitCommands` call: `ids` numbers the scopes, `depth` limits nesting, and
+ * `heredocs` and `scripts` are its options.
+ */
+class Reader {
+  constructor(src, ctx) {
+    this.src = src;
+    this.ctx = ctx;
+  }
+
+  /** A new subshell scope inside `scope`. */
+  scopeIn(scope) {
+    return [...scope, ++this.ctx.ids];
+  }
+
+  /** Runs `read` one level deeper, refusing past MAX_DEPTH so a guard denies instead of guessing. */
+  deeper(read) {
+    if (this.ctx.depth >= MAX_DEPTH) {
+      throw new Error("the command nests substitutions or scripts too deeply to read");
+    }
+    this.ctx.depth++;
+    try {
+      return read();
+    } finally {
+      this.ctx.depth--;
+    }
+  }
+
+  /**
+   * Reads a list of commands from `start` until `stop` (`)` for `$( )` and `<( )`, else the end).
+   * Returns `{ segments, end, pending }`: `end` is past the closing `)`, and `pending` holds the
+   * here-documents opened on the last line, whose bodies the enclosing list reads after its line.
+   * `scriptOut` is true when a shell runs what this list prints.
+   */
+  list(start, stop, baseScope, scriptOut) {
+    const { src } = this;
+    const out = [];
+    const own = [];
+    let scope = baseScope;
+    let parens = 0;
+    let seg = { words: [], redirects: [], heredocs: [] };
+    let word = "";
+    let hasWord = false;
+    let target = false;
+    let pending = [];
+    let cases = 0;
+    let pattern = false;
+    let i = start;
+
+    const endWord = () => {
+      if (!hasWord) return;
+      if (target) {
+        seg.redirects.push(word);
+        target = false;
+      } else if (pattern && seg.words.length === 0 && word === "esac") {
+        // `;; esac` closes the case.
+        cases--;
+        pattern = false;
+        seg.words.push(word);
+      } else {
+        if (word === "in" && !pattern) {
+          // `case <word> in`: patterns follow, each ended by `)`.
+          const { name, args } = commandOf(seg.words);
+          if (name === "case" && args.length === 1) {
+            cases++;
+            pattern = true;
+          }
+        }
+        seg.words.push(word);
+      }
+      word = "";
+      hasWord = false;
+    };
+    const endSegment = (end) => {
+      endWord();
+      target = false;
+      if (seg.words.length > 0 || seg.redirects.length > 0 || seg.heredocs.length > 0) {
+        seg.end = end;
+        seg.scope = scope;
+        out.push(seg);
+        own.push(seg);
+      }
+      seg = { words: [], redirects: [], heredocs: [] };
+    };
+    // A substitution that starts here: does a shell run what it prints?
+    const printsScript = () => {
+      if (scriptOut) return true;
+      const { name } = commandOf(seg.words);
+      if (isShell(name) || name === "eval" || SOURCES.has(name)) return true;
+      // As the command name (`$(echo x) args`), what it prints is the command that runs.
+      return name === "" && !target && !ASSIGNMENT.test(word);
+    };
+    const add = (read) => {
+      const found = read(printsScript(), scope);
+      out.push(...found.segments);
+      word += found.text;
+      hasWord = true;
+      return found.end;
+    };
+
+    while (i < src.length) {
+      const char = src[i];
+      const next = src[i + 1];
+      const inTest = seg.words[0] === "[[" && !seg.words.includes("]]");
+      if (char === "\\" && next === "\n") {
+        i += 2;
+      } else if (char === "\\") {
+        word += next ?? "";
+        hasWord = true;
+        i += 2;
+      } else if (char === "'") {
+        const close = src.indexOf("'", i + 1);
+        const end = close === -1 ? src.length : close;
+        word += src.slice(i + 1, end);
+        hasWord = true;
+        i = end + 1;
+      } else if (char === "$" && next === "'") {
+        const { text, end } = this.ansiC(i + 2);
+        word += text;
+        hasWord = true;
+        i = end;
+      } else if (char === '"' || (char === "$" && next === '"')) {
+        i = add((prints, sc) => this.double(i + (char === "$" ? 2 : 1), '"', sc, prints));
+      } else if (char === "$" || char === "`") {
+        const end = this.expansionAt(i);
+        if (end === undefined) {
+          word += char;
+          hasWord = true;
+          i++;
+        } else {
+          i = add((prints, sc) => this.expansion(i, sc, prints));
+        }
+      } else if ((char === "<" || char === ">") && next === "(" && !inTest) {
+        // A process substitution: a word whose commands run in a subshell.
+        endWord();
+        i = add((prints, sc) => this.substitution(i + 2, sc, prints, i));
+        endWord();
+      } else if (char === "#" && !hasWord) {
+        const eol = src.indexOf("\n", i);
+        i = eol === -1 ? src.length : eol;
+      } else if (char === "[" && IDENTIFIER.test(word) && commandOf(seg.words).name === "") {
+        // An array subscript in an assignment (`a[1<<2]=x`) is arithmetic, part of the word.
+        const end = this.balanced(i + 1, "[", "]", scope, false);
+        word += src.slice(i, end);
+        hasWord = true;
+        i = end;
+      } else if (char === "(" && next === "(" && !hasWord && seg.words.length === 0) {
+        // `(( … ))`: an arithmetic command, one word. Falls back to two subshells when it is one.
+        const end = this.arithmetic(i + 2, scope);
+        if (end === undefined) {
+          endSegment("(");
+          scope = this.scopeIn(scope);
+          parens++;
+          i++;
+        } else {
+          word += src.slice(i, end);
+          hasWord = true;
+          i = end;
+        }
+      } else if (char === "<" && next === "<" && src[i + 2] === "<") {
+        endWord();
+        seg.words.push("<<<");
+        i += 3;
+      } else if (char === "<" && next === "<" && !inTest) {
+        endWord();
+        const tabs = src[i + 2] === "-";
+        let j = i + (tabs ? 3 : 2);
+        while (BLANK.test(src[j] ?? "")) j++;
+        const delimiter = this.ctx.heredocs ? this.delimiterAt(j) : undefined;
+        if (delimiter) {
+          const doc = { delimiter: delimiter.word, quoted: delimiter.quoted, tabs, body: "" };
+          doc.closed = false;
+          seg.heredocs.push(doc);
+          pending.push(doc);
+          i = delimiter.end;
+        } else {
+          // Read as text, the way the guards read a command before here-documents were understood.
+          seg.words.push(tabs ? "<<-" : "<<");
+          i = j;
+        }
+      } else if (char === "<" && !inTest) {
+        endWord();
+        if (next === ">") {
+          // `<>` opens the file for reading and writing.
+          target = true;
+          i += 2;
+        } else {
+          seg.words.push("<");
+          i += next === "&" ? 2 : 1;
+        }
+      } else if ((char === ">" || (char === "&" && next === ">")) && !inTest) {
+        // Drop a file-descriptor number glued to the operator, as in `2>`.
+        if (hasWord && /^\d+$/.test(word)) {
+          word = "";
+          hasWord = false;
+        }
+        endWord();
+        let j = i + (char === "&" ? 2 : 1);
+        if (src[j] === ">" || src[j] === "|") j++;
+        if (src[j] === "&") {
+          // `>&1` duplicates a descriptor. It names no file.
+          j++;
+          while (/[\d-]/.test(src[j] ?? "")) j++;
+        } else {
+          target = true;
+        }
+        i = j;
+      } else if (char === ")" && pattern && !(seg.words.length === 0 && word === "esac")) {
+        // The end of a `case` pattern.
+        endSegment(")");
+        pattern = false;
+        i++;
+      } else if (char === "(" && pattern && !hasWord && seg.words.length === 0) {
+        i++;
+      } else if (char === ")" && stop === ")" && parens === 0) {
+        endSegment("");
+        pending.push(...this.ctx.carried.splice(0));
+        return { segments: this.withScripts(out, own, scriptOut), end: i + 1, pending };
+      } else if (";&|\n()".includes(char) && !(pattern && char === "|")) {
+        let end = char;
+        if ((char === "&" || char === "|" || char === ";") && next === char) end = char + char;
+        if (char === ";" && next === "&") end = ";&";
+        if (end === ";;" && src[i + 2] === "&") end = ";;&";
+        if (char === "|" && next === "&") end = "|";
+        endSegment(end);
+        i += end.length + (char === "|" && next === "&" ? 1 : 0);
+        if (char === "(") {
+          scope = this.scopeIn(scope);
+          parens++;
+        } else if (char === ")") {
+          scope = scope.length > baseScope.length ? scope.slice(0, -1) : scope;
+          if (parens > 0) parens--;
+        } else if (end.startsWith(";;") || end === ";&") {
+          if (cases > 0) pattern = true;
+        } else if (char === "\n") {
+          pending.push(...this.ctx.carried.splice(0));
+          if (pending.length > 0) i = this.bodies(pending, i, scope, out);
+          pending = [];
+        }
+      } else if (/\s/.test(char)) {
+        // A CR ends a word here, as it always has for the guards; a delimiter word keeps it.
+        endWord();
+        i++;
+      } else if (char === "|" && pattern) {
+        endWord();
+        i++;
+      } else {
+        word += char;
+        hasWord = true;
+        i++;
+      }
+    }
+    endSegment("");
+    pending.push(...this.ctx.carried.splice(0));
+    return { segments: this.withScripts(out, own, scriptOut), end: src.length, pending };
+  }
+
+  /** Where the expansion at `i` (`$(`, `$((`, `${`, `$[` or a backtick) ends, or undefined. */
+  expansionAt(i) {
+    const { src } = this;
+    if (src[i] === "`") return i;
+    if (src[i] === "$" && "({[".includes(src[i + 1] ?? "\0")) return i;
+    return undefined;
+  }
+
+  /**
+   * The expansion at `i`: `{ text, segments, end }`, `text` being its source as written, which a
+   * guard reads as a word only the shell can work out.
+   */
+  expansion(i, scope, prints, inDouble = false) {
+    const { src } = this;
+    if (src[i] === "`") return this.backtick(i + 1, scope, prints, inDouble);
+    const kind = src[i + 1];
+    if (kind === "(" && src[i + 2] === "(") {
+      const segments = [];
+      const end = this.arithmetic(i + 3, scope, segments);
+      if (end !== undefined) return { text: src.slice(i, end), segments, end };
+    }
+    if (kind === "(") return this.substitution(i + 2, scope, prints, i);
+    const segments = [];
+    const end =
+      kind === "{"
+        ? this.brace(i + 2, scope, segments, inDouble)
+        : this.balanced(i + 2, "[", "]", scope, false, segments);
+    return { text: src.slice(i, end), segments, end };
+  }
+
+  /** `$( … )` or `<( … )` whose commands start at `start`; `from` is where its text starts. */
+  substitution(start, scope, prints, from) {
+    return this.deeper(() => {
+      const inner = this.list(start, ")", this.scopeIn(scope), prints);
+      // A here-document opened inside but not read there is read after the line, as bash does.
+      this.ctx.carried.push(...inner.pending);
+      return { text: this.src.slice(from, inner.end), segments: inner.segments, end: inner.end };
+    });
+  }
+
+  /** A backtick's text from `start`, read as a script of its own once its escapes are removed. */
+  backtick(start, scope, prints, inDouble) {
+    const { src } = this;
+    let text = "";
+    let i = start;
+    while (i < src.length && src[i] !== "`") {
+      const escapable = inDouble ? '$`\\"' : "$`\\";
+      if (src[i] === "\\" && escapable.includes(src[i + 1] ?? "\0")) {
+        text += src[i + 1];
+        i += 2;
+      } else {
+        text += src[i];
+        i++;
+      }
+    }
+    const end = Math.min(i + 1, src.length);
+    const segments = this.deeper(() => this.script(text, this.scopeIn(scope), prints));
+    return { text: src.slice(start - 1, end), segments, end };
+  }
+
+  /** A whole script in its own reader: a backtick's text, a here-document or a `-c` argument. */
+  script(text, scope, prints) {
+    const saved = this.ctx.carried;
+    this.ctx.carried = [];
+    try {
+      const read = new Reader(text, this.ctx).list(0, undefined, scope, prints);
+      // A body never read within this text runs to its end: it is empty.
+      for (const doc of read.pending) doc.closed = false;
+      return read.segments;
+    } finally {
+      this.ctx.carried = saved;
+    }
+  }
+
+  /** `$'…'` from `start`: its text, with `\'` kept as a quote, and where it ends. */
+  ansiC(start) {
+    const { src } = this;
+    let text = "";
+    let i = start;
+    while (i < src.length && src[i] !== "'") {
+      if (src[i] === "\\" && i + 1 < src.length) {
+        text += src[i + 1] === "'" ? "'" : src.slice(i, i + 2);
+        i += 2;
+      } else {
+        text += src[i];
+        i++;
+      }
+    }
+    return { text, end: Math.min(i + 1, src.length) };
+  }
+
+  /**
+   * Double-quoted text from `start` up to `closer` (`"`, or undefined for an unquoted
+   * here-document body, read to the end): `{ text, segments, end }`. A backslash escapes only
+   * `$`, a backtick, `"`, `\` and a newline; `$( )`, `${ }`, `$(( ))`, `$[ ]` and backticks expand.
+   */
+  double(start, closer, scope, prints) {
+    const { src } = this;
+    const segments = [];
+    let text = "";
+    let i = start;
+    while (i < src.length && src[i] !== closer) {
+      const char = src[i];
+      if (char === "\\" && src[i + 1] === "\n") {
+        i += 2;
+      } else if (char === "\\" && '$`"\\'.includes(src[i + 1] ?? "\0")) {
+        text += src[i + 1];
+        i += 2;
+      } else if (this.expansionAt(i) !== undefined) {
+        const found = this.expansion(i, scope, prints, closer === '"');
+        segments.push(...found.segments);
+        text += found.text;
+        i = found.end;
+      } else {
+        text += char;
+        i++;
+      }
+    }
+    return { text, segments, end: Math.min(i + 1, src.length) };
+  }
+
+  /**
+   * `${ … }` from `start`, to the `}` that closes it: bash counts no inner `{`, but skips quotes,
+   * `$( )`, `${ }` and backticks inside. A `#` there is no comment. Returns the index past `}`.
+   */
+  brace(start, scope, segments, inDouble) {
+    const { src } = this;
+    let i = start;
+    while (i < src.length && src[i] !== "}") {
+      const char = src[i];
+      if (char === "\\") {
+        i += 2;
+      } else if (char === "'" && !inDouble) {
+        const close = src.indexOf("'", i + 1);
+        i = close === -1 ? src.length : close + 1;
+      } else if (char === '"') {
+        const found = this.double(i + 1, '"', scope, false);
+        segments.push(...found.segments);
+        i = found.end;
+      } else if (this.expansionAt(i) !== undefined) {
+        const found = this.expansion(i, scope, false, inDouble);
+        segments.push(...found.segments);
+        i = found.end;
+      } else {
+        i++;
+      }
+    }
+    return Math.min(i + 1, src.length);
+  }
+
+  /**
+   * Text from `start` to the `close` that balances `open` (an array subscript or `$[ ]`), skipping
+   * quotes and expansions. Returns the index past `close`.
+   */
+  balanced(start, open, close, scope, prints, segments = []) {
+    const { src } = this;
+    let depth = 0;
+    let i = start;
+    while (i < src.length) {
+      const char = src[i];
+      if (char === close && depth === 0) return i + 1;
+      if (char === open) depth++;
+      else if (char === close) depth--;
+      if (char === "\\") {
+        i += 2;
+      } else if (char === "'") {
+        const end = src.indexOf("'", i + 1);
+        i = end === -1 ? src.length : end + 1;
+      } else if (char === '"') {
+        const found = this.double(i + 1, '"', scope, prints);
+        segments.push(...found.segments);
+        i = found.end;
+      } else if (this.expansionAt(i) !== undefined) {
+        const found = this.expansion(i, scope, prints);
+        segments.push(...found.segments);
+        i = found.end;
+      } else {
+        i++;
+      }
+    }
+    return src.length;
+  }
+
+  /**
+   * Arithmetic from `start` (past `((` or `$((`) to its `))`: the index past it, or undefined when
+   * a lone `)` shows it is a subshell or a command substitution instead.
+   */
+  arithmetic(start, scope, segments = []) {
+    const { src } = this;
+    let depth = 0;
+    let i = start;
+    while (i < src.length) {
+      const char = src[i];
+      if (char === "(") {
+        depth++;
+        i++;
+      } else if (char === ")") {
+        if (depth > 0) {
+          depth--;
+          i++;
+        } else {
+          return src[i + 1] === ")" ? i + 2 : undefined;
+        }
+      } else if (char === "\\") {
+        i += 2;
+      } else if (char === ";") {
+        // Arithmetic has no `;`: this is a command list after all.
+        return undefined;
+      } else if (char === '"') {
+        const found = this.double(i + 1, '"', scope, false);
+        segments.push(...found.segments);
+        i = found.end;
+      } else if (this.expansionAt(i) !== undefined) {
+        const found = this.expansion(i, scope, false);
+        segments.push(...found.segments);
+        i = found.end;
+      } else {
+        i++;
+      }
+    }
+    return src.length;
+  }
+
+  /**
+   * The here-document delimiter word at `i`, with quotes and backslashes removed as the shell
+   * removes them: `{ word, quoted, end }`, or undefined when there is none. Only a blank, a
+   * newline or an operator ends it, so with CRLF line ends it ends in `\r`, as its closing line does.
+   */
+  delimiterAt(i) {
+    const { src } = this;
+    let word = "";
+    let quoted = false;
+    let j = i;
+    while (j < src.length && !METACHAR.test(src[j])) {
+      const char = src[j];
+      if (char === "'" || char === '"') {
+        const close = src.indexOf(char, j + 1);
+        if (close === -1) return undefined;
+        word += src.slice(j + 1, close);
+        quoted = true;
+        j = close + 1;
+      } else if (char === "\\" && j + 1 < src.length) {
+        word += src[j + 1];
+        quoted = true;
+        j += 2;
+      } else {
+        word += char;
+        j++;
+      }
+    }
+    return word === "" ? undefined : { word, quoted, end: j };
+  }
+
+  /**
+   * Reads the bodies of `docs` from `start`, each up to its delimiter line (or to the end, as in the
+   * shell). Commands in an unquoted body's `$( )` and backticks run, so they go into `out`.
+   * Returns where the next line starts.
+   */
+  bodies(docs, start, scope, out) {
+    const { src } = this;
+    let i = start;
+    for (const doc of docs) {
+      const lines = [];
+      doc.closed = false;
+      while (i < src.length) {
+        const eol = src.indexOf("\n", i);
+        const line = src.slice(i, eol === -1 ? src.length : eol);
+        i = eol === -1 ? src.length : eol + 1;
+        const bare = doc.tabs ? line.replace(/^\t+/, "") : line;
+        if (bare === doc.delimiter) {
+          doc.closed = true;
+          break;
+        }
+        lines.push(bare);
+      }
+      doc.body = lines.join("\n");
+      doc.read = true;
+      if (doc.script) {
+        // Fed to a shell, as decided before its body was read (it opened inside a `$( )`).
+        const text = doc.body;
+        out.push(...this.deeper(() => this.script(text, this.scopeIn(scope), false)));
+      }
+      if (!doc.quoted && doc.body !== "") {
+        const reader = new Reader(doc.body, this.ctx);
+        out.push(...this.deeper(() => reader.double(0, undefined, scope, false)).segments);
+      }
+    }
+    return i;
+  }
+
+  /**
+   * `out` with the scripts its commands run inserted after each: what a shell reads from a
+   * here-document, a here-string, a pipe or `-c`, and `eval`'s arguments. `own` is this list's own
+   * commands, in order; `scriptOut` is true when a shell runs everything this list prints.
+   */
+  withScripts(out, own, scriptOut) {
+    if (!this.ctx.scripts) return out;
+    const extra = new Map();
+    for (const [k, seg] of own.entries()) {
+      const scripts = this.scriptsOf(seg, k, own, scriptOut);
+      if (scripts.length === 0) continue;
+      const found = [];
+      for (const { text, same } of scripts) {
+        const scope = same ? seg.scope : this.scopeIn(seg.scope);
+        found.push(...this.deeper(() => this.script(text, scope, false)));
+      }
+      extra.set(seg, found);
+    }
+    return out.flatMap((seg) => [seg, ...(extra.get(seg) ?? [])]);
+  }
+
+  /** The scripts `own[k]` runs or feeds to a shell: `[{ text, same }]`, `same` for `eval`. */
+  scriptsOf(seg, k, own, scriptOut) {
+    const { name, args } = commandOf(seg.words);
+    const scripts = [];
+    const fedToShell = scriptOut || this.feedsShell(seg, k, own);
+    if (fedToShell) {
+      for (const doc of seg.heredocs) {
+        if (doc.read) scripts.push({ text: doc.body });
+        else doc.script = true;
+      }
+      const at = seg.words.indexOf("<<<");
+      if (at !== -1 && seg.words[at + 1] !== undefined) scripts.push({ text: seg.words[at + 1] });
+      if (PRINTERS.has(name)) {
+        const text = args.filter((word) => !/^-[neE]+$/.test(word)).join(" ");
+        scripts.push({ text: text.replace(/\\n/g, "\n") });
+      }
+    }
+    if (isShell(name)) {
+      const flag = args.findIndex((word) => /^-[A-Za-z]*c[A-Za-z]*$/.test(word));
+      const script = flag === -1 ? undefined : args.slice(flag + 1).find((w) => !/^[-+]/.test(w));
+      if (script !== undefined) scripts.push({ text: script });
+    }
+    if (name === "eval") scripts.push({ text: args.join(" "), same: true });
+    return scripts;
+  }
+
+  /** True when what reaches `own[k]`'s stdin (a here-document, a here-string) is read by a shell. */
+  feedsShell(seg, k, own) {
+    const reads = (s) => {
+      const { name } = commandOf(s.words);
+      return isShell(name) || SOURCES.has(name);
+    };
+    if (reads(seg)) return true;
+    // Piped on to a shell, however many commands later.
+    for (let j = k; own[j]?.end === "|" && j + 1 < own.length; j++) {
+      if (reads(own[j + 1])) return true;
+    }
+    // A redirect on a compound command (`{ bash; } <<EOF`, `done <<EOF`, `(bash) <<EOF`) feeds
+    // every command in it.
+    if (GROUP_CLOSERS.has(seg.words[0])) {
+      let depth = 0;
+      for (let j = k - 1; j >= 0; j--) {
+        const first = own[j].words[0];
+        if (reads(own[j])) return true;
+        if (GROUP_CLOSERS.has(first)) depth++;
+        else if (GROUP_OPENERS.has(first)) {
+          if (depth === 0) break;
+          depth--;
+        }
+      }
+    }
+    if (seg.words.length === 0 && own[k - 1]?.end === ")") {
+      const id = own[k - 1].scope.at(-1);
+      return own.some((s) => s.scope.includes(id) && reads(s));
+    }
+    return false;
+  }
+}
+
+/**
+ * Splits a shell command into simple commands at `;`, `&`, `|`, newlines and parentheses, in the
+ * order the shell runs them, with the commands of substitutions and of scripts the command runs
+ * (see the reader's notes above) among them. Each has its words (quotes removed; an expansion such
+ * as `$( )` kept as written), its output redirect targets, its here-documents
+ * (`{ delimiter, quoted, body, closed }`), the separator that ended it (`end`) and the subshells it
+ * sits in (`scope`). Best effort, not a full parser.
+ *
+ * `heredocs: false` reads `<<` as a word and a here-document's body lines as commands, the way the
+ * guards read a command before here-documents were understood. `scripts: false` leaves out the
+ * scripts other commands run (a substitution's own commands stay).
+ */
+export const splitCommands = (command, { heredocs = true, scripts = true } = {}) => {
+  const ctx = { ids: 0, depth: 0, heredocs, scripts, carried: [] };
+  const reader = new Reader(command, ctx);
+  const read = reader.list(0, undefined, [], false);
+  for (const doc of read.pending) doc.closed = false;
+  return read.segments.map(({ words, redirects, heredocs: docs, end, scope }) => ({
+    words,
+    redirects,
+    end,
+    scope,
+    heredocs: docs.map(({ delimiter, quoted, body, closed }) => ({
+      delimiter,
+      quoted,
+      body,
+      closed: Boolean(closed),
+    })),
+  }));
 };
 
 /** Where a `cd` leads when the command does not say: a folder that cannot exist, so git fails there. */
@@ -270,8 +926,8 @@ const folderAfterCd = (dir, args, cwd) => {
 };
 
 /**
- * The simple commands of a shell command, each with the folder it runs in once every `cd` before
- * it is followed. A `cd` inside a subshell does not outlast it.
+ * The simple commands of a shell command, each with the folder it runs in once every `cd`, `pushd`
+ * and `popd` before it is followed. A `cd` inside a subshell does not outlast it.
  *
  * `dir` is the best reading and is `UNKNOWN_FOLDER` when there is none. Reading a shell is a guess,
  * so whenever the folder is not certain, `others` lists every other folder the command might run
@@ -279,10 +935,16 @@ const folderAfterCd = (dir, args, cwd) => {
  * all. `pending` is true when `dir` does not exist yet and was reached by `cd <folder> &&`, as in
  * `git clone x && cd x && …`. `unreadable` is true when a `cd` named a folder only the shell can
  * work out (a variable, a command substitution, `cd -`), so the real folder may be none of these.
+ *
+ * `pushd <folder>` moves like `cd` and keeps the folder it left on a stack; `popd` goes back to the
+ * last one kept. A `pushd` or `popd` this can't follow (no folder, `+N`, `-n`, an empty stack) leads
+ * where only the shell knows. `options` go to `splitCommands`.
  */
-export const walkCommands = (command, cwd) => {
+export const walkCommands = (command, cwd, options) => {
   const start = cwd || ".";
   let at = { dir: start, pending: false, unreadable: false, others: [] };
+  // What each `pushd` left, innermost last: the state to return to and whether the push is certain.
+  let stack = [];
   const real = (folders, dir) => [
     ...new Set(folders.filter((folder) => folder !== UNKNOWN_FOLDER && folder !== dir)),
   ];
@@ -293,44 +955,77 @@ export const walkCommands = (command, cwd) => {
     unreadable,
     others: real([...from.others, from.dir, ...extra, start], dir),
   });
+  // Only the shell knows where this leads.
+  const lost = (from, extra = []) => unsure(from, UNKNOWN_FOLDER, false, extra, true);
+
+  /** Where a `cd` (or `pushd`) with these arguments leaves the shell, from `at`. */
+  const afterCd = (args, end) => {
+    const dir = folderAfterCd(at.dir, args, cwd);
+    // Where the same `cd` leads from each folder this might be instead.
+    // A glob could match any of several folders, so each match is one more it might be.
+    const target = cdTarget(args) ?? "";
+    const fromOthers = [
+      ...at.others.map((other) => folderAfterCd(other, args, cwd)),
+      ...[at.dir, ...at.others].flatMap((from) => foldersMatching(from, target)),
+    ].filter((folder) => folder !== UNKNOWN_FOLDER && existsSync(folder));
+    // Only the shell knows where this `cd` goes, as opposed to a `cd` that may simply fail.
+    const unreadable = at.unreadable || (dir === UNKNOWN_FOLDER && at.dir !== UNKNOWN_FOLDER);
+    if (end === "|" || end === "&") {
+      // Piped or sent to the background: whether the `cd` lasts depends on the shell.
+      return unsure(at, UNKNOWN_FOLDER, false, [dir, ...fromOthers], unreadable);
+    }
+    if (dir !== UNKNOWN_FOLDER && existsSync(dir)) {
+      // Certain only when the folder before it was. Otherwise an earlier `cd` may have failed
+      // and skipped this one, so the earlier folders stay in play.
+      return at.others.length === 0
+        ? { dir, pending: false, unreadable: false, others: [] }
+        : unsure(at, dir, false, fromOthers);
+    }
+    if (dir !== UNKNOWN_FOLDER && end === "&&") {
+      // The folder is not there yet. Either an earlier step makes it, or the chain stops here.
+      return unsure(at, dir, true, fromOthers);
+    }
+    // Only the shell knows, or the `cd` fails and `;` carries on from where the shell was.
+    return unsure(at, UNKNOWN_FOLDER, false, fromOthers, unreadable);
+  };
 
   const open = [];
-  return splitCommands(command).map((segment) => {
-    // Leave the subshells that have closed, restoring the folder each one started in.
-    while (open.length > 0 && !segment.scope.includes(open.at(-1).id)) at = open.pop().at;
+  return splitCommands(command, options).map((segment) => {
+    // Leave the subshells that have closed, restoring the folder and stack each one started in.
+    while (open.length > 0 && !segment.scope.includes(open.at(-1).id)) {
+      ({ at, stack } = open.pop());
+    }
     for (const id of segment.scope) {
-      if (!open.some((entry) => entry.id === id)) open.push({ id, at });
+      if (!open.some((entry) => entry.id === id)) open.push({ id, at, stack });
     }
 
     const here = at;
     const { name, args } = commandOf(segment.words);
+    const lasts = segment.end !== "|" && segment.end !== "&";
+    const plain = args.filter((word) => word !== "--");
     if (name === "cd") {
-      const dir = folderAfterCd(at.dir, args, cwd);
-      // Where the same `cd` leads from each folder this might be instead.
-      // A glob could match any of several folders, so each match is one more it might be.
-      const target = cdTarget(args) ?? "";
-      const fromOthers = [
-        ...at.others.map((other) => folderAfterCd(other, args, cwd)),
-        ...[at.dir, ...at.others].flatMap((from) => foldersMatching(from, target)),
-      ].filter((folder) => folder !== UNKNOWN_FOLDER && existsSync(folder));
-      // Only the shell knows where this `cd` goes, as opposed to a `cd` that may simply fail.
-      const unreadable = at.unreadable || (dir === UNKNOWN_FOLDER && at.dir !== UNKNOWN_FOLDER);
-      if (segment.end === "|" || segment.end === "&") {
-        // Piped or sent to the background: whether the `cd` lasts depends on the shell.
-        at = unsure(at, UNKNOWN_FOLDER, false, [dir, ...fromOthers], unreadable);
-      } else if (dir !== UNKNOWN_FOLDER && existsSync(dir)) {
-        // Certain only when the folder before it was. Otherwise an earlier `cd` may have failed
-        // and skipped this one, so the earlier folders stay in play.
-        at =
-          at.others.length === 0
-            ? { dir, pending: false, unreadable: false, others: [] }
-            : unsure(at, dir, false, fromOthers);
-      } else if (dir !== UNKNOWN_FOLDER && segment.end === "&&") {
-        // The folder is not there yet. Either an earlier step makes it, or the chain stops here.
-        at = unsure(at, dir, true, fromOthers);
+      at = afterCd(args, segment.end);
+    } else if (name === "pushd") {
+      if (plain.length !== 1 || /^[-+]/.test(plain[0])) {
+        // No folder swaps the top two, `+N`/`-N` rotate and `-n` only keeps one: not followed.
+        at = lost(at);
+        if (lasts) stack = [...stack, { at: here, sure: false }];
       } else {
-        // Only the shell knows, or the `cd` fails and `;` carries on from where the shell was.
-        at = unsure(at, UNKNOWN_FOLDER, false, fromOthers, unreadable);
+        at = afterCd(args, segment.end);
+        // The push is certain when the `cd` is: the folder it left is on top.
+        const sure = !at.pending && at.dir !== UNKNOWN_FOLDER && at.others.length === 0;
+        if (lasts) stack = [...stack, { at: here, sure }];
+      }
+    } else if (name === "popd") {
+      const top = stack.at(-1);
+      if (plain.length > 0 || !top) {
+        // `popd +N`, `popd -n` or nothing pushed in this command: only the shell knows.
+        at = lost(at, top ? [top.at.dir] : []);
+      } else if (!lasts) {
+        at = unsure(at, UNKNOWN_FOLDER, false, [top.at.dir]);
+      } else {
+        stack = stack.slice(0, -1);
+        at = top.sure ? top.at : unsure(top.at, top.at.dir, false, [at.dir, ...at.others]);
       }
     } else if (here.pending && segment.end !== "&&") {
       // The `&&` chain ends here. If the `cd` failed, what follows runs in an earlier folder.

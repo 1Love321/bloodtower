@@ -96,8 +96,8 @@ const heredocAt = (command, i) => {
 /**
  * Reads the command's quoting the way bash does, as far as the guard can follow it, so that
  * splitCommands then sees the same words bash would. Returns `{ text }`: the command with comments
- * and backslash-newlines dropped, each backtick and `$` the shell keeps literal swapped for its
- * stand-in, and a `$(cat <<'EOF' ... EOF)` body escaped for the double quotes around it. Returns
+ * and backslash-newlines dropped, and each backtick and `$` the shell keeps literal swapped for its
+ * stand-in, also in a quoted `$(cat <<'EOF' ... EOF)` body. Returns
  * `{ unsure }` with the reason when the command uses quoting the guard does not follow.
  */
 const markLiterals = (command) => {
@@ -145,8 +145,8 @@ const markLiterals = (command) => {
       const opener = char === "`" ? "`" : char + next;
       const doc = opener === "$(" && inDouble ? heredocAt(command, i) : undefined;
       if (doc) {
-        // Escaped for the double quotes it sits in, so splitCommands keeps it whole.
-        const body = (doc.quoted ? markAll(doc.body) : doc.body).replace(/["\\]/g, "\\$&");
+        // splitCommands reads a `$( )` inside double quotes as bash does, so the body needs no escaping.
+        const body = doc.quoted ? markAll(doc.body) : doc.body;
         const quote = doc.quoted ? "'" : "";
         out += `$(cat <<${quote}${doc.delimiter}${quote}\n${body}\n${doc.delimiter}\n)`;
         i = doc.end;
@@ -196,7 +196,9 @@ const createCalls = (command, depth = 0) => {
     return [{ verb, args: [], unreadable: unsure }];
   }
   const found = [];
-  for (const { words } of splitCommands(text)) {
+  // This guard reads a `bash -c` script itself (with its own quoting check), so the shell reader's
+  // copy of it is left out.
+  for (const { words } of splitCommands(text, { scripts: false })) {
     const { name, args: all } = commandOf(words);
     const args = name === "gh" ? pastRepoFlag(all) : all;
     if (name === "gh" && args[0] === "pr" && CREATE.has(args[1])) {

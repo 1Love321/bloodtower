@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { splitCommands, UNKNOWN_FOLDER, walkCommands } from "./lib.mjs";
+import { commandOf, splitCommands, UNKNOWN_FOLDER, walkCommands } from "./lib.mjs";
 
 // Git sets GIT_DIR and GIT_INDEX_FILE when it runs a hook, and the pre-commit hook runs these
 // tests. Left in place they would point every git call below at the real repo.
@@ -81,8 +81,96 @@ describe("splitCommands", () => {
       redirects: ["out.txt"],
       end: "",
       scope: [],
+      heredocs: [],
     });
     assert.deepEqual(splitCommands("cmd 2>/dev/null >>log")[0].redirects, ["/dev/null", "log"]);
+  });
+
+  it("reads a here-document body as text, and keeps it on its command", () => {
+    const [commit, after] = splitCommands("git commit -F - <<'EOF'\nrm -rf apps\nEOF\necho done");
+    assert.deepEqual(commit.words, ["git", "commit", "-F", "-"]);
+    assert.deepEqual(commit.heredocs, [
+      { delimiter: "EOF", quoted: true, body: "rm -rf apps", closed: true },
+    ]);
+    assert.deepEqual(after.words, ["echo", "done"]);
+    // Two on one line, `<<-` tabs, CRLF line ends, and a body with no closing line.
+    const bodies = (command) => splitCommands(command).flatMap((s) => s.heredocs);
+    assert.deepEqual(
+      bodies("cat <<A; cat <<-B\na\nA\n\tb\n\tB").map((d) => d.body),
+      ["a", "b"],
+    );
+    assert.deepEqual(bodies("cat <<EOF\r\nx\r\nEOF\r\n")[0].delimiter, "EOF\r");
+    assert.equal(bodies("cat <<EOF\nx")[0].closed, false);
+    // With here-documents off, `<<` is a word and every line a command, as before.
+    assert.deepEqual(
+      splitCommands("cat <<EOF\nrm x\nEOF", { heredocs: false }).map((s) => s.words.join(" ")),
+      ["cat << EOF", "rm x", "EOF"],
+    );
+  });
+
+  it("lists the commands inside substitutions, in their own subshell, before the command", () => {
+    const read = (command) =>
+      splitCommands(command).map(({ words, scope }) => [words.join(" "), scope.length]);
+    assert.deepEqual(read('echo "$(rm a)" `rm b` <(rm c)'), [
+      ["rm a", 1],
+      ["rm b", 1],
+      ["rm c", 1],
+      ["echo $(rm a) `rm b` <(rm c)", 0],
+    ]);
+    // A `"` inside "$( )" belongs to the inner command, as bash reads it.
+    assert.deepEqual(read('echo "$(echo "a; b")" ; rm c'), [
+      ["echo a; b", 1],
+      ['echo $(echo "a; b")', 0],
+      ["rm c", 0],
+    ]);
+    // An unquoted here-document body runs its substitutions; a quoted one doesn't.
+    assert.deepEqual(read("cat <<EOF\n$(rm a)\nEOF"), [
+      ["cat", 0],
+      ["rm a", 1],
+    ]);
+    assert.deepEqual(read("cat <<'EOF'\n$(rm a)\nEOF"), [["cat", 0]]);
+  });
+
+  it("lists the scripts a command runs, after it", () => {
+    const read = (command, options) =>
+      splitCommands(command, options).map(({ words, scope }) => [words.join(" "), scope.length]);
+    assert.deepEqual(read("dash -c 'cd x && rm y'"), [
+      ["dash -c cd x && rm y", 0],
+      ["cd x", 1],
+      ["rm y", 1],
+    ]);
+    // `eval` runs in the same shell.
+    assert.deepEqual(read("eval 'cd x'"), [
+      ["eval cd x", 0],
+      ["cd x", 0],
+    ]);
+    assert.deepEqual(read("cat <<'EOF' | bash\nrm y\nEOF"), [
+      ["cat", 0],
+      ["rm y", 1],
+      ["bash", 0],
+    ]);
+    assert.deepEqual(read("dash -c 'rm y'", { scripts: false }), [["dash -c rm y", 0]]);
+  });
+
+  it("reads reserved words, wrappers and case patterns", () => {
+    assert.deepEqual(commandOf(["then", "sudo", "-u", "bob", "timeout", "-k", "5", "60", "gh"]), {
+      name: "gh",
+      args: [],
+    });
+    assert.deepEqual(commandOf(["command", "-v", "apply_patch"]).name, "command");
+    assert.deepEqual(commandOf(["a[1<<2]=x", "env", "-i", "ls"]).name, "ls");
+    // `\'` inside `$'…'` is a quote character.
+    assert.deepEqual(splitCommands("echo $'a\\'b' c")[0].words, ["echo", "a'b", "c"]);
+    assert.deepEqual(
+      splitCommands("x=$(case y in a) rm z;; esac); ls").map((s) => s.words.join(" ")),
+      ["case y in a", "rm z", "esac", "x=$(case y in a) rm z;; esac)", "ls"],
+    );
+  });
+
+  it("refuses to read a command nested deeper than it follows", () => {
+    let command = "ls";
+    for (let i = 0; i < 20; i++) command = `echo "$(${command})"`;
+    assert.throws(() => splitCommands(command), /too deeply/);
   });
 
   it("records how each command ended and which subshell it is in", () => {
@@ -154,6 +242,26 @@ describe("walkCommands", () => {
     assert.deepEqual(dirs("cd ~+ && y"), [repo, UNKNOWN_FOLDER]);
   });
 
+  it("follows pushd and popd with a directory stack", () => {
+    assert.deepEqual(dirs("pushd a && x; popd; y"), [repo, a, a, repo]);
+    assert.deepEqual(dirs("pushd a; pushd b; popd; x; popd; y"), [
+      repo,
+      a,
+      join(a, "b"),
+      a,
+      a,
+      repo,
+    ]);
+    // A pushd in a subshell is gone with it, stack and all.
+    assert.deepEqual(dirs("(pushd a); popd; y"), [repo, repo, UNKNOWN_FOLDER]);
+    // An empty stack, `+N`, or no folder: only the shell knows.
+    assert.deepEqual(dirs("popd; y"), [repo, UNKNOWN_FOLDER]);
+    assert.deepEqual(dirs("pushd a && pushd && y"), [repo, a, UNKNOWN_FOLDER]);
+    assert.deepEqual(dirs("pushd +1 && y"), [repo, UNKNOWN_FOLDER]);
+    // A pushd that fails pushes nothing; the popd after it fails too and stays where it was.
+    assert.deepEqual(dirs("pushd nope; popd; y"), [repo, UNKNOWN_FOLDER, repo]);
+  });
+
   it("reads a folder whose real name has brackets as a folder, not a glob", () => {
     mkdirSync(join(repo, "[id]"));
     assert.deepEqual(dirs('cd "[id]" && y'), [repo, join(repo, "[id]")]);
@@ -192,6 +300,13 @@ describe("protect-intent", () => {
     `python3 -c "open('${intent}','w').write('x')"`,
     `bash -c "echo x > ${intent}"`,
     `find apps/tower-poc/intent -name '*.md' -delete`,
+    // Scripts other shells run, reached through reserved words, wrappers or stdin.
+    `dash -c "echo x > ${intent}"`,
+    `if true; then rm ${intent}; fi`,
+    `timeout 5 bash <<'EOF'\nrm ${intent}\nEOF`,
+    `cat <<'EOF' | sh\nrm ${intent}\nEOF`,
+    `echo "$(rm ${intent})"`,
+    `pushd apps/tower-poc && rm -rf intent`,
   ]);
   cases("protect-intent", shell, ALLOWED, [
     `cat ${intent}`,
@@ -204,6 +319,10 @@ describe("protect-intent", () => {
     "rm -rf apps/tower-poc/src/web/out",
     "sed -i '' 's/a/b/' apps/tower-poc/spec.md",
     "pnpm check",
+    // A here-document's body is text: a commit message or note may name the command.
+    `git commit -F - <<'EOF'\nrm ${intent}\nEOF`,
+    `cat > /tmp/notes.md <<EOF\necho x > ${intent}\nEOF`,
+    `pushd apps/tower-poc && popd && rm -rf intent-notes`,
   ]);
 });
 
@@ -816,6 +935,7 @@ describe("worktree-guard and hooks inside a step worktree", () => {
   });
 
   cases("worktree-guard", inMine, ALLOWED, [
+    "pushd ../../../Repo && popd && echo x > src/a.ts",
     "echo x > src/a.ts",
     "pnpm check > /tmp/check.log 2>&1",
     "rm -rf src/old",
@@ -823,6 +943,8 @@ describe("worktree-guard and hooks inside a step worktree", () => {
     "cat ../../../Repo/README.md",
   ]);
   cases("worktree-guard", inMine, BLOCKED, [
+    "pushd ../../../Repo && echo x > evil.md",
+    "pushd src; pushd ../../../../Repo; popd; popd; cd ../../../Repo && rm notes.txt",
     "echo x > ../app-b/src/a.ts",
     "cp src/a.ts ../../../Repo/a.ts",
     "cd ../../../Repo && rm notes.txt",

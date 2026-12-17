@@ -321,17 +321,130 @@ describe("Codex shell calls (Bash)", () => {
 
   it("adds the line-by-line folders when the command holds a patch, so a misread hides none", () => {
     const heredoc = (body) => `apply_patch <<'EOF'\n*** Begin Patch\n${body}\n*** End Patch\nEOF`;
-    // Bash reads the body inside "$( )" as text; the here-document reader ends the quote at the
-    // body's first `"` and takes `<<Z` for a here-document that runs to the end, hiding the cd.
-    const misread = `echo "$(cat <<'EOF'\nsay "hi <<Z there"\nEOF\n)"\n`;
+    // A shell function that runs bash reads the body as a script, but the reader doesn't follow
+    // functions: it reads the body as text. The line-by-line reading still finds the cd.
+    const viaFunction = (inner) => `f() { bash; }; f <<'X'\n${inner}\nX`;
     assert.equal(
-      shell(`${misread}cd ${onMain} && ${heredoc("*** Add File: evil.md\n+x")}`, stepWorktree),
+      shell(viaFunction(`cd ${onMain} && ${heredoc("*** Add File: evil.md\n+x")}`), stepWorktree),
+      "deny",
+    );
+    assert.equal(shell(viaFunction(heredoc("*** Add File: inside.md\n+x")), stepWorktree), "allow");
+    // A `"` in a body inside "$( )" no longer ends a quote (docs/codex-readiness.md, gap 3).
+    const quoted = `echo "$(cat <<'EOF'\nsay "hi <<Z there"\nEOF\n)"\n`;
+    assert.equal(
+      shell(`${quoted}cd ${onMain} && ${heredoc("*** Add File: evil.md\n+x")}`, stepWorktree),
       "deny",
     );
     assert.equal(
-      shell(`${misread}${heredoc("*** Add File: inside.md\n+x")}`, stepWorktree),
+      shell(`${quoted}${heredoc("*** Add File: inside.md\n+x")}`, stepWorktree),
       "allow",
     );
+  });
+
+  it("reads a body or script a shell runs however the shell is reached", () => {
+    // Each runs `apply_patch < change.patch` in real bash; the patch is in a file, so the hook can't
+    // read it and denies. Each allowed on main (docs/codex-readiness.md, gap 3).
+    for (const command of [
+      "timeout 5 bash <<EOF\napply_patch < change.patch\nEOF",
+      "sudo -n bash <<EOF\napply_patch < change.patch\nEOF",
+      "rbash <<EOF\napply_patch < change.patch\nEOF",
+      "{ bash; } <<EOF\napply_patch < change.patch\nEOF",
+      "(bash) <<EOF\napply_patch < change.patch\nEOF",
+      "while read -r line; do bash; done <<EOF\napply_patch < change.patch\nEOF",
+      "<<EOF bash\napply_patch < change.patch\nEOF",
+      "bash <(cat <<'EOF'\napply_patch < change.patch\nEOF\n)",
+      "bash -c \"$(cat <<'EOF'\napply_patch < change.patch\nEOF\n)\"",
+      "eval \"$(cat <<'EOF'\napply_patch < change.patch\nEOF\n)\"",
+      "cat <<'EOF' | bash\napply_patch < change.patch\nEOF",
+      "cat <<'EOF' |\napply_patch < change.patch\nEOF\nbash",
+      // What a substitution prints as the command name is the command.
+      "$(cat <<'EOF'\napply_patch\nEOF\n) < change.patch",
+      "echo 'apply_patch < change.patch' | bash",
+      "bash <<< 'apply_patch < change.patch'",
+      "source /dev/stdin <<'EOF'\napply_patch < change.patch\nEOF",
+      // An unquoted body runs its command substitutions.
+      "cat <<EOF\n$(apply_patch < change.patch)\nEOF",
+    ]) {
+      assert.equal(shell(command, onFeature), "deny", command);
+    }
+  });
+
+  it("starts no here-document where bash starts none, so it hides no apply_patch", () => {
+    for (const before of [
+      // `}` inside `$( )` doesn't close the `${ }` around it.
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion
+      ": ${x:-$(echo })<<EOF}\n",
+      // A quoted `}` inside `${ }` doesn't close it, so the `<<` is inside it (main read this right).
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion
+      ': ${x:-"}"<<EOF}\n',
+      // The subscript of an array assignment is arithmetic.
+      "a[1<<2]=x\n",
+      // `\'` in `$'…'` is a quote character, not the quote's end.
+      "echo $'a\\' <<EOF b'\n",
+      // Main read these two right too: a comment starts at a word's start, also right after `;`,
+      // and an arithmetic command shifts.
+      "true;# <<EOF\n",
+      "(( x = 1<<2 ))\n",
+    ]) {
+      assert.equal(shell(`${before}apply_patch < change.patch`, onFeature), "deny", before);
+    }
+  });
+
+  it("reads here-documents where bash does, so their text is no command", () => {
+    // The first three were denied on main, which read their body lines as commands.
+    for (const command of [
+      // Bash counts no `{` inside `${ }`: the first `}` closes it, and `<<'EOF'}` opens a body.
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion
+      ": ${x:-{a}<<'EOF'}\napply_patch notes\nEOF}",
+      // `#` inside `${ }` is no comment.
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion
+      "echo ${x:-a #} > n.md; cat > notes.md <<'EOF'\napply_patch notes\nEOF",
+      // A here-document inside backticks.
+      "x=`cat <<'EOF'\napply_patch notes\nEOF\n`",
+      // A here-document opened in `$( )` has its body after the line (main read this one right too).
+      "echo $(cat <<'EOF') more\napply_patch notes\nEOF",
+    ]) {
+      assert.equal(shell(command, onFeature), "allow", command);
+    }
+  });
+
+  it("knows which command a here-document belongs to (Review B's surviving mutants)", () => {
+    // Each separator starts a new command: the body belongs to `cat`, not the `bash` before it.
+    for (const separator of [";", " &&", " ||", " |", " &", "\n"]) {
+      const command = `bash -c true${separator} cat > notes.md <<'EOF'\napply_patch notes\nEOF`;
+      assert.equal(shell(command, onFeature), "allow", command);
+    }
+    // And a shell after a separator, a body or a reserved word still reads its body.
+    for (const command of [
+      "true && bash <<EOF\napply_patch < change.patch\nEOF",
+      "true; bash <<EOF\napply_patch < change.patch\nEOF",
+      "true\nbash <<EOF\napply_patch < change.patch\nEOF",
+      "cat > a.md <<'A'\nx\nA\nbash <<'B'\napply_patch < change.patch\nB",
+      "if true; then bash <<EOF\napply_patch < change.patch\nEOF\nfi",
+      "while true; do bash <<EOF\napply_patch < change.patch\nEOF\ndone",
+    ]) {
+      assert.equal(shell(command, onFeature), "deny", command);
+    }
+    // A closed backtick, `$( )` or `${ }` leaves the next here-document a here-document.
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion
+    for (const before of ["echo `date`; ", "echo $(date); ", "echo ${HOME}; "]) {
+      const command = `${before}cat > notes.md <<'EOF'\napply_patch notes\nEOF`;
+      assert.equal(shell(command, onFeature), "allow", command);
+    }
+    // `#` mid-word starts no comment, so the here-document is real.
+    assert.equal(shell("echo a#<<'EOF'\napply_patch notes\nEOF", onFeature), "allow");
+  });
+
+  it("follows pushd and popd to the folder apply_patch runs in", () => {
+    const heredoc = (body) => `apply_patch <<'EOF'\n*** Begin Patch\n${body}\n*** End Patch\nEOF`;
+    const evil = heredoc("*** Add File: evil.md\n+x");
+    assert.equal(shell(`pushd ${onMain} && ${evil}`, stepWorktree), "deny");
+    assert.equal(shell(`pushd ${onMain} > /dev/null; popd; ${evil}`, stepWorktree), "allow");
+    assert.equal(
+      shell(`pushd ${stepWorktree}; pushd ${onMain}; popd; ${evil}`, stepWorktree),
+      "allow",
+    );
+    assert.equal(shell(`popd && ${evil}`, stepWorktree), "deny");
   });
 
   it("denies a Bash call with no command the guards can read", () => {

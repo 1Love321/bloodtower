@@ -41,7 +41,7 @@ through the shell.
 | Force push, push to `main`, agent merge (`no-agent-merge`) | blocked | not applicable |
 | PR body (`pr-body-guard`) | checked | not applicable |
 | Test lock on `fix/*` (`test-lock`) | blocked | blocked, except removing a `.fails` marker |
-| Step worktree bounds (`worktree-guard`) | blocked, including `cd <elsewhere> && apply_patch <<'EOF'` (not after `pushd`, [gaps](#gaps)) | blocked, also for a patch Codex intercepted after a `cd` (guarded from `workspace_cwd`) |
+| Step worktree bounds (`worktree-guard`) | blocked, including `cd <elsewhere> && apply_patch <<'EOF'` and the same after `pushd <elsewhere>` | blocked, also for a patch Codex intercepted after a `cd` (guarded from `workspace_cwd`) |
 
 `no-agent-merge` acts only in an agent session. Codex's hook processes may not see the `CODEX_*`
 variables, so `.codex/hooks.json` sets `CODEX_THREAD_ID` (keeping any value Codex already set) for the
@@ -61,16 +61,29 @@ How the adapter reads a patch:
 - An update hunk whose old lines aren't in the file byte for byte is denied. Codex's applier matches
   trailing spaces and indentation loosely, and the guards would otherwise read such a hunk as no
   change. Codex or the model resends the patch with the exact lines.
-- In the `Bash` hook, a command that runs `apply_patch` or `applypatch` (also inside `sh -c`/`bash -lc`)
-  is turned into the same calls, from every folder the command may run it in. One whose patch isn't
-  in the command (`apply_patch < x.patch`) or whose folder only the shell knows (`cd "$X"`) is denied,
-  when the hook reads that `apply_patch` as a command ([gap 3](#gaps) lists where it can't).
-  A here-document body is text, not commands: a commit message or comment with a line that starts
-  `apply_patch` is allowed. `<<` inside quotes, a comment, `(( ))`, `$[ ]`, `${ }` or backticks
-  starts no here-document, and a body fed to a shell (`bash <<'EOF'`, `sh <<EOF`) is read as
-  commands. Every patch block in the command, inside a here-document or not, is still guarded, and
-  when the command holds one, it is also guarded from the folders a line-by-line reading finds, so
-  a misread here-document can only add folders to a patch in the command, never hide one.
+- In the `Bash` hook, a command that runs `apply_patch` or `applypatch` is turned into the same
+  calls, from every folder the command may run it in. One whose patch isn't in the command
+  (`apply_patch < x.patch`) or whose folder only the shell knows (`cd "$X"`) is denied, when the hook
+  reads that `apply_patch` as a command ([gap 3](#gaps) lists where it can't). Every patch block in
+  the command, inside a here-document or not, is guarded, and when the command holds one, it is also
+  guarded from the folders a line-by-line reading finds, so a misread can only add folders to a
+  patch in the command, never hide one.
+- The command is read by the shell reader in `.agents/hooks/lib.mjs` (`splitCommands`,
+  `walkCommands`), the one every shell guard uses, for Claude as for Codex. It reads quotes
+  (`'…'`, `"…"`, `$'…'`), comments, `$( )`, backticks, `<( )`, `${ }`, `$(( ))`, `(( ))`, `$[ ]`,
+  array subscripts (`a[1<<2]=x`), `case` patterns and here-documents (quoted or not, `<<-`, CRLF,
+  several on a line, one opened inside `$( )`) the way bash does, and follows `cd`, `pushd` and
+  `popd`. A here-document body is text, so a commit message or comment with a line that starts
+  `apply_patch` (or `rm`, `gh pr merge`) is allowed; `$( )` and backticks in an unquoted body run,
+  so they are read as commands. The commands in a substitution are read too, and so is a script
+  another command runs: a shell's `-c` script (`bash`, `sh`, `dash`, `ksh`, `zsh`, `rbash`, `ash`,
+  `mksh`), `eval`'s arguments, and a here-document, here-string or `echo`/`printf` text a shell
+  reads, however the shell is reached (`timeout 5 bash <<EOF`, `sudo -n bash`, `{ bash; } <<EOF`,
+  `(bash) <<EOF`, `done <<EOF`, `<<EOF bash`, `cat <<'EOF' | bash`, `source /dev/stdin <<EOF`), as
+  is what a substitution prints where a shell runs it (`bash -c "$(cat <<'EOF' …)"`,
+  `bash <(cat <<EOF …)`, `eval "$( )"`, `$( )` as the command name). Wrappers (`sudo`, `env`,
+  `timeout`, `xargs`, `nice` …) with their options, and reserved words (`if`, `then`, `do`, `!`, `{`),
+  are looked past. Nesting deeper than 12 levels denies.
 - Guards run in parallel, at most 8 processes. One hook run takes at most 60 guarded file calls
   (`MAX_CALLS`); each file counts once for every folder it is guarded from, so an intercepted patch
   of 31 files is over the limit. Measured on Hammer: 60 calls through the five write guards took 2.2
@@ -125,23 +138,16 @@ the caller (`bt-build`, `.agents/skills/review/gate.py`) still refuses a review 
    - a write through a symlink: `ln -s apps/real l` in one call, then a write or patch to `l/intent/x`.
      The guards compare paths as written (only `worktree-guard` resolves symlinks), so a patch through a
      link into `apps/*/intent` or onto an `.env*` file isn't recognized. `ln` into those paths is blocked;
-   - a nested shell other than the argv form the adapter unwraps: `dash -c 'gh pr merge 1'` passes
-     `no-agent-merge`. (The adapter does follow `sh -c` and `bash -lc` to find an `apply_patch`.)
-   - `pushd <dir>`: the shell reader follows `cd` but not `pushd`/`popd`, so from a step worktree
-     `pushd <main checkout> && echo x > evil.md` passes `worktree-guard`, and so does the same
-     `apply_patch` in the `Bash` hook (the intercepted `apply_patch` hook should still catch that one
-     through `workspace_cwd`). Reading `pushd` as `cd` alone would misplace every command after a
-     `popd`, so it needs the directory stack followed, in `lib.mjs`, for every guard.
-   - `apply_patch` reading its patch from a file or a pipe, once the line it is on is hidden from the
-     hook: a script piped to a shell (`echo 'apply_patch < x.patch' | bash`, `cat <<'EOF' | bash`,
-     also allowed before this adapter), a body read by something other than a shell
-     (`source /dev/stdin <<'EOF'`), or a here-document the reader misreads, such as a `"` inside a
-     body within `"$( )"` (`say "hi <<Z there"` makes it take `<<Z` for a here-document that runs to
-     the end). The reader handles quotes, comments, `(( ))`, `$[ ]`, `${ }`, backticks, `<<-` and
-     CRLF line ends; it is a best-effort reading like the rest of `lib.mjs`. When the command itself
-     holds the patch, a misread can't hide it (see [Guard coverage](#guard-coverage)). A shell reader
-     in `lib.mjs` that understands here-documents, `${ }` and backticks would close this for every
-     guard.
+   - a script the reader can't see the text of: a file (`bash x.sh`, `source x.sh`,
+     `apply_patch < x.patch`), or anything but a here-document, here-string or `echo`/`printf` piped
+     to a shell (`cat x.sh | bash`, `curl … | sh`); a shell started through a function or alias
+     (`f() { bash; }; f <<'EOF'`); a script run by something other than a shell (`python -c`,
+     `fish -c`, `find -exec sh -c` with the script built from `{}`).
+   - the shell reader's own limits: it is a best-effort reading like the rest of `lib.mjs`. It doesn't
+     expand variables or aliases, reads `pushd` with no folder, `pushd +N`, `pushd -n` and a `popd`
+     with nothing pushed in the same command as "only the shell knows" (which denies an `apply_patch`
+     and checks every folder it might be). When the command itself holds the patch, a misread can't
+     hide it (see [Guard coverage](#guard-coverage)).
 4. **Codex can edit its own hooks.** No guard protects `forgekit.yml`, `.agents/hooks/**`,
    `.github/workflows/**` or `.codex/hooks.json` (nor `.claude/settings.json` for Claude). An agent can
    change or turn off its guards in a commit; only `merge:bob` on those protected paths and the repo

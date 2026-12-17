@@ -96,6 +96,13 @@ describe("no-agent-merge in an agent session", () => {
       "nice -n 5 gh pr merge 12",
       "sudo -u bob gh pr merge 12",
       `env bash -c "gh pr merge 12"`,
+      // Shells other than bash, sh and zsh, reserved words, and scripts fed to a shell.
+      "dash -c 'gh pr merge 12'",
+      "ksh -c 'gh pr merge 12'",
+      "if true; then gh pr merge 12; fi",
+      "bash <<'EOF'\ngh pr merge 12\nEOF",
+      "echo 'gh pr merge 12' | sh",
+      "x=$(gh pr merge 12)",
       "nohup gh api -X PUT repos/o/r/pulls/12/merge",
     ]);
   });
@@ -202,6 +209,9 @@ describe("no-agent-merge in an agent session", () => {
 
   describe("what agents still do", () => {
     expectAll(ALLOWED, [
+      // A here-document body is text, such as a commit message or a comment.
+      "git commit -F - <<'EOF'\nDon't run gh pr merge 12 by hand\nEOF",
+      "gh issue comment 1 --body-file - <<'EOF'\ngh pr merge 12 stays Bob's\nEOF",
       "git push -u origin plan/12-example",
       "git push origin plan/12-example",
       "git push",

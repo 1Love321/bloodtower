@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { isAgentSession } from "../../scripts/agent-session.mjs";
 import {
   block,
+  commandOf,
   currentBranch,
   folderAt,
   gitCommand,
@@ -24,30 +25,6 @@ const WHY =
   "Agents never merge and never force-push or push to main (AGENTS.md, Rules). Push your own branch and open a PR; the merge-policy workflow or Bob merges it.";
 
 const SHELLS = new Set(["bash", "sh", "zsh", "eval"]);
-
-// Commands that run the command after them. Each maps to its options that take the next word as a
-// value; `timeout` also takes a duration before the command.
-const WRAPPERS = new Map([
-  ["env", new Set(["-u", "--unset", "-C", "--chdir", "-S", "--split-string"])],
-  ["sudo", new Set(["-u", "--user", "-g", "--group", "-C", "-D", "-h", "-p", "-r", "-t", "-U"])],
-  ["doas", new Set(["-u", "-C"])],
-  ["timeout", new Set(["-k", "--kill-after", "-s", "--signal"])],
-  [
-    "xargs",
-    new Set(["-a", "-d", "-E", "-e", "-I", "-i", "-L", "-l", "-n", "-P", "-s", "--arg-file"]),
-  ],
-  ["nice", new Set(["-n", "--adjustment"])],
-  ["ionice", new Set(["-c", "-n", "-p", "-P", "-u"])],
-  ["stdbuf", new Set(["-i", "-o", "-e"])],
-  ["chrt", new Set()],
-  ["setsid", new Set()],
-  ["nohup", new Set()],
-  ["time", new Set(["-f", "-o"])],
-  ["command", new Set()],
-  ["builtin", new Set()],
-  ["exec", new Set(["-a"])],
-]);
-const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 
 // `gh` options that take the next word as their value, wherever they sit before the action.
 const GH_OPTIONS_WITH_VALUE = new Set(["-R", "--repo", "--hostname"]);
@@ -63,24 +40,6 @@ const FORCE_FLAGS = ["--force", "--force-with-lease", "--force-if-includes", "--
 const MERGE_MUTATIONS = /\b(mergePullRequest|enablePullRequestAutoMerge|mergeBranch)\b/;
 
 export { isAgentSession };
-
-/** The command name and its arguments, past assignments and wrappers with their own options. */
-const unwrap = (words) => {
-  let i = 0;
-  for (;;) {
-    while (i < words.length && ASSIGNMENT.test(words[i])) i++;
-    const name = (words[i] ?? "").split("/").pop();
-    const valued = WRAPPERS.get(name);
-    if (!valued) return { name, args: words.slice(i + 1) };
-    i++;
-    while (i < words.length && words[i].startsWith("-") && words[i] !== "--") {
-      i += valued.has(words[i]) ? 2 : 1;
-    }
-    if (words[i] === "--") i++;
-    if (name === "timeout" && i < words.length) i++;
-    if (name === "chrt" && i < words.length) i++;
-  }
-};
 
 /** The words of a `gh` call that are not options or option values: group, action, then the rest. */
 const ghWords = (args) => {
@@ -249,7 +208,7 @@ const pushBreaksRule = (args, branchAt) => {
 
 const check = (command, cwd) => {
   for (const { words, dir } of walkCommands(command, cwd)) {
-    const { name, args } = unwrap(words);
+    const { name, args } = commandOf(words);
     if (SHELLS.has(name)) {
       for (const script of args.filter((word) => !word.startsWith("-"))) check(script, dir);
       continue;
