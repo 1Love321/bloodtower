@@ -188,8 +188,8 @@ describe("no-agent-merge in an agent session", () => {
         doc("cat", " | sort | bash"),
         doc("cat", " | sed e"),
         `cat <<'EOF' | { read -r a; sed e; }\nx\n${line}\nEOF`,
-        // An alias of gh or git (\`gh alias set --shell\`, \`alias.z = !sh\` in gitconfig), and a
-        // \`git -c\` that can change what git runs (a commit-msg hook that runs the message).
+        // An alias of gh or git (`gh alias set --shell`, `alias.z = !sh` in gitconfig), and a
+        // `git -c` that can change what git runs (a commit-msg hook that runs the message).
         doc("gh co"),
         doc("git z"),
         doc("git -c core.hooksPath=.h commit -F -"),
