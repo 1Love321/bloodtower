@@ -223,6 +223,93 @@ describe("splitCommands", () => {
     assert.deepEqual(read("bash -c true; cat <<'EOF'\nrm y\nEOF"), ["bash -c true", "true", "cat"]);
   });
 
+  it("reads a body line by line when the command writes a file or redefines a name (round 3)", () => {
+    const lines = (command, options) =>
+      splitCommands(command, options).some((s) => s.words.join(" ") === "rm y");
+    // `same` follows `<<'EOF'` on its line, `tail` follows the body.
+    const doc = (head, same = "", tail = "") => `${head} <<'EOF'${same}\nrm y\nEOF${tail}`;
+    // Read into a variable, which a later word may run.
+    for (const reader of ["read -r x", "mapfile -t a", "readarray a"]) {
+      assert.ok(lines(doc(reader)), reader);
+    }
+    // A file the command writes, anywhere in it.
+    for (const command of [
+      doc("cat > n.md"),
+      doc("cat >> n.md"),
+      doc("cat 2> n.md"),
+      doc("cat", " | tee -a n.md"),
+      doc("sort -o n"),
+      doc("sort -ro n"),
+      doc("cat", " | uniq - n"),
+      doc("xxd", " - n"),
+      doc("git commit -F -", "", "\ngit log -1 --output=n"),
+      doc("git commit -F -", "", "\ngit log -1 --output n"),
+      doc("git commit -F -", "", "\ngit format-patch -1"),
+      doc("git commit -F -", "", "\ncp a b"),
+      doc("git commit -F -", "", "\nmv a b"),
+      doc("git commit -F -", "", "\nexec 3> n"),
+      doc("{ cat", "; } > n"),
+      `echo "$(cat > n <<'EOF'\nrm y\nEOF\n)"`,
+    ]) {
+      assert.ok(lines(command), command);
+      // The apply_patch adapter keeps a body written to a file as text.
+      assert.ok(!lines(command, { files: false }), command);
+    }
+    // A name the command may redefine.
+    for (const command of [
+      doc("cat() { :; }; cat"),
+      doc("cat () { :; }; cat"),
+      doc("function cat { :; }; cat"),
+      doc("alias cat=bash; cat"),
+      doc("unalias cat; cat"),
+      doc("enable -n echo; echo"),
+      doc("hash -p /bin/sh cat; cat"),
+      doc("PATH=.:$PATH cat"),
+      doc("PATH+=:. cat"),
+      doc("export PATH=.; cat"),
+      doc("unset PATH; cat"),
+      doc("printf -vPATH .; cat"),
+      doc("declare -n p=PATH; p=.; cat"),
+      doc("PATH[0]=.; cat"),
+      doc("BASH_ALIASES[cat]=bash; cat"),
+      doc("x=${BASH_CMDS[cat]=/bin/sh}; cat"),
+    ]) {
+      assert.ok(lines(command), command);
+      assert.ok(lines(command, { files: false }), command);
+    }
+    // A text reader that hands the text to a program.
+    assert.ok(lines(doc("sort --compress-program=sh")));
+    assert.ok(lines(doc("git commit -e -F -")));
+    assert.ok(lines(doc("git commit --edit -F -")));
+    assert.ok(lines(doc("gh issue comment 1 -e --body-file -")));
+    assert.ok(lines(doc("gh issue comment 1 --editor --body-file -")));
+    // Text: a body that goes nowhere a command may run, beside commands that write no file and
+    // redefine nothing.
+    for (const command of [
+      doc("cat"),
+      doc("cat > /dev/null"),
+      doc("cat", " 2>/dev/null >/dev/stderr"),
+      doc("cat", " >/dev/stdout 2>/dev/tty"),
+      doc("cat", " >/dev/fd/1 2>/dev/fd/2"),
+      doc("cat", " >&2"),
+      doc("tee /dev/null"),
+      doc("sort -r"),
+      doc("sort --reverse"),
+      doc("cat", " | uniq -c"),
+      doc("xxd -p"),
+      doc("git commit -F -", "", "\ngit log -1"),
+      doc("git commit -F -", "", "\necho $PATH ${PATH} x=$PATH"),
+      doc("git commit -F -", "", "\nif (true); then :; fi"),
+      doc("git commit -F -", "", "\nx=(a b)"),
+      doc("git commit -F -", "", "\ntime (true)"),
+      doc("git commit -F -", "", "\ngit commit --amend -m e"),
+      doc("gh issue comment 1 --body-file -"),
+      doc("gh -R o/r issue comment 1 --body-file -"),
+    ]) {
+      assert.ok(!lines(command), command);
+    }
+  });
+
   it("refuses to read a command nested deeper than it follows", () => {
     let command = "ls";
     for (let i = 0; i < 20; i++) command = `echo "$(${command})"`;
@@ -401,6 +488,14 @@ describe("protect-intent", () => {
     `pnpm exec bash <<'EOF'\nrm ${intent}\nEOF`,
     `su t3 <<'EOF'\nrm ${intent}\nEOF`,
     `sed e <<'EOF'\nrm ${intent}\nEOF`,
+    // PR #1121 Review A and Review B round 3: a body read into a variable, written to a file or fed
+    // to a name the command redefines is read line by line too, as main reads every body.
+    `read -r x <<'EOF'\nrm ${intent}\nEOF\ntrap "$x" EXIT`,
+    `cat > /tmp/notes.md <<EOF\necho x > ${intent}\nEOF`,
+    `cat > .git/hooks/pre-commit <<'EOF'\nrm ${intent}\nEOF\ngit commit -m x`,
+    `cat > x.sh <<'EOF'\nrm ${intent}\nEOF\nBASH_ENV=x.sh bash -c :`,
+    `cat() { sed e; }\ncat <<'EOF'\nrm ${intent}\nEOF`,
+    `PATH=.:$PATH tee <<'EOF'\nrm ${intent}\nEOF`,
   ]);
   cases("protect-intent", shell, ALLOWED, [
     `cat ${intent}`,
@@ -415,7 +510,6 @@ describe("protect-intent", () => {
     "pnpm check",
     // A here-document's body is text: a commit message or note may name the command.
     `git commit -F - <<'EOF'\nrm ${intent}\nEOF`,
-    `cat > /tmp/notes.md <<EOF\necho x > ${intent}\nEOF`,
     `gh issue comment 5 --body-file - <<'EOF'\nrm ${intent}\nEOF`,
     `git commit -m "$(cat <<'EOF'\nfix: rm ${intent} was the bug\nEOF\n)"`,
     `pushd apps/tower-poc && popd && rm -rf intent-notes`,

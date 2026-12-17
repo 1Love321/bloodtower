@@ -330,7 +330,9 @@ const readsStdin = (words) => {
 /**
  * Commands that read a here-document (or what is piped to them) as text and never run it. Anything
  * else may run it: a script by path, an alias, a function, `sed e`, `awk`'s `system()`, `make
- * -f -`, `python3 -`, `ssh`, `su`, a tool this list has never heard of.
+ * -f -`, `python3 -`, `ssh`, `su`, a tool this list has never heard of. `read`, `mapfile` and
+ * `readarray` are not here: they keep the body in a variable, which a later word may run
+ * (`bash -c "$x"`, `${a[0]}`).
  */
 const TEXT_READERS = new Set([
   ":",
@@ -365,9 +367,6 @@ const TEXT_READERS = new Set([
   "sha256sum",
   "od",
   "xxd",
-  "read",
-  "mapfile",
-  "readarray",
   "echo",
   "printf",
 ]);
@@ -403,17 +402,71 @@ const GH_TEXT_COMMANDS = new Set([
 /** True when the command reads its stdin as text only (see `TEXT_READERS`). */
 const readsText = (words) => {
   const { name, args } = commandOf(words);
+  // `sort --compress-program=sh` runs what it sorts through that program.
+  if (name === "sort") return !args.some((word) => /^--com/.test(word));
   if (TEXT_READERS.has(name)) return true;
   if (name === "gh") {
     // `gh -R <repo>` (or `--repo`) may come before the command group.
     const at = /^(-R|--repo)$/.test(args[0]) ? 2 : /^--repo=/.test(args[0]) ? 1 : 0;
-    return GH_TEXT_COMMANDS.has(args[at]);
+    // `--editor` hands the body to an editor, which `GH_EDITOR` may make a shell.
+    return GH_TEXT_COMMANDS.has(args[at]) && !args.some((word) => /^(-e|--editor)$/.test(word));
   }
   const git = gitCommand(words);
   if (!git || !GIT_TEXT_SUBCOMMANDS.has(git.sub)) return false;
   // `git -c alias.x=…`, `--config-env` or `--exec-path` can change what runs.
-  const own = args.slice(0, args.indexOf(git.sub));
-  return !own.some((word) => /^(-c|--config-env|--exec-path)/.test(word));
+  const at = args.indexOf(git.sub);
+  if (args.slice(0, at).some((word) => /^(-c|--config-env|--exec-path)/.test(word))) return false;
+  // `-e` hands the message to the editor, which `GIT_EDITOR=bash` makes a shell.
+  return !args.slice(at + 1).some((word) => /^(-e|--edit)$/.test(word));
+};
+
+/** Output redirect targets that name no file a later command could run. */
+const NO_FILE = new Set([
+  "/dev/null",
+  "/dev/stdout",
+  "/dev/stderr",
+  "/dev/tty",
+  "/dev/fd/1",
+  "/dev/fd/2",
+]);
+// Commands that write their last operand from their other operands.
+const COPIERS = new Set(["cp", "mv", "install", "ln", "dd", "rsync"]);
+
+/**
+ * True when the command writes a file: an output redirect to anything but `/dev/null` and the like
+ * (also on `exec` or a compound command), a `tee` file, `sort -o`, `uniq`'s or `xxd`'s output file,
+ * an `--output` option, `git format-patch`, or a copy (`cp`, `mv`, …). A here-document written to a
+ * file may be run where the reader can't see it (a git hook, `BASH_ENV`, `~/.bashrc`, `find
+ * -exec`, `flock`, a `PATH` lookup), and so may text a git or gh command stored and another one
+ * wrote back out (`git log -1 --format=%B > .git/hooks/pre-commit`).
+ */
+const writesFile = ({ words, redirects }) => {
+  if (redirects.some((file) => !NO_FILE.has(file))) return true;
+  const { name, args } = commandOf(words);
+  if (args.some((word) => /^--output(-directory)?(=|$)/.test(word))) return true;
+  // A lone `-` (stdin) is an operand too.
+  const operands = args.filter((word) => !/^-./.test(word));
+  if (name === "tee") return operands.some((file) => !NO_FILE.has(file));
+  if (name === "sort") return args.some((word) => /^-[A-Za-z]*o/.test(word));
+  if (name === "uniq" || name === "xxd") return operands.length > 1;
+  return COPIERS.has(name) || gitCommand(words)?.sub === "format-patch";
+};
+
+// Builtins that change what a command name runs.
+const REDEFINERS = new Set(["alias", "unalias", "enable", "hash"]);
+
+/**
+ * True when the command may change what a command name runs: a function definition (`cat() …`,
+ * `function cat`), `alias`, `unalias`, `enable`, `hash`, or a change to `PATH`, `BASH_ALIASES` or
+ * `BASH_CMDS` (an assignment, `export`, `read`, `printf -v`, a nameref). A text reader's name may
+ * then run something else (`alias cat=bash`, `cat() { sed e; }`, `PATH=.:$PATH tee`).
+ */
+const redefinesName = ({ words, end }) => {
+  const { name, args } = commandOf(words);
+  if (REDEFINERS.has(name) || name === "function") return true;
+  // `name ( )`: only a function definition puts `(` after one word.
+  if (end === "(" && name !== "" && args.length === 0 && !COMPOUND_PREFIX.has(name)) return true;
+  return words.some((word) => /^(PATH(\+?=|\[|$)|-vPATH$)|=PATH$|BASH_(ALIASES|CMDS)\b/.test(word));
 };
 
 /**
@@ -1233,9 +1286,14 @@ export const splitCommands = (command, options = {}) => {
 /**
  * The command's segments as the reader reads it, and `lines`: when the reader is not sure of that
  * reading (see the reader's notes above), the same command read with `<<` as a word and every line
- * as a command, else empty. `lines: false` in `options` leaves that second reading out.
+ * as a command, else empty. `lines: false` in `options` leaves that second reading out. `files:
+ * false` does not count a file the command writes as a reason to doubt a text body (the
+ * `apply_patch` adapter, which reads such a body as text, as it always has).
  */
-const readings = (command, { heredocs = true, scripts = true, lines = true } = {}) => {
+const readings = (
+  command,
+  { heredocs = true, scripts = true, lines = true, files = true } = {},
+) => {
   const ctx = {
     ids: 0,
     depth: 0,
@@ -1274,10 +1332,12 @@ const readings = (command, { heredocs = true, scripts = true, lines = true } = {
       (!ctx.followed.has(segment) && runsUnseenScript(segment.words)) ||
       runsFile(segment.words, written),
   );
+  // A file the command writes, or a command name it redefines, may run a body read as text.
+  const loose = read.segments.some(redefinesName) || (files && read.segments.some(writesFile));
   const unsure =
     ctx.unsure ||
     docs.some((doc) => !doc.closed) ||
-    (docs.length > 0 && unseen) ||
+    (docs.length > 0 && (unseen || loose)) ||
     read.segments.some(hiddenHeredoc);
   if (!heredocs || !lines || !unsure) return { segments, lines: [] };
   return { segments, lines: readings(command, { heredocs: false, scripts }).segments };

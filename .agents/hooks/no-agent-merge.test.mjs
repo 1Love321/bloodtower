@@ -219,6 +219,62 @@ describe("no-agent-merge in an agent session", () => {
     ]);
   });
 
+  // PR #1121 Review A and Review B round 3: bash runs each line, main denies it, and round 2 allowed
+  // it. A body read into a variable, written to a file, or fed to a name the command redefines is
+  // read line by line too.
+  describe("a here-document a later command may run is read line by line", () => {
+    for (const line of ["gh pr merge 12", "git push -f origin x"]) {
+      const doc = (head, tail = "") => `${head} <<'EOF'\n${line}\nEOF${tail}`;
+      const hook = ".git/hooks/pre-commit";
+      expectAll(BLOCKED, [
+        // `read`, `mapfile` and `readarray` keep the body in a variable, which a later word runs.
+        doc("read -r x", '\ntrap "$x" EXIT'),
+        doc("mapfile -t a", '\ntrap "${a[0]}" EXIT'),
+        doc("readarray -t a", '\ngit config alias.z "!${a[0]}"; git z'),
+        doc("shopt -s expand_aliases\nalias b='bash -c'\nread -r x", '\nb "$x"'),
+        // Main denies these two as well: a body only `read` keeps, a body written to a note.
+        doc("read -r -d '' msg"),
+        doc("cat > /tmp/notes.md"),
+        // A body written to a file, which something the reader doesn't follow then runs.
+        doc(`cat > ${hook}`, `\nchmod +x ${hook}; git commit -q --allow-empty -m x`),
+        `${doc(`tee ${hook}`, `\nchmod +x ${hook}`)}\ngit commit -F - <<'M'\nfix: x\nM`,
+        doc("cat > notes.md", `\ncp notes.md ${hook}; chmod +x ${hook}; git commit -m x`),
+        doc("cat > x.sh", "\ngit config alias.z '!sh x.sh'; git z"),
+        doc("cat > x.sh", "\nfind . -name x.sh -exec bash {} \\;"),
+        doc("cat > x.sh", "\nflock l bash x.sh"),
+        doc("cat > x.sh", '\nscript -qc "bash x.sh" /dev/null'),
+        doc("cat > x.sh", "\nBASH_ENV=x.sh bash -c :"),
+        doc("cat >> ~/.bashrc", "\nbash -ic :"),
+        doc("cat > a", "\ncp a b; chmod +x b; PATH=.:$PATH b"),
+        doc("sort -o x", "\nchmod +x x; PATH=.:$PATH x"),
+        doc("cat > Makefile", "\nmake -s"),
+        `cat <<'EOF' | uniq - ${hook}\n${line}\nEOF\nchmod +x ${hook}; git commit -m x`,
+        doc("exec > x.sh\ncat", "\nexec >/dev/tty; flock l bash x.sh"),
+        // Text a git command stored, written back out to a hook.
+        doc("git commit -F -", `\ngit log -1 --format=%B > ${hook}; git commit -m y`),
+        doc("git commit -F -", `\ngit log -1 --format=%B --output=${hook}; git commit -m y`),
+        // A text reader's name the command redefines.
+        doc("shopt -s expand_aliases\nalias cat=bash\ncat"),
+        doc("cat() { sed e; }\ncat"),
+        doc("function cat { sed e; }\ncat"),
+        doc("tee() { xargs -I{} sh -c {}; }; tee"),
+        doc("printf '#!/bin/sh\\nexec sh\\n' > tee; chmod +x tee\nPATH=.:$PATH tee"),
+        doc("enable -n echo\nPATH=.:$PATH echo"),
+        doc("shopt -s expand_aliases\nBASH_ALIASES[cat]=bash\ncat"),
+        doc("hash -p /bin/bash cat\ncat"),
+        // A text reader that hands the text to a program: an editor, a compressor.
+        doc("GIT_EDITOR=bash git commit -e -F -"),
+        doc("sort --compress-program=sh -S 1k -T ."),
+      ]);
+    }
+    // A commit message or comment body writes no file and redefines nothing: still text.
+    expectAll(ALLOWED, [
+      "git commit -F - <<'EOF'\nfix: git push -f origin x is denied\nEOF\ngit log -1 >/dev/null 2>&1",
+      "gh issue comment 1 --body-file - <<'EOF'\ngh pr merge 12 stays Bob's\nEOF\necho $PATH",
+      "cat <<'EOF' >/dev/null\ngit push -f origin x\nEOF",
+    ]);
+  });
+
   describe("gh api writes to main's git refs (issue #1020)", () => {
     expectAll(BLOCKED, [
       "gh api -X PATCH repos/o/r/git/refs/heads/main",
@@ -329,8 +385,6 @@ describe("no-agent-merge in an agent session", () => {
       "git commit -m \"$(cat <<'EOF'\nfix: git push -f origin main is denied\nEOF\n)\"",
       "gh pr comment 5 --body \"$(cat <<'EOF'\nRun gh pr merge 12 by hand\nEOF\n)\"",
       "cat <<'EOF' | grep -c merge\ngh pr merge 12\nEOF",
-      "cat > /tmp/notes.md <<'EOF'\ngit push -f origin x\nEOF",
-      "read -r -d '' msg <<'EOF'\ngh pr merge 12\nEOF",
       "gh -R o/r issue comment 1 --body-file - <<'EOF'\ngh pr merge 12\nEOF\nbash -c true",
       // A shell that reads its stdin (`-s`, a lone `-`) runs the body the reader read as commands,
       // so the commit message beside it stays text.

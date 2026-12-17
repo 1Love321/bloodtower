@@ -298,8 +298,11 @@ const patchFolders = (command, cwd, bodies) => {
   if (!shellReader) throw new Error("lib.mjs could not be loaded to read the shell command");
   const { commandOf, UNKNOWN_FOLDER, walkCommands } = shellReader;
   const folders = [];
+  // `files: false`: a body a command writes to a file stays text here. Codex runs `apply_patch`
+  // itself when its shell command names it, not when a script or git hook does.
   for (const { words, dir, others, unreadable } of walkCommands(command, cwd, {
     heredocs: !bodies,
+    files: false,
   })) {
     if (!PATCH_COMMANDS.has(commandOf(words).name)) continue;
     if (unreadable || dir === UNKNOWN_FOLDER) {
