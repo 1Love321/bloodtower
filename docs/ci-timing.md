@@ -194,3 +194,23 @@ node scripts/shard-weights.mjs "$logs"/*.log
 For #1077, main now runs a scope job for every push. Only a known safe diff
 skips the build and all four shards. Manual dispatch runs them all. Independent
 pushes may overlap so an unrelated change cannot cancel earlier coverage.
+
+## Shard retune (R1, 2026-12-17)
+
+Both workflows now use `140:104:78:190` (was `97:57:89:100`), which cuts the
+512 tests into 141/104/78/189. Bob approved R1 of the forgekit measurements
+report (`docs/reduced-pr-suite-measurements.md`, forgekit#62) on 2026-12-17.
+Only the split changes. For both weight sets the four `--shard=n/4` lists
+concatenate to the unsharded list (same 512 tests, same order, none twice).
+
+The weights come from the mean per-test time of eight green runs on the
+current suite (PR runs 49827739664, 49666956223, 49818243357, 49802738351,
+49795488545, 49666826632, 49612886829 and main run 49831475678), cut at the
+best contiguous four-way split. Replaying those same runs, the slowest shard
+averages about 851 s with the old weights and 737 s with the new ones. Leaving
+one run out of the fit gives 744 s, and each weight moves by at most 5.
+
+One hosted run varies by about 60 s per shard, which is as large as half the
+gain, so judge a retune over several runs. PR #1120 records the hosted runs.
+`scripts/shard-weights.mjs` still compares against the literal
+`97:57:89:100`, so it replays logs made before this change.
