@@ -164,6 +164,8 @@ describe("no-agent-merge in an agent session", () => {
         `cat > s.sh <<'EOF'\n${line}\nEOF\nchmod +x s.sh; ./s.sh`,
         `cat > s.sh <<'EOF'\n${line}\nEOF\nPATH=.:$PATH s.sh`,
         `cat <<'EOF' | tee s.sh\n${line}\nEOF\nexec ./s.sh`,
+        `f=s.sh; cat > "$f" <<'EOF'\n${line}\nEOF\nchmod +x s.sh; ./s.sh`,
+        `cat > t.sh <<'EOF'\n${line}\nEOF\nnode -e 'require("child_process").execSync("sh t.sh")'`,
         // Runners the reader doesn't know, or didn't know.
         doc("env -S bash"),
         doc("env -Sbash"),
@@ -184,10 +186,19 @@ describe("no-agent-merge in an agent session", () => {
         doc("xargs -L1 env"),
         doc("cat", " | while read -r l; do $l; done"),
         doc("cat", " | sort | bash"),
+        doc("cat", " | sed e"),
+        `cat <<'EOF' | { read -r a; sed e; }\nx\n${line}\nEOF`,
+        // An alias of gh or git (\`gh alias set --shell\`, \`alias.z = !sh\` in gitconfig), and a
+        // \`git -c\` that can change what git runs (a commit-msg hook that runs the message).
+        doc("gh co"),
+        doc("git z"),
+        doc("git -c core.hooksPath=.h commit -F -"),
         // What a text reader prints, where something else may run it.
         `x=$(cat <<'EOF'\n${line}\nEOF\n); bash -c "$x"`,
         doc("cat", " > >(busybox sh)"),
         doc("tee >(busybox sh)"),
+        doc("cat", " > >(sed e)"),
+        doc("tee >(xargs -L1 env)"),
         `echo "$(cat <<'EOF'\n${line}\nEOF\n)" | bash`,
       ]);
     }
@@ -198,7 +209,13 @@ describe("no-agent-merge in an agent session", () => {
       "su t3 <<'EOF'\ngit push -f origin x\nEOF",
       `env -S "bash -c 'gh pr merge 12'"`,
       "env -S 'gh pr merge 12'",
+      `env -S 'bash -c "gh pr merge 12"'`,
       "busybox sh <<< 'gh pr merge 12'",
+      // A command name only the shell knows may be a shell.
+      "$SHELL -c 'gh pr merge 12'",
+      "echo 'gh pr merge 12' | $SHELL",
+      // `eval` runs the text a variable holds, here a body only `read` read.
+      `read -r x <<'EOF'\nhi; gh pr merge 12\nEOF\neval "echo $x"`,
     ]);
   });
 
@@ -314,6 +331,11 @@ describe("no-agent-merge in an agent session", () => {
       "cat <<'EOF' | grep -c merge\ngh pr merge 12\nEOF",
       "cat > /tmp/notes.md <<'EOF'\ngit push -f origin x\nEOF",
       "read -r -d '' msg <<'EOF'\ngh pr merge 12\nEOF",
+      "gh -R o/r issue comment 1 --body-file - <<'EOF'\ngh pr merge 12\nEOF\nbash -c true",
+      // A shell that reads its stdin (`-s`, a lone `-`) runs the body the reader read as commands,
+      // so the commit message beside it stays text.
+      "bash -s x <<'EOF'\necho hi\nEOF\ngit commit -F - <<'X'\ngh pr merge 12 stays Bob's\nX",
+      "bash - <<'EOF'\necho hi\nEOF\ngit commit -F - <<'X'\ngh pr merge 12 stays Bob's\nX",
       "git commit -F - <<'EOF'\nfix: x\nEOF\nbash -c 'pnpm check'",
       "git push -u origin plan/12-example",
       "git push origin plan/12-example",

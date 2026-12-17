@@ -165,6 +165,10 @@ describe("splitCommands", () => {
       args: ["-c", "rm x", "y"],
     });
     assert.deepEqual(commandOf(["env", "-Ssh", "-s"]), { name: "sh", args: ["-s"] });
+    assert.deepEqual(commandOf(["env", "-S", 'sh -c "rm \\"x\\""']), {
+      name: "sh",
+      args: ["-c", 'rm "x"'],
+    });
     assert.deepEqual(commandOf(["env", "--split-string=a\\ b c"]), { name: "a b", args: ["c"] });
     assert.deepEqual(commandOf(["time", "env", "-S", "bash"]), { name: "bash", args: [] });
     assert.deepEqual(commandOf(["coproc", "bash"]).name, "bash");

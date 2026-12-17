@@ -404,7 +404,11 @@ const GH_TEXT_COMMANDS = new Set([
 const readsText = (words) => {
   const { name, args } = commandOf(words);
   if (TEXT_READERS.has(name)) return true;
-  if (name === "gh") return GH_TEXT_COMMANDS.has(args[0]);
+  if (name === "gh") {
+    // `gh -R <repo>` (or `--repo`) may come before the command group.
+    const at = /^(-R|--repo)$/.test(args[0]) ? 2 : /^--repo=/.test(args[0]) ? 1 : 0;
+    return GH_TEXT_COMMANDS.has(args[at]);
+  }
   const git = gitCommand(words);
   if (!git || !GIT_TEXT_SUBCOMMANDS.has(git.sub)) return false;
   // `git -c alias.x=…`, `--config-env` or `--exec-path` can change what runs.

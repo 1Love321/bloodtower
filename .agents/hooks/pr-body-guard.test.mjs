@@ -178,6 +178,14 @@ describe("pr-body-guard: backticks and $ in the body", () => {
     assert.equal(status("printf $'\\t' ; ls"), ALLOWED);
   });
 
+  it("reads a heredoc body as the PR body even where the shell reader also reads it line by line", () => {
+    // `bash scripts/check.sh` runs a file next to a here-document, so the other guards read every
+    // line as a command too. This guard reads the body as text: its `gh pr create` line is no call.
+    const text = `${body()}gh pr create --fill was the old way\n`;
+    const create = `gh pr create --title x --body "$(cat <<'EOF'\n${text}EOF\n)"`;
+    assert.equal(status(`${create} && bash scripts/check.sh`), ALLOWED);
+  });
+
   it("reads the quoting of the script inside bash -c on its own", () => {
     // The outer single quotes hide nothing: inside the script the backtick is unquoted.
     const script = `gh pr create --title x --body "${body().replaceAll("`", "")}\`date\`"`;
