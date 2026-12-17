@@ -302,9 +302,11 @@ jobs:
           SHARD: ${{ matrix.shard }}
           # `--shard` cuts the listed tests into contiguous slices; these weights set each slice's
           # share of the count. Equal slices put the slow iPad c3-* specs in one shard. Set from
-          # the per-test times of CI run 45176529788 so each shard has about 660 s of tests.
+          # the mean per-test times of eight green runs of the 512-test suite (Dec 15 to 16, e.g.
+          # PR run 49827739664 and main run 49831475678) so the slowest shard has about 740 s of
+          # tests where the old weights left about 850 s. docs/ci-timing.md has the numbers.
           # Retune when one shard runs much longer than the others (see playwright.config.ts).
-          PWTEST_SHARD_WEIGHTS: "97:57:89:100"
+          PWTEST_SHARD_WEIGHTS: "140:104:78:190"
         shell: bash
         run: |
           set -uo pipefail
