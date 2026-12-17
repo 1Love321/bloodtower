@@ -1,6 +1,6 @@
 # Start-flow rulings, 2026-12-15
 
-**Draft.** Source: Bob's playtest of 2026-12-14, issue #1091 ("Ruined Keep: design the game start → setup → story introduction → play on the Board flow"). Rulings: Bob, 2026-12-15 (his defaults for #1091, given through the foundry#92 coordinator). Design only. The three rulings are Bob's. The four-beat table, the variants and the 1.0 or 1.1 split are Gamewright's draft and wait for Bob.
+Source: Bob's playtest of 2026-12-14, issue #1091 ("Ruined Keep: design the game start → setup → story introduction → play on the Board flow"). Rulings: Bob, 2026-12-15 (his defaults for #1091, given through the foundry#92 coordinator). Design only. The first three rulings are Bob's of 2026-12-15. The four-beat table, the variants, the 1.0 or 1.1 split and rulings 4 to 8 are Gamewright's draft, which Bob accepted as written on 2026-12-17.
 
 Bob's finding: after setup the players do not know what to do. On the Begin screen, "The players are left feeling not knowing what to do."
 
@@ -15,11 +15,11 @@ The words on screen are Loremaster's. This note names slots only. They are in [t
 | 1 | The story introduction plays after the Board setup, once Begin is pressed. Not before. | Bob, 2026-12-15 | DEC-962 |
 | 2 | The first-move instruction is one fixed line per story, a pack field. It is not built from where the heroes start. | Bob, 2026-12-15 | DEC-963 |
 | 3 | Private hero intros on the iPads (R-WIZ-5 step 10) stay parked. Not in 1.0. | Bob, 2026-12-15 | DEC-964 |
-| 4 | The hand-off is four beats: game start, setup, story introduction, play on the Board. | Gamewright draft | DEC-961 |
-| 5 | Begin says what it starts and what to do after, in slots. | Gamewright draft | UI-068, SCR-012 |
-| 6 | The introduction is the story's opening hook (DEC-626). It is 2 to 4 lines over `painting.cover`, on the TV only. Any joined iPad can skip it, first press wins. | Gamewright draft | DEC-962 |
-| 7 | The first-move line shows in turn 1 only, with the roll (DEC-108), until the first group moves. The acting iPad repeats a shorter version. | Gamewright draft | DEC-963, UI-069 |
-| 8 | No new art or voice in 1.0. The cover painting is reused. A voiced intro line is a 1.1 `kind:art` follow-up. | Gamewright draft (Bob's default) | DEC-962 |
+| 4 | The hand-off is four beats: game start, setup, story introduction, play on the Board. | Gamewright draft, accepted by Bob, 2026-12-17 | DEC-961 |
+| 5 | Begin says what it starts and what to do after, in slots. | Gamewright draft, accepted by Bob, 2026-12-17 | UI-068, SCR-012 |
+| 6 | The introduction is the story's opening hook (DEC-626). It is 2 to 4 lines over `painting.cover`, on the TV only. Any joined iPad can skip it, first press wins. | Gamewright draft, accepted by Bob, 2026-12-17 | DEC-962 |
+| 7 | The first-move line shows in turn 1 only, with the roll (DEC-108), until the first group moves. The acting iPad repeats a shorter version. | Gamewright draft, accepted by Bob, 2026-12-17 | DEC-963, UI-069 |
+| 8 | No new art or voice in 1.0. The cover painting is reused. A voiced intro line is a 1.1 `kind:art` follow-up. | Gamewright draft (Bob's default), accepted by Bob, 2026-12-17 | DEC-962 |
 
 ## Four beats
 
@@ -67,7 +67,7 @@ Notes on the table:
 
 ## Follow-ups to file
 
-One issue per area. None is filed yet: they are filed at the #1091 PR's closeout, once Bob has accepted the draft rows.
+One issue per area. All are filed: #1112 (TV), #1113 (iPad), #1114 (engine and pack), #1115 (script) and #1116 (docs).
 
 | Title | Kind | What |
 |---|---|---|
@@ -80,7 +80,7 @@ One issue per area. None is filed yet: they are filed at the #1091 PR's closeout
 
 ## Notes
 
-- **Not ruled by Bob:** rows 4 to 8, the variants and the 1.0 or 1.1 split. They are Gamewright's draft, and DEC-961, UI-068 and UI-069 are `proposed` until Bob says yes. Cards for Bob's own three rulings (DEC-962, DEC-963, DEC-964) carry Bob's ruling and Gamewright's detail as separate parts.
+- **Accepted by Bob, 2026-12-17:** rows 4 to 8, the variants and the 1.0 or 1.1 split, as Gamewright drafted them. DEC-961, UI-068 and UI-069 are `decided`. Cards for Bob's own three rulings of 2026-12-15 (DEC-962, DEC-963, DEC-964) carry his ruling and Gamewright's detail as separate parts; the detail is accepted too.
 - **Conflict with DEC-111:** it says every story must supply an opening narration or fail the pack lint. DEC-626 (Bob, 2026-10-30) lets a story have no hook. DEC-626 is newer and wins. DEC-111 is not edited here.
 - **Conflict with older flow docs:** `landing-and-initial-screens.md` puts a 20 to 30 second intro clip before setup, and R-WIZ-5 steps 10 and 11 put private handouts and the opening scene after setup. Ruling 1 and the 1.0 no-new-art default replace both for 1.0. The docs are not edited here.
 - **The turn-1 order:** DEC-148 gives the first turn a seeded random order, not "oldest first". Oldest first applies from turn 2.
