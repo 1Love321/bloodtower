@@ -9,7 +9,8 @@ import { TITLE_VISUAL_STATES } from "../components/title/TitleScreen.tsx";
  * #1101: playtest notes are filed by screen ID, so every screen reached before play has a stamp
  * with a readable variant. The host projects one `view.screen` per step; the TV (StartupBoard) and
  * the iPad (CoreDeviceScreen) each stamp that value as the variant. A new screen added to
- * `viewScreenSchema` without a variant fails here instead of showing "unavailable" on the badge.
+ * `viewScreenSchema` without a variant fails here, instead of the TV falling back to the plain
+ * line variant (the iPad would be a type error).
  */
 describe("screen ID stamps on the screens reached before play", () => {
   const viewScreens: readonly string[] = viewScreenSchema.options;

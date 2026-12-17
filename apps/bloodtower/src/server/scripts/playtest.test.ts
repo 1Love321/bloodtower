@@ -9,6 +9,7 @@ import {
   type Results,
   renderMarkdown,
   SECTIONS,
+  screenIdNote,
   selectChecks,
 } from "./playtest.ts";
 
@@ -105,6 +106,37 @@ describe("fillUrls", () => {
     expect(fillUrls("{board}?debug=1", urls)).toBe(
       "http://127.0.0.1:4787/board?screenId=1&debug=1",
     );
+  });
+});
+
+describe("fillUrls with a query", () => {
+  it("leaves an unstamped URL plain and keeps other query text", () => {
+    const urls = playtestUrls(4787, "10.0.0.5", false);
+    expect(fillUrls("{board}?debug=1 and {join}?x=1&y=2", urls)).toBe(
+      "http://127.0.0.1:4787/board?debug=1 and http://10.0.0.5:4787/join?x=1&y=2",
+    );
+  });
+
+  it("merges into a stamped landing URL and stops before a closing paren", () => {
+    const urls = playtestUrls(4787, "10.0.0.5", true);
+    expect(fillUrls("({home}?a=b)", urls)).toBe("(http://127.0.0.1:4787/?screenId=1&a=b)");
+  });
+});
+
+describe("screenIdNote", () => {
+  it("says on or off after a build playtest made", () => {
+    expect(screenIdNote(true, "built")).toBe("on (build with BT_SCREEN_STAMP=1)");
+    expect(screenIdNote(false, "built")).toBe("off (--no-screen-id)");
+  });
+
+  it("does not claim a build that did not run (--no-build)", () => {
+    expect(screenIdNote(true, "skipped")).not.toContain("build with BT_SCREEN_STAMP");
+    expect(screenIdNote(true, "skipped")).toContain("the build was skipped");
+    expect(screenIdNote(false, "skipped")).toContain("a stamped build would still show it");
+  });
+
+  it("names the already-running host", () => {
+    expect(screenIdNote(true, "running")).toContain("the host was already running");
   });
 });
 
