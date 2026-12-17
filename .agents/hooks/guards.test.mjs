@@ -159,6 +159,16 @@ describe("splitCommands", () => {
     });
     assert.deepEqual(commandOf(["command", "-v", "apply_patch"]).name, "command");
     assert.deepEqual(commandOf(["a[1<<2]=x", "env", "-i", "ls"]).name, "ls");
+    // `env -S` splits its value into the command it runs (PR #1121 Review B round 2).
+    assert.deepEqual(commandOf(["env", "-S", "bash -c 'rm x'", "y"]), {
+      name: "bash",
+      args: ["-c", "rm x", "y"],
+    });
+    assert.deepEqual(commandOf(["env", "-Ssh", "-s"]), { name: "sh", args: ["-s"] });
+    assert.deepEqual(commandOf(["env", "--split-string=a\\ b c"]), { name: "a b", args: ["c"] });
+    assert.deepEqual(commandOf(["time", "env", "-S", "bash"]), { name: "bash", args: [] });
+    assert.deepEqual(commandOf(["coproc", "bash"]).name, "bash");
+    assert.deepEqual(commandOf(["busybox", "sh", "-s"]), { name: "sh", args: ["-s"] });
     // `\'` inside `$'…'` is a quote character.
     assert.deepEqual(splitCommands("echo $'a\\'b' c")[0].words, ["echo", "a'b", "c"]);
     assert.deepEqual(
@@ -310,6 +320,9 @@ describe("walkCommands", () => {
       UNKNOWN_FOLDER,
     ]);
     assert.deepEqual(dirs("pushd a; dirs -c; popd; y"), [repo, a, a, UNKNOWN_FOLDER]);
+    // A command that sets or unsets `DIRSTACK` sends the next popd where only the shell knows.
+    assert.deepEqual(dirs("pushd a; DIRSTACK[1]=/x; popd; y"), [repo, a, a, UNKNOWN_FOLDER]);
+    assert.deepEqual(dirs("pushd a; unset DIRSTACK; popd; y"), [repo, a, a, UNKNOWN_FOLDER]);
   });
 
   it("walks the line-by-line reading too when it is not sure, never certain of a cd there", () => {
@@ -373,6 +386,17 @@ describe("protect-intent", () => {
     `cat <<$'EOF'\nx\nEOF\nrm ${intent}`,
     `x=$(cat <<EOF\nbody\nEOF)\nrm ${intent}`,
     `case x in esac\ncat <<EOF | sh\nrm ${intent}\nEOF`,
+    // PR #1121 Review B round 2: a body read by anything but a known text reader, or written to a
+    // file the command runs, is read line by line too.
+    `cat > x.sh <<'EOF'\nrm ${intent}\nEOF\nbash x.sh <<<""`,
+    `cat > x.sh <<'EOF'\nrm ${intent}\nEOF\necho | bash x.sh`,
+    `cat > s.sh <<'EOF'\nrm ${intent}\nEOF\n./s.sh`,
+    `env -S bash <<'EOF'\nrm ${intent}\nEOF`,
+    `coproc bash <<'EOF'\nrm ${intent}\nEOF`,
+    `busybox sh <<'EOF'\nrm ${intent}\nEOF`,
+    `pnpm exec bash <<'EOF'\nrm ${intent}\nEOF`,
+    `su t3 <<'EOF'\nrm ${intent}\nEOF`,
+    `sed e <<'EOF'\nrm ${intent}\nEOF`,
   ]);
   cases("protect-intent", shell, ALLOWED, [
     `cat ${intent}`,
@@ -388,6 +412,8 @@ describe("protect-intent", () => {
     // A here-document's body is text: a commit message or note may name the command.
     `git commit -F - <<'EOF'\nrm ${intent}\nEOF`,
     `cat > /tmp/notes.md <<EOF\necho x > ${intent}\nEOF`,
+    `gh issue comment 5 --body-file - <<'EOF'\nrm ${intent}\nEOF`,
+    `git commit -m "$(cat <<'EOF'\nfix: rm ${intent} was the bug\nEOF\n)"`,
     `pushd apps/tower-poc && popd && rm -rf intent-notes`,
     // `>` inside `[[ ]]` compares strings, also after `if` or `!`; it writes no file.
     `[[ $x > ${intent} ]] && echo newer`,
@@ -1018,6 +1044,8 @@ describe("worktree-guard and hooks inside a step worktree", () => {
     // fails; a pushd that may have failed leaves popd unsure where it lands.
     "pushd ../../../Repo; popd | cat; echo x > evil.md",
     "pushd ../../../Repo; dirs -c; popd; echo x > evil.md",
+    // Bash lands where `DIRSTACK` says, which the guards don't follow (PR #1121 Review B round 2).
+    "pushd src; DIRSTACK[1]=../../../Repo; popd; echo x > evil.md",
     "pushd src && pushd nope; popd; echo x > ../evil.md",
     "echo x > ../app-b/src/a.ts",
     "cp src/a.ts ../../../Repo/a.ts",

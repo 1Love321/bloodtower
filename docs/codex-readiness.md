@@ -73,25 +73,36 @@ How the adapter reads a patch:
   (`'…'`, `"…"`, `$'…'`), comments, `$( )`, backticks, `<( )`, `${ }`, `$(( ))`, `(( ))`, `$[ ]`,
   array subscripts (`a[1<<2]=x`), `case` patterns and here-documents (quoted or not, `<<-`, CRLF,
   several on a line, one opened inside `$( )`), as bash 5.3 reads the forms it was tested against,
-  and follows `cd`, `pushd`, `popd` and `dirs -c`. A here-document body is text, so a commit message
-  or comment with a line that starts `apply_patch` (or `rm`, `gh pr merge`) is allowed; `$( )` and
-  backticks in an unquoted body run, so they are read as commands.
+  and follows `cd`, `pushd`, `popd` and `dirs -c`. A here-document body is text only when a known
+  text reader reads it and nothing passes it on: `cat`, `tee`, `grep`, `read` and similar tools,
+  `git commit|tag|notes -F -` (no `git -c`), `gh pr|issue|api|… --body-file -`, piped only into
+  more of those, or printed by them into such a command's argument
+  (`git commit -m "$(cat <<'EOF' … EOF)"`). So a commit message or comment with a line that starts
+  `apply_patch` (or `rm`, `gh pr merge`) is allowed. `$( )` and backticks in an unquoted body run,
+  so they are read as commands.
 - The reader fails closed where it knows it may be wrong. Then it also reads every line as a command,
   the way the guards read a command before here-documents were understood, and a `cd` in that
   reading always leaves the starting folder in play. It does so when a here-document body never
   closes; a delimiter has a `$`, a backtick, a line continuation or `$'…'` with escapes; an unquoted
   body has a continued line; a body line inside `$( )` starts with the delimiter and goes on (`EOF)`);
   a quote, substitution, `(( ))`, subshell or `case` is still open at the end; a `'` sits in a `${ }`
-  inside double quotes; or the command has a here-document and also runs a shell whose input the
-  reader didn't read (`bash x.sh`, `cat <<EOF > >(bash)`, `f() { bash; }; f <<EOF`, `$SHELL`,
-  `su`, `sudo -s`), `eval` or `source`. The commands in a substitution are read too, and so is a script
+  inside double quotes; a here-document goes to anything but a known text reader (a shell, a
+  script run by path, an alias, a function, `su`, `ssh`, `sed`, `awk`, `make`, `python3 -`,
+  `git -c …`, `pnpm exec`, a tool the reader doesn't know), is held in a variable
+  (`x=$(cat <<EOF …)`), or is printed into a command that isn't a text reader; or the command has a
+  here-document and also runs something whose script the reader didn't read: a shell that doesn't
+  read the stdin the reader read (`bash x.sh`, also `bash x.sh <<<""` and `echo | bash x.sh`,
+  `cat <<EOF > >(bash)`, `$SHELL`, `su`), `eval`, `source` of a file, a command run by path
+  (`./s.sh`), an interpreter (`python3 x.py`, `node x.mjs`), or a command named like a file the
+  command writes (`cat > s.sh <<EOF …` then `s.sh`). The commands in a substitution are read too, and so is a script
   another command runs: a shell's `-c` script (`bash`, `sh`, `dash`, `ksh`, `zsh`, `rbash`, `ash`,
   `mksh`), `eval`'s arguments, and a here-document, here-string or `echo`/`printf` text a shell
   reads, however the shell is reached (`timeout 5 bash <<EOF`, `sudo -n bash`, `{ bash; } <<EOF`,
   `(bash) <<EOF`, `done <<EOF`, `<<EOF bash`, `cat <<'EOF' | bash`, `source /dev/stdin <<EOF`), as
   is what a substitution prints where a shell runs it (`bash -c "$(cat <<'EOF' …)"`,
   `bash <(cat <<EOF …)`, `eval "$( )"`, `$( )` as the command name). Wrappers (`sudo`, `env`,
-  `timeout`, `xargs`, `nice` …) with their options, and reserved words (`if`, `then`, `do`, `!`, `{`),
+  `timeout`, `xargs`, `nice`, `coproc`, `busybox` …) with their options, `env -S '<command line>'`
+  split into its words, and reserved words (`if`, `then`, `do`, `!`, `{`),
   are looked past. Nesting deeper than 12 levels denies.
 - Guards run in parallel, at most 8 processes. One hook run takes at most 60 guarded file calls
   (`MAX_CALLS`); each file counts once for every folder it is guarded from, so an intercepted patch
@@ -149,16 +160,24 @@ the caller (`bt-build`, `.agents/skills/review/gate.py`) still refuses a review 
      link into `apps/*/intent` or onto an `.env*` file isn't recognized. `ln` into those paths is blocked;
    - a script the reader can't see the text of: a file (`bash x.sh`, `source x.sh`), or anything but
      a here-document, here-string or `echo`/`printf` piped to a shell (`cat x.sh | bash`,
-     `curl … | sh`); a script run by something other than a shell (`python -c`, `fish -c`,
-     `find -exec sh -c` with the script built from `{}`). When the same command writes the file from
-     a here-document (`cat > x.sh <<EOF … bash x.sh`), the body is read as commands too. A patch
-     read from a file (`apply_patch < x.patch`) is denied, as long as the hook reads `apply_patch` as
-     a command.
+     `curl … | sh`); a script run by something other than a shell and not fed a here-document:
+     `python -c`, `perl -e 'system(…)'`, `fish -c`, `awk 'BEGIN{system(…)}'`, `sed 's/x/y/e'` or a
+     `sed` script with `e`, `make -f Makefile`, `git -c alias.z='!sh' z` with the script in the
+     alias, `find -exec sh -c` with the script built from `{}`, `trap '…' EXIT`,
+     `PROMPT_COMMAND='…' bash -i`, `env -S` with a variable in its value. Main allows these too. When
+     the same command fills a file from a here-document and runs a file (`cat > x.sh <<EOF …`, then
+     `bash x.sh`, `bash x.sh <<<""`, `source x.sh`, `./x.sh`, `python3 x.py`, or `x.sh` by name), the
+     body is read as commands too; a file written in one call and run in a later one is not. A body
+     fed to one of these runners (`sed e <<EOF`, `make -f - <<EOF`, `awk '{system($0)}' <<EOF`,
+     `git -c alias.z='!sh' z <<EOF`, `python3 - <<EOF`) is read as commands too, but only line by
+     line: a command inside a Python string that spans lines (`os.system("""⏎git push -f⏎""")`)
+     is hidden, as it is on main. A patch read from a file (`apply_patch < x.patch`) is denied, as
+     long as the hook reads `apply_patch` as a command.
    - the shell reader's own limits: it is a best-effort reading like the rest of `lib.mjs`, checked
      against bash 5.3 for the forms in its tests, not a parser. It doesn't expand variables or
      aliases, follow functions, or know POSIX `sh` from bash where they differ. It reads `pushd` with
-     no folder, `pushd +N`, `pushd -n` and a `popd` with nothing pushed in the same command as "only
-     the shell knows" (which denies an `apply_patch` and checks every folder it might be). Its
+     no folder, `pushd +N`, `pushd -n`, a `popd` with nothing pushed in the same command and a `popd`
+     after the command sets or unsets `DIRSTACK` as "only the shell knows" (which denies an `apply_patch` and checks every folder it might be). Its
      line-by-line second reading covers only the cases it knows it may misread (see
      [Guard coverage](#guard-coverage)). **A here-document it misreads without knowing hides the
      commands bash runs after it** from every guard but the `apply_patch` adapter: a body line is

@@ -399,12 +399,24 @@ describe("Codex shell calls (Bash)", () => {
       // `#` inside `${ }` is no comment.
       // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion
       "echo ${x:-a #} > n.md; cat > notes.md <<'EOF'\napply_patch notes\nEOF",
-      // A here-document inside backticks.
-      "x=`cat <<'EOF'\napply_patch notes\nEOF\n`",
+      // A here-document inside backticks, printed by a text reader.
+      "echo `cat <<'EOF'\napply_patch notes\nEOF\n`",
       // A here-document opened in `$( )` has its body after the line (main read this one right too).
       "echo $(cat <<'EOF') more\napply_patch notes\nEOF",
     ]) {
       assert.equal(shell(command, onFeature), "allow", command);
+    }
+    // PR #1121 Review B round 2: a body only a text reader reads is text. Anything else may run it,
+    // so its lines are read as commands too: a variable that holds it, a runner the reader doesn't
+    // know, or a file a later command runs.
+    for (const command of [
+      "x=`cat <<'EOF'\napply_patch notes\nEOF\n`",
+      "env -S bash <<'EOF'\napply_patch notes\nEOF",
+      "pnpm exec bash <<'EOF'\napply_patch notes\nEOF",
+      "cat > s.sh <<'EOF'\napply_patch notes\nEOF\n./s.sh",
+      "cat > s.sh <<'EOF'\napply_patch notes\nEOF\nbash s.sh <<<''",
+    ]) {
+      assert.equal(shell(command, onFeature), "deny", command);
     }
   });
 

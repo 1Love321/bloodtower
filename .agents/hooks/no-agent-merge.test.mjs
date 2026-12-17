@@ -149,6 +149,59 @@ describe("no-agent-merge in an agent session", () => {
     ]);
   });
 
+  // PR #1121 Review B round 2: bash runs every line after the here-document, and each was allowed.
+  describe("a here-document read by anything but a known text reader hides no command", () => {
+    for (const line of ["gh pr merge 12", "git push -f origin x"]) {
+      const doc = (head, tail = "") => `${head} <<'EOF'${tail}\n${line}\nEOF`;
+      expectAll(BLOCKED, [
+        // A shell given a here-string, a here-document or a pipe but running a file reads no stdin.
+        `cat > x.sh <<'EOF'\n${line}\nEOF\nbash x.sh <<<""`,
+        `cat > x.sh <<'EOF'\n${line}\nEOF\necho | bash x.sh`,
+        `cat > x.sh <<'EOF'\n${line}\nEOF\nbash x.sh <<X\nX`,
+        `cat > x.sh <<'EOF'\n${line}\nEOF\nsource x.sh <<<""`,
+        `cat > x.sh <<'EOF'\n${line}\nEOF\nbash - x.sh <<<""`,
+        // A file a here-document wrote, run by path, by name or by an interpreter.
+        `cat > s.sh <<'EOF'\n${line}\nEOF\nchmod +x s.sh; ./s.sh`,
+        `cat > s.sh <<'EOF'\n${line}\nEOF\nPATH=.:$PATH s.sh`,
+        `cat <<'EOF' | tee s.sh\n${line}\nEOF\nexec ./s.sh`,
+        // Runners the reader doesn't know, or didn't know.
+        doc("env -S bash"),
+        doc("env -Sbash"),
+        doc("time env --split-string='bash -s'"),
+        doc("cat", " | env -S bash"),
+        doc("coproc bash"),
+        doc("busybox sh"),
+        doc("pnpm exec bash"),
+        doc("su t3"),
+        doc("ssh host"),
+        doc("shopt -s expand_aliases\nalias b=bash\nb"),
+        doc("f() { busybox sh; }; f"),
+        // Commands that run the text they read.
+        doc("sed e"),
+        doc("make -f -"),
+        doc("git -c alias.z='!sh' z"),
+        doc("awk '{system($0)}'"),
+        doc("xargs -L1 env"),
+        doc("cat", " | while read -r l; do $l; done"),
+        doc("cat", " | sort | bash"),
+        // What a text reader prints, where something else may run it.
+        `x=$(cat <<'EOF'\n${line}\nEOF\n); bash -c "$x"`,
+        doc("cat", " > >(busybox sh)"),
+        doc("tee >(busybox sh)"),
+        `echo "$(cat <<'EOF'\n${line}\nEOF\n)" | bash`,
+      ]);
+    }
+    // `su` runs a shell: its `-c` script and what is piped to it are commands.
+    expectAll(BLOCKED, [
+      "su -c 'git push -f origin x' t3",
+      "echo 'git push -f origin x' | su t3",
+      "su t3 <<'EOF'\ngit push -f origin x\nEOF",
+      `env -S "bash -c 'gh pr merge 12'"`,
+      "env -S 'gh pr merge 12'",
+      "busybox sh <<< 'gh pr merge 12'",
+    ]);
+  });
+
   describe("gh api writes to main's git refs (issue #1020)", () => {
     expectAll(BLOCKED, [
       "gh api -X PATCH repos/o/r/git/refs/heads/main",
@@ -254,6 +307,14 @@ describe("no-agent-merge in an agent session", () => {
       // A here-document body is text, such as a commit message or a comment.
       "git commit -F - <<'EOF'\nDon't run gh pr merge 12 by hand\nEOF",
       "gh issue comment 1 --body-file - <<'EOF'\ngh pr merge 12 stays Bob's\nEOF",
+      // A known text reader's body, even when what it prints goes on to another text reader or
+      // becomes a commit message, or the command runs a file no here-document could have written.
+      "git commit -m \"$(cat <<'EOF'\nfix: git push -f origin main is denied\nEOF\n)\"",
+      "gh pr comment 5 --body \"$(cat <<'EOF'\nRun gh pr merge 12 by hand\nEOF\n)\"",
+      "cat <<'EOF' | grep -c merge\ngh pr merge 12\nEOF",
+      "cat > /tmp/notes.md <<'EOF'\ngit push -f origin x\nEOF",
+      "read -r -d '' msg <<'EOF'\ngh pr merge 12\nEOF",
+      "git commit -F - <<'EOF'\nfix: x\nEOF\nbash -c 'pnpm check'",
       "git push -u origin plan/12-example",
       "git push origin plan/12-example",
       "git push",

@@ -117,11 +117,14 @@ export const textAfter = (input, before) => {
 // backtick, a line continuation or `$'…'` with escapes; an unquoted body has a continued line; a
 // body line inside `$( )` starts with the delimiter and goes on (bash 5.3 can end the body there);
 // a quote, substitution, `(( ))`, subshell or `case` is still open at the end; a `'` sits inside a
-// `${ }` inside double quotes; or the command has a here-document and also runs a script whose text
-// the reader may not see: a shell with no `-c` script (`bash`, `bash x.sh`, `su`, `sudo -s`, a
-// command name only the shell knows such as `$SHELL`), `eval` or `source`. So a misread
-// here-document, or one a shell reads some way the reader does not follow (`cat <<EOF > >(bash)`,
-// `cat > x.sh <<EOF … bash x.sh`), cannot hide a line from the guards.
+// `${ }` inside double quotes; a here-document goes to anything but a known text reader (see
+// `TEXT_READERS` and `hiddenHeredoc`); or the command has a here-document and also runs a script
+// whose text the reader may not see: a shell that doesn't read the stdin the reader read (`bash`
+// fed nothing, `bash x.sh`, `bash x.sh <<<""`, `su`, a command name only the shell knows such as
+// `$SHELL`), `eval`, `source` of a file, a command run by path (`./s.sh`), an interpreter, or a
+// command named like a file the command writes. So a misread here-document, or one something runs
+// in a way the reader does not follow (`cat <<EOF > >(bash)`, `cat > x.sh <<EOF … ./x.sh`,
+// `env -S bash <<EOF`, an alias, `sed e <<EOF`), cannot hide a line from the guards.
 //
 // A command substitution, process substitution or backtick runs commands, so their commands are
 // segments too, each in a subshell scope of its own. So is a script another command runs: a shell's
@@ -131,7 +134,9 @@ export const textAfter = (input, before) => {
 // piped to a shell, and anything a substitution prints where a shell runs it (`bash -c "$( )"`,
 // `bash <( )`, `eval "$( )"`, `$( )` as the command name). A here-document body that only feeds
 // text to a command (`git commit -F - <<'EOF'`) is not a command, but `$( )` and backticks in an
-// unquoted one run, so they are read as commands too.
+// unquoted one run, so they are read as commands too. Such a body is text only while a known text
+// reader reads it and nothing it pipes or prints into may run it; anything else gets the second
+// reading above.
 // ---------------------------------------------------------------------------------------------
 
 /** Shells that run a script: from `-c`, from stdin, or from a here-document. */
@@ -159,7 +164,8 @@ const GROUP_OPENERS = new Set(GROUP_CLOSERS.values());
 // Commands that run the command after them. Each maps to its options that take the next word as a
 // value; `timeout` also takes a duration before the command, and `chrt` a priority.
 const WRAPPERS = new Map([
-  ["env", new Set(["-u", "--unset", "-C", "--chdir", "-S", "--split-string"])],
+  // `env -S <line>` splits <line> into words and runs them (see `commandAt`).
+  ["env", new Set(["-u", "--unset", "-C", "--chdir"])],
   ["sudo", new Set(["-u", "--user", "-g", "--group", "-C", "-D", "-h", "-p", "-r", "-t", "-U"])],
   ["doas", new Set(["-u", "-C"])],
   ["timeout", new Set(["-k", "--kill-after", "-s", "--signal"])],
@@ -177,6 +183,8 @@ const WRAPPERS = new Map([
   ["command", new Set()],
   ["builtin", new Set()],
   ["exec", new Set(["-a"])],
+  ["coproc", new Set()],
+  ["busybox", new Set()],
 ]);
 
 // Input redirects the reader keeps as words, each followed by its file, string or delimiter.
@@ -188,6 +196,57 @@ const INPUT_REDIRECTS = new Set(["<", "<<<", "<<", "<<-"]);
  * `timeout -k 5 60`. `command -v x` only looks `x` up, so its name stays `command`.
  */
 export const commandOf = (words) => {
+  const { at, words: all } = commandAt(words);
+  return { name: (all[at] ?? "").split("/").pop(), args: all.slice(at + 1) };
+};
+
+/** `env -S`/`--split-string` and its value, glued or not: `[, "=" or "", value glued on]`. */
+const SPLIT_STRING = /^(?:-S|--split-string)(=?)([\s\S]*)$/;
+
+/**
+ * The words `env -S` splits its value into: at blanks, with `'…'`, `"…"` and backslashes
+ * quoting, as env does. Best effort; `${…}` stays as written, so the name is one only the shell knows.
+ */
+const splitString = (line) => {
+  const words = [];
+  let word = "";
+  let has = false;
+  let quote = "";
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (quote === "'") {
+      if (char === "'") quote = "";
+      else word += char;
+    } else if (
+      char === "\\" &&
+      i + 1 < line.length &&
+      (quote === "" || /["\\$]/.test(line[i + 1]))
+    ) {
+      word += line[++i];
+    } else if (quote === '"') {
+      if (char === '"') quote = "";
+      else word += char;
+    } else if (char === "'" || char === '"') {
+      quote = char;
+      has = true;
+    } else if (/[ \t\n]/.test(char)) {
+      if (has || word !== "") words.push(word);
+      word = "";
+      has = false;
+    } else {
+      word += char;
+    }
+  }
+  if (has || word !== "") words.push(word);
+  return words;
+};
+
+/**
+ * Where `commandOf` finds the command: `{ at, words }`, `words[at]` being the command word as
+ * written (with its path). `words` is the input with any `env -S <line>` split into its words.
+ */
+const commandAt = (input) => {
+  let words = input;
   let i = 0;
   for (;;) {
     while (i < words.length) {
@@ -198,11 +257,19 @@ export const commandOf = (words) => {
     const name = (words[i] ?? "").split("/").pop();
     const valued = WRAPPERS.get(name);
     if (!valued || (name === "command" && /^-[pvV]*[vV]/.test(words[i + 1] ?? ""))) {
-      return { name, args: words.slice(i + 1) };
+      return { at: i, words };
     }
     i++;
     while (i < words.length && words[i].startsWith("-") && words[i] !== "--") {
-      i += valued.has(words[i]) ? 2 : 1;
+      const split = name === "env" ? SPLIT_STRING.exec(words[i]) : null;
+      if (split) {
+        // `env -S 'bash -x'`: the value is the command line env runs, split into words.
+        const glued = split[1] !== "" || split[2] !== "";
+        const line = glued ? split[2] : (words[i + 1] ?? "");
+        words = [...words.slice(0, i), ...splitString(line), ...words.slice(i + (glued ? 1 : 2))];
+      } else {
+        i += valued.has(words[i]) ? 2 : 1;
+      }
     }
     if (words[i] === "--") i++;
     if ((name === "timeout" || name === "chrt") && i < words.length) i++;
@@ -231,6 +298,130 @@ const runsUnseenScript = (words) => {
   const { name, args } = commandOf(words);
   if (name === "eval" || SOURCES.has(name)) return true;
   return mayBeShell(words) && !args.some((word) => /^-[A-Za-z]*c[A-Za-z]*$/.test(word));
+};
+
+/** Files a shell or `source` can name to read its script from stdin. */
+const STDIN_FILES = new Set(["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"]);
+/** Shell options that take the next word as their value. */
+const SHELL_OPTIONS_WITH_VALUE = new Set(["-o", "+o", "-O", "+O", "--rcfile", "--init-file"]);
+
+/**
+ * True when the command is a shell (or `source`) that reads its script from its stdin: a shell with
+ * no script file, with `-s` or with `/dev/stdin`, `source /dev/stdin`, or `sudo -s` with no
+ * command. A shell that runs a file (`bash x.sh <<<""`) ignores its stdin, and so does `su`'s,
+ * whose arguments may name a file too.
+ */
+const readsStdin = (words) => {
+  const { name, args } = commandOf(words);
+  if (SOURCES.has(name)) return STDIN_FILES.has(args[args[0] === "--" ? 1 : 0]);
+  if (isShell(name)) {
+    let i = 0;
+    while (i < args.length && /^[-+]./.test(args[i]) && args[i] !== "--") {
+      if (/^-[A-Za-z]*s/.test(args[i])) return true;
+      i += SHELL_OPTIONS_WITH_VALUE.has(args[i]) ? 2 : 1;
+    }
+    // `--` and a lone `-` end the options.
+    if (args[i] === "--" || args[i] === "-") i++;
+    return i >= args.length || STDIN_FILES.has(args[i]);
+  }
+  return name === "" && mayBeShell(words);
+};
+
+/**
+ * Commands that read a here-document (or what is piped to them) as text and never run it. Anything
+ * else may run it: a script by path, an alias, a function, `sed e`, `awk`'s `system()`, `make
+ * -f -`, `python3 -`, `ssh`, `su`, a tool this list has never heard of.
+ */
+const TEXT_READERS = new Set([
+  ":",
+  "true",
+  "false",
+  "cat",
+  "tee",
+  "head",
+  "tail",
+  "wc",
+  "grep",
+  "egrep",
+  "fgrep",
+  "sort",
+  "uniq",
+  "tr",
+  "cut",
+  "paste",
+  "column",
+  "fold",
+  "fmt",
+  "nl",
+  "rev",
+  "tac",
+  "diff",
+  "cmp",
+  "comm",
+  "jq",
+  "base64",
+  "md5sum",
+  "sha1sum",
+  "sha256sum",
+  "od",
+  "xxd",
+  "read",
+  "mapfile",
+  "readarray",
+  "echo",
+  "printf",
+]);
+/** Git's own subcommands that read a here-document as text (`git commit -F -`). No alias can take these names. */
+const GIT_TEXT_SUBCOMMANDS = new Set([
+  "commit",
+  "tag",
+  "notes",
+  "hash-object",
+  "interpret-trailers",
+  "stripspace",
+  "check-ignore",
+  "check-attr",
+  "cat-file",
+]);
+/** gh's own command groups, which read a here-document as text (`--body-file -`). No alias can take these names. */
+const GH_TEXT_COMMANDS = new Set([
+  "pr",
+  "issue",
+  "api",
+  "release",
+  "repo",
+  "gist",
+  "label",
+  "run",
+  "workflow",
+  "search",
+  "project",
+  "secret",
+  "variable",
+]);
+
+/** True when the command reads its stdin as text only (see `TEXT_READERS`). */
+const readsText = (words) => {
+  const { name, args } = commandOf(words);
+  if (TEXT_READERS.has(name)) return true;
+  if (name === "gh") return GH_TEXT_COMMANDS.has(args[0]);
+  const git = gitCommand(words);
+  if (!git || !GIT_TEXT_SUBCOMMANDS.has(git.sub)) return false;
+  // `git -c alias.x=…`, `--config-env` or `--exec-path` can change what runs.
+  const own = args.slice(0, args.indexOf(git.sub));
+  return !own.some((word) => /^(-c|--config-env|--exec-path)/.test(word));
+};
+
+/**
+ * True when the command may run a file whose text a here-document earlier in the command wrote:
+ * a command run by path (`./s.sh`), an interpreter, or a name a here-document wrote (`written`
+ * holds those names).
+ */
+const runsFile = (words, written) => {
+  const { at, words: all } = commandAt(words);
+  const { name } = commandOf(words);
+  if (name === "" || readsText(words)) return false;
+  return all[at].includes("/") || INTERPRETERS.has(name) || written.has(name);
 };
 
 // Reserved words a `(( ))` or `[[ ]]` may follow and still be at the start of its command.
@@ -362,6 +553,8 @@ class Reader {
     };
     const add = (read) => {
       const found = read(printsScript(), scope);
+      // What these commands print becomes part of this command's words (or its redirect).
+      for (const inner of found.segments) inner.into ??= seg;
       out.push(...found.segments);
       word += found.text;
       hasWord = true;
@@ -403,8 +596,10 @@ class Reader {
           i = add((prints, sc) => this.expansion(i, sc, prints));
         }
       } else if ((char === "<" || char === ">") && next === "(" && !inTest) {
-        // A process substitution: a word whose commands run in a subshell.
+        // A process substitution: a word whose commands run in a subshell. With `>( )`, what this
+        // command writes goes to those commands.
         endWord();
+        if (char === ">") seg.procOut = true;
         i = add((prints, sc) => this.substitution(i + 2, sc, prints, i));
         endWord();
       } else if (char === "#" && !hasWord) {
@@ -909,6 +1104,7 @@ class Reader {
    * commands, in order; `scriptOut` is true when a shell runs everything this list prints.
    */
   withScripts(out, own, scriptOut) {
+    this.markText(own);
     if (!this.ctx.scripts) return out;
     const extra = new Map();
     for (const [k, seg] of own.entries()) {
@@ -924,18 +1120,41 @@ class Reader {
     return out.flatMap((seg) => [seg, ...(extra.get(seg) ?? [])]);
   }
 
+  /**
+   * Marks each of `own` `inert` when it reads its stdin as text and so does every command it pipes
+   * to, so nothing it is fed reaches anything that may run it (see `TEXT_READERS`). A pipe into a
+   * compound command (`| while read l; do …`) or a subshell is not inert.
+   */
+  markText(own) {
+    for (const [k, seg] of own.entries()) {
+      let inert = true;
+      for (let j = k; inert; j++) {
+        const s = own[j];
+        inert = readsText(s.words) && !s.procOut;
+        if (s.end !== "|") break;
+        const next = own[j + 1];
+        inert &&=
+          next !== undefined && next.scope === s.scope && !LEADING_KEYWORDS.has(next.words[0]);
+      }
+      seg.inert = inert;
+    }
+  }
+
   /** The scripts `own[k]` runs or feeds to a shell: `[{ text, same }]`, `same` for `eval`. */
   scriptsOf(seg, k, own, scriptOut) {
     const { name, args } = commandOf(seg.words);
     const scripts = [];
     const shells = this.feedsShell(seg, k, own);
     const fedToShell = scriptOut || shells.length > 0;
-    // A shell whose stdin the reader read as its script: nothing it runs is hidden from it.
+    // A shell that reads its stdin, which the reader read as its script: nothing it runs is hidden
+    // from it. A shell that runs a file (`bash x.sh <<<""`, `echo | bash x.sh`) is not followed.
     if (seg.heredocs.length > 0 || seg.words.includes("<<<") || PRINTERS.has(name)) {
-      for (const shell of shells) this.ctx.followed.add(shell);
+      for (const shell of shells) if (readsStdin(shell.words)) this.ctx.followed.add(shell);
     }
     if (fedToShell) {
       for (const doc of seg.heredocs) {
+        // Read as commands, so no line of it is hidden.
+        doc.seen = true;
         if (doc.read) scripts.push({ text: doc.body });
         else doc.script = true;
       }
@@ -1038,12 +1257,40 @@ const readings = (command, { heredocs = true, scripts = true, lines = true } = {
     })),
   }));
   const docs = segments.flatMap((segment) => segment.heredocs);
-  const unseen = read.segments.some(
-    (segment) => !ctx.followed.has(segment) && runsUnseenScript(segment.words),
+  // The names of the files the command writes, any of which a here-document may have filled.
+  const written = new Set(
+    read.segments.flatMap(({ words, redirects }) => {
+      const { name, args } = commandOf(words);
+      const files = name === "tee" ? args.filter((word) => !word.startsWith("-")) : [];
+      return [...redirects, ...files].map((file) => file.split("/").pop());
+    }),
   );
-  const unsure = ctx.unsure || docs.some((doc) => !doc.closed) || (docs.length > 0 && unseen);
+  const unseen = read.segments.some(
+    (segment) =>
+      (!ctx.followed.has(segment) && runsUnseenScript(segment.words)) ||
+      runsFile(segment.words, written),
+  );
+  const unsure =
+    ctx.unsure ||
+    docs.some((doc) => !doc.closed) ||
+    (docs.length > 0 && unseen) ||
+    read.segments.some(hiddenHeredoc);
   if (!heredocs || !lines || !unsure) return { segments, lines: [] };
   return { segments, lines: readings(command, { heredocs: false, scripts }).segments };
+};
+
+/**
+ * True when the segment has a here-document that may be run without the reader reading it as
+ * commands: one no shell the reader followed reads, and whose reader is not inert (see
+ * `markText`) or prints into a command that is not (`foo "$(cat <<EOF … EOF)"`, `x=$(cat <<EOF …)`).
+ * `git commit -F - <<EOF`, `cat > notes.md <<EOF` and `git commit -m "$(cat <<'EOF' … )"` are text.
+ */
+const hiddenHeredoc = (segment) => {
+  if (segment.heredocs.every((doc) => doc.seen)) return false;
+  for (let at = segment; at; at = at.into) {
+    if (!at.inert) return true;
+  }
+  return false;
 };
 
 /** Where a `cd` leads when the command does not say: a folder that cannot exist, so git fails there. */
@@ -1131,7 +1378,8 @@ const folderAfterCd = (dir, args, cwd) => {
  *
  * `pushd <folder>` moves like `cd` and keeps the folder it left on a stack; `popd` goes back to the
  * last one kept. A `pushd` or `popd` this can't follow (no folder, `+N`, `-n`, an empty stack) leads
- * where only the shell knows. `dirs -c` empties the stack, so a `popd` after it is one of those.
+ * where only the shell knows. `dirs -c` empties the stack, so a `popd` after it is one of those, and
+ * so is a `popd` after the command sets or unsets `DIRSTACK` (also from any folder it put there).
  * `options` go to `splitCommands`.
  *
  * When the reader is not sure of its reading, the line-by-line reading follows, walked from the
@@ -1222,9 +1470,10 @@ const walkSegments = (segments, cwd, doubt) => {
       }
     } else if (name === "popd") {
       const top = stack.at(-1);
-      if (plain.length > 0 || !top) {
-        // `popd +N`, `popd -n` or nothing pushed in this command: only the shell knows.
-        at = lost(at, top ? [top.at.dir] : []);
+      if (plain.length > 0 || !top || top.changed) {
+        // `popd +N`, `popd -n`, nothing pushed in this command, or a stack the command changed
+        // through `DIRSTACK`: only the shell knows (among them, any folder put into `DIRSTACK`).
+        at = lost(at, top ? [top.at.dir, ...(top.changed ?? [])] : []);
       } else if (!lasts) {
         at = unsure(at, UNKNOWN_FOLDER, false, [top.at.dir]);
       } else {
@@ -1234,6 +1483,13 @@ const walkSegments = (segments, cwd, doubt) => {
     } else if (name === "dirs" && args.some((word) => /^-[a-z]*c/.test(word))) {
       // `dirs -c` clears the stack: a `popd` after it fails and stays where it is.
       stack = [];
+    } else if (segment.words.some((word) => /^DIRSTACK\b/.test(word))) {
+      // `DIRSTACK[1]=<folder>` or `unset DIRSTACK` changes where a `popd` goes.
+      const put = segment.words
+        .map((word) => /^DIRSTACK(?:\[[^\]]*\])?\+?=(.+)$/.exec(word)?.[1])
+        .filter((word) => word !== undefined)
+        .flatMap((word) => [here.dir, ...here.others].map((from) => folderAt(from, word, cwd)));
+      stack = stack.map((entry) => ({ ...entry, changed: [...(entry.changed ?? []), ...put] }));
     } else if (here.pending && segment.end !== "&&") {
       // The `&&` chain ends here. If the `cd` failed, what follows runs in an earlier folder.
       at = unsure(at, UNKNOWN_FOLDER, false);
