@@ -74,12 +74,14 @@ How the adapter reads a patch:
   array subscripts (`a[1<<2]=x`), `case` patterns and here-documents (quoted or not, `<<-`, CRLF,
   several on a line, one opened inside `$( )`), as bash 5.3 reads the forms it was tested against,
   and follows `cd`, `pushd`, `popd` and `dirs -c`. A here-document body is text only when a known
-  text reader reads it and nothing passes it on: `cat`, `tee`, `grep`, `read` and similar tools,
-  `git commit|tag|notes -F -` (no `git -c`), `gh pr|issue|api|… --body-file -`, piped only into
-  more of those, or printed by them into such a command's argument
-  (`git commit -m "$(cat <<'EOF' … EOF)"`). So a commit message or comment with a line that starts
+  text reader reads it and nothing passes it on: `cat`, `tee`, `grep`, `sort` and similar tools,
+  `git commit|tag|notes -F -` (no `git -c`, no `-e`), `gh pr|issue|api|… --body-file -` (no
+  `--editor`), piped only into more of those, or printed by them into such a command's argument
+  (`git commit -m "$(cat <<'EOF' … EOF)"`), and only when the command writes no file and redefines
+  no command name (see below). So a commit message or comment with a line that starts
   `apply_patch` (or `rm`, `gh pr merge`) is allowed. `$( )` and backticks in an unquoted body run,
-  so they are read as commands.
+  so they are read as commands. `read`, `mapfile` and `readarray` are not text readers: the
+  variable they fill may be run later (`trap "$x" EXIT`).
 - The reader fails closed where it knows it may be wrong. Then it also reads every line as a command,
   the way the guards read a command before here-documents were understood, and a `cd` in that
   reading always leaves the starting folder in play. It does so when a here-document body never
@@ -94,7 +96,16 @@ How the adapter reads a patch:
   read the stdin the reader read (`bash x.sh`, also `bash x.sh <<<""` and `echo | bash x.sh`,
   `cat <<EOF > >(bash)`, `$SHELL`, `su`), `eval`, `source` of a file, a command run by path
   (`./s.sh`), an interpreter (`python3 x.py`, `node x.mjs`), or a command named like a file the
-  command writes (`cat > s.sh <<EOF …` then `s.sh`). The commands in a substitution are read too, and so is a script
+  command writes (`cat > s.sh <<EOF …` then `s.sh`); or the command has a here-document and writes
+  a file anywhere (an output redirect to anything but `/dev/null`, `/dev/stdout`, `/dev/stderr`,
+  `/dev/tty`, `/dev/fd/1` or `/dev/fd/2`, also on `exec` or a `{ }` group; a `tee` file; `sort -o`;
+  `uniq`'s or `xxd`'s output file; `--output`; `git format-patch`; `cp`, `mv`, `install`, `ln`,
+  `dd`, `rsync`), because a git hook, `BASH_ENV`, `~/.bashrc`, `find -exec`, `flock`, `script -c`
+  or a `PATH` lookup may run that file; or the command has a here-document and may change what a
+  name runs (a function definition, `alias`, `unalias`, `enable`, `hash`, a `PATH`,
+  `BASH_ALIASES` or `BASH_CMDS` assignment). The `apply_patch` adapter alone still reads a body
+  written to a file as text, as main does: Codex runs `apply_patch` only when its own shell command
+  names it. The commands in a substitution are read too, and so is a script
   another command runs: a shell's `-c` script (`bash`, `sh`, `dash`, `ksh`, `zsh`, `rbash`, `ash`,
   `mksh`), `eval`'s arguments, and a here-document, here-string or `echo`/`printf` text a shell
   reads, however the shell is reached (`timeout 5 bash <<EOF`, `sudo -n bash`, `{ bash; } <<EOF`,
@@ -165,9 +176,14 @@ the caller (`bt-build`, `.agents/skills/review/gate.py`) still refuses a review 
      `sed` script with `e`, `make -f Makefile`, `git -c alias.z='!sh' z` with the script in the
      alias, `find -exec sh -c` with the script built from `{}`, `trap '…' EXIT`,
      `PROMPT_COMMAND='…' bash -i`, `env -S` with a variable in its value. Main allows these too. When
-     the same command fills a file from a here-document and runs a file (`cat > x.sh <<EOF …`, then
-     `bash x.sh`, `bash x.sh <<<""`, `source x.sh`, `./x.sh`, `python3 x.py`, or `x.sh` by name), the
-     body is read as commands too; a file written in one call and run in a later one is not. A body
+     a command writes a file and has a here-document, the body is read as commands too, as on main,
+     whatever runs the file and whenever (this call or a later one). Two forms are not read, where
+     main read them: a commit message, tag message, note or gh body that holds a protected line is
+     text, so if a later command (in the same call or a later one) writes it back out with a tool
+     the list above doesn't count as writing (`git checkout` of a blob staged with
+     `git update-index --cacheinfo`, say) and something runs it, the guards don't see that line;
+     and a name redefined outside the command (an alias or function the shell loaded from the
+     user's profile) is not known. A body
      fed to one of these runners (`sed e <<EOF`, `make -f - <<EOF`, `awk '{system($0)}' <<EOF`,
      `git -c alias.z='!sh' z <<EOF`, `python3 - <<EOF`) is read as commands too, but only line by
      line: a command inside a Python string that spans lines (`os.system("""⏎git push -f⏎""")`)
