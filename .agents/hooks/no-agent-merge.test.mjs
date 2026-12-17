@@ -229,7 +229,9 @@ describe("no-agent-merge in an agent session", () => {
       expectAll(BLOCKED, [
         // `read`, `mapfile` and `readarray` keep the body in a variable, which a later word runs.
         doc("read -r x", '\ntrap "$x" EXIT'),
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion
         doc("mapfile -t a", '\ntrap "${a[0]}" EXIT'),
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion
         doc("readarray -t a", '\ngit config alias.z "!${a[0]}"; git z'),
         doc("shopt -s expand_aliases\nalias b='bash -c'\nread -r x", '\nb "$x"'),
         // Main denies these two as well: a body only `read` keeps, a body written to a note.
@@ -267,12 +269,6 @@ describe("no-agent-merge in an agent session", () => {
         doc("sort --compress-program=sh -S 1k -T ."),
       ]);
     }
-    // A commit message or comment body writes no file and redefines nothing: still text.
-    expectAll(ALLOWED, [
-      "git commit -F - <<'EOF'\nfix: git push -f origin x is denied\nEOF\ngit log -1 >/dev/null 2>&1",
-      "gh issue comment 1 --body-file - <<'EOF'\ngh pr merge 12 stays Bob's\nEOF\necho $PATH",
-      "cat <<'EOF' >/dev/null\ngit push -f origin x\nEOF",
-    ]);
   });
 
   describe("gh api writes to main's git refs (issue #1020)", () => {

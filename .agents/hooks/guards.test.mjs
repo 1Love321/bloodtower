@@ -272,6 +272,7 @@ describe("splitCommands", () => {
       doc("declare -n p=PATH; p=.; cat"),
       doc("PATH[0]=.; cat"),
       doc("BASH_ALIASES[cat]=bash; cat"),
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion
       doc("x=${BASH_CMDS[cat]=/bin/sh}; cat"),
     ]) {
       assert.ok(lines(command), command);
@@ -298,6 +299,7 @@ describe("splitCommands", () => {
       doc("cat", " | uniq -c"),
       doc("xxd -p"),
       doc("git commit -F -", "", "\ngit log -1"),
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion
       doc("git commit -F -", "", "\necho $PATH ${PATH} x=$PATH"),
       doc("git commit -F -", "", "\nif (true); then :; fi"),
       doc("git commit -F -", "", "\nx=(a b)"),
