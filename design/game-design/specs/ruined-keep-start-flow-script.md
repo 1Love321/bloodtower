@@ -1,6 +1,6 @@
 # Ruined Keep start-flow script (#1091)
 
-Issue: bpaksi/bloodtower #1091 (the Ruined Keep's start hand-off). Author: Loremaster, 2026-12-15 (ET). Status: **draft for Bob, not final.** Every line below is new and a placeholder until Bob accepts it. Nothing here is ticked in an approval.md, and nothing changes the pack, the app or any intent file.
+Issue: bpaksi/bloodtower #1091 (the Ruined Keep's start hand-off). Author: Loremaster, 2026-12-15 (ET). Status: **accepted by Bob, 2026-12-17, as written** (the Begin title "The Ruined Keep" and intro line 3 in the narrator's voice, both Loremaster's picks). The lines are still placeholders in the product until they are in the `bloodtower-pack-ruined-keep` `pack.json` (#1115). Nothing here is ticked in an approval.md, and nothing changes the pack, the app or any intent file.
 
 Bob's rulings, 2026-12-15 (locked defaults for this script):
 
@@ -36,7 +36,7 @@ The intro below stops before "the roads are closed", "a cart a week" and "Will y
 
 ## The script
 
-Every line is draft and placeholder. Speaker is the narrator unless noted. "Where" uses the glossary terms.
+Every line is accepted text (Bob, 2026-12-17) and a placeholder in the product until #1115 puts it in the pack. Speaker is the narrator unless noted. "Where" uses the glossary terms.
 
 | Slot | Where | Line | Notes (speaker, voice note, caption count) |
 |---|---|---|---|
@@ -80,10 +80,10 @@ Step 3 ends at once and play goes on to step 4. Nothing else is cut, and the fir
 - **Private hero intros on the iPads.** Parked by Bob, 2026-12-15. No lines are written. A later ruling would add an iPad slot per hero and would never count or name the party in shared text.
 - **A voiced intro.** Optional later. The lines read as captions and as speech now. The voice would be the narrator's (Charon), subject to the pending question on new character voices.
 
-## For Bob to choose (two options each)
+## Chosen by Bob, 2026-12-17 (two options each)
 
-1. **`begin.title`.** A) "The Ruined Keep" (my pick: it names the story the table is about to hear). B) Keep "Begin".
-2. **`intro.lines` (3), the herald's ask.** A) "Tomas the herald waits at the well. [pause 1] He is asking for help." (my pick: it stays in the narrator's voice). B) "Greyford needs help," Tomas the herald says. [pause 1] "Who will give it?" (Tomas speaks, quoted by the narrator. It leans on the locked "Will you go?" in the Herald scene, so the question is asked twice.)
+1. **`begin.title`: A chosen.** A) "The Ruined Keep" (my pick: it names the story the table is about to hear). B) Keep "Begin".
+2. **`intro.lines` (3), the herald's ask: A chosen.** A) "Tomas the herald waits at the well. [pause 1] He is asking for help." (my pick: it stays in the narrator's voice). B) "Greyford needs help," Tomas the herald says. [pause 1] "Who will give it?" (Tomas speaks, quoted by the narrator. It leans on the locked "Will you go?" in the Herald scene, so the question is asked twice.)
 
 ## Open points for Gamewright and Wright (not Bob)
 

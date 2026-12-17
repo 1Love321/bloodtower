@@ -25,6 +25,20 @@ export const idNumber = (prefix, name) => {
 
 export const formatId = (prefix, n) => `${prefix}-${String(n).padStart(3, "0")}`;
 
+/**
+ * The highest number of `prefix` among `names`, or 0. A loop, not `Math.max(...numbers)`: every
+ * worktree lists every card, so the names run to hundreds of thousands and a spread of that many
+ * arguments overflows the stack.
+ */
+export const highestNumber = (prefix, names) => {
+  let highest = 0;
+  for (const name of names) {
+    const n = idNumber(prefix, name);
+    if (n !== undefined && n > highest) highest = n;
+  }
+  return highest;
+};
+
 /** Card file names added on any branch, remote branch or reservation, in all of history. */
 const committedNames = (root) =>
   lines(
@@ -65,10 +79,12 @@ export const reserveIds = ({ root, prefix, count = 1 }) => {
   if (!/^[A-Z]+$/.test(prefix ?? "")) throw new Error("Usage: pnpm card-id <PREFIX> [count]");
   if (!Number.isInteger(count) || count < 1) throw new Error(`${count} is not a count of IDs.`);
   pruneReservations(root);
-  const taken = [...committedNames(root), ...workingNames(root), ...reservedNames(root)]
-    .map((name) => idNumber(prefix, name))
-    .filter((n) => n !== undefined);
-  let next = Math.max(0, ...taken) + 1;
+  let next =
+    highestNumber(prefix, [
+      ...committedNames(root),
+      ...workingNames(root),
+      ...reservedNames(root),
+    ]) + 1;
   const head = gitIn(root, "rev-parse", "HEAD");
   const ids = [];
   while (ids.length < count) {

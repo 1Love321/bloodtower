@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
   CARDS_DIR,
   formatId,
+  highestNumber,
   idNumber,
   pruneReservations,
   RESERVED,
@@ -64,6 +65,16 @@ describe("pnpm card-id", () => {
     assert.equal(idNumber("DEC", "DEC-1203"), 1203);
     assert.equal(idNumber("Q", "QX-001.md"), undefined);
     assert.equal(formatId("Q", 7), "Q-007");
+  });
+
+  it("finds the highest number among hundreds of thousands of names without overflowing the stack", () => {
+    // Every worktree lists every card, so a busy repo passes this many names. A spread into
+    // Math.max throws "Maximum call stack size exceeded" here.
+    const names = Array.from({ length: 400_000 }, (_, i) => `DEC-${(i % 1500) + 1}.md`);
+    names.push("Q-9000.md", "DEC-1203.md");
+    assert.equal(highestNumber("DEC", names), 1500);
+    assert.equal(highestNumber("Q", names), 9000);
+    assert.equal(highestNumber("UI", names), 0);
   });
 
   it("reserves the IDs after the highest on main and holds them as refs", () => {
