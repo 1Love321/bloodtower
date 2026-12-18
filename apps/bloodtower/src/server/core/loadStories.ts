@@ -1,5 +1,5 @@
 import { basename } from "node:path";
-import type { RuntimePack } from "@dark-tower/pack-core";
+import { type RuntimePack, storyRouteOf } from "@dark-tower/pack-core";
 import type { PlayContent } from "../../engine/loops/chapter/playState.ts";
 import { BOARD_LINE_IDS } from "../../engine/loops/game/boardLines.ts";
 import { OUTCOME_LINE_IDS } from "../../engine/loops/game/outcomeLine.ts";
@@ -153,6 +153,7 @@ const storyPlayData = (pack: CompiledPack, issues: PackLoadIssue[]): StoryPlayDa
   }));
   const placements = placementsFrom(manifest);
   const bosses = bossesFrom(manifest);
+  const route = storyRouteOf(chapterQuests);
   return {
     narration: narrationFrom(pack),
     quests: { chapters: chapterQuests, scenes: manifest.scenes, items: manifest.items },
@@ -171,6 +172,8 @@ const storyPlayData = (pack: CompiledPack, issues: PackLoadIssue[]): StoryPlayDa
           })),
           seals: sealDefs(pack, issues),
           ...(manifest.tower ? { towerUnlock: manifest.tower.unlock } : {}),
+          // DEC-967: The Ruined Keep's required quests and detours; no other story has a route.
+          ...(route ? { route } : {}),
           foeLevel: {
             chapter1: tuning.setup.foe_level_by_chapter.chapter_1,
             perChapter: tuning.setup.foe_level_by_chapter.per_chapter,

@@ -549,7 +549,7 @@ function GearDevicePanel({
             send("done");
           }}
         >
-          Done
+          {gear.panel === "check-the-board" ? "Close" : "Done"}
         </button>
       )}
     </section>

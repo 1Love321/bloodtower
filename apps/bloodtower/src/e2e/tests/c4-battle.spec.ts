@@ -61,7 +61,8 @@ const marks = (board: Page) => board.locator("[data-corruption-mark]");
 const strength = (board: Page) => board.locator("[data-foe-strength]");
 
 /** The beat after a round: its words are the round result or, when the battle ends, a close line. */
-const ROUND_LINE = /^Round 1: (.+ struck for \d+\.|the foe hit .+\.)$/;
+const ROUND_LINE =
+  /^Round 1: (.+ struck for \d+\.|the foe hit .+\.|the foe regrows \d+\.|the foe faltered\.)$/;
 
 test.describe("C4/09 the battle on the Story board", { tag: "@ipad-only" }, () => {
   test("EV-01, EV-02, EV-12, EV-18: the foe panel, the horn once, no warning without a marked hero", async ({

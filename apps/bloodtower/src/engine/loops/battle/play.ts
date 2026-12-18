@@ -126,6 +126,8 @@ export type BattleLocal = {
   context?: BattleContext;
   /** A plain scene's battle: its standing foe stays with the quest (DEC-685). */
   quest?: boolean;
+  /** The foe already stepped up before this battle (DEC-555): it stays stepped when left again. */
+  steppedUp?: boolean;
   /** The level whose foe this is: a Tomb's guardian is its quest's foe one level up (DEC-608). */
   foeAs?: number;
   /** The Tomb quest whose guardian this is, so the board can show the pack's painting of it. */
@@ -370,7 +372,13 @@ const applyClose = (play: PlayState, local: BattleLocal): BattleLocal => {
   const solo = s.heroes.length === 1 ? (s.heroes[0]?.id ?? null) : null;
   if (close.card && solo) giveCard(play, solo, close.card);
   if (close.foe && close.boardFoe && !local.quest && group) {
-    const left = { id: close.foe.id, level: close.foe.to, wounds: close.foe.wounds, spaceId };
+    const left = {
+      id: close.foe.id,
+      level: close.foe.to,
+      wounds: close.foe.wounds,
+      spaceId,
+      ...(local.steppedUp || close.foe.stepped ? { stepped: true } : {}),
+    };
     // A disaster's foe may be left beside one already standing there; only its own level is replaced.
     play.standingFoes = [
       ...(play.standingFoes ?? []).filter((f) => f.spaceId !== spaceId || f.level !== left.level),
@@ -669,6 +677,7 @@ const takeFoe = (
   ability: "spines" | null;
   foeId: string | null;
   cards: string[];
+  stepped: boolean;
 } => {
   const test = play.testBattle ?? null;
   play.testBattle = null;
@@ -684,6 +693,7 @@ const takeFoe = (
     ability: test?.ability ?? null,
     foeId: test?.foeId ?? null,
     cards: test?.cards ?? [],
+    stepped: left?.stepped === true,
   };
 };
 
@@ -718,7 +728,15 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
         foe: {
           ...(warden
             ? wardenInput(level, warden.countLevel, tuning, warden)
-            : foeInput(level, input.disaster)),
+            : foeInput(
+                level,
+                input.disaster,
+                // DEC-980: The Ruined Keep's ordinary foes draw the eight-card deck from the first
+                // battle; every other story keeps the placeholder Strikes (Bob, 2026-12-17).
+                tryChapters(play)?.plan.route
+                  ? { traits: entry.traits, steppedUp: foe.stepped }
+                  : undefined,
+              )),
           id: entry.id,
           ...(foe.wounds === undefined ? {} : { wounds: foe.wounds }),
           ...(foe.ability ? { wonRoundAbility: foe.ability } : {}),
@@ -736,7 +754,7 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
           ...(foe.stepUp === undefined ? {} : { stepUp: foe.stepUp }),
         },
       },
-      playPorts(play, seed),
+      playPorts(play, seed, input.groupId),
     );
     // CUE-010: the horn is on the tower when one is linked; the board plays it otherwise (Q-C4-14).
     towerCue("sound.play-stateful", { soundIndex: BATTLE_HORN_SOUND_INDEX });
@@ -752,6 +770,7 @@ export const battleLoop: LoopDefinition<BattleLocal, BattleDone> = {
       traits: [...entry.traits],
       ...(input.context ? { context: input.context } : {}),
       ...(input.quest ? { quest: true } : {}),
+      ...(foe.stepped ? { steppedUp: true } : {}),
       ...(input.foe?.as === undefined ? {} : { foeAs: input.foe.as }),
       ...(tomb?.guardianOf ? { guardianOf: tomb.guardianOf } : {}),
       ...(tower ? { tower: true } : {}),
@@ -899,7 +918,7 @@ export const handleBattlePress = (
   if (!press || press.round !== s.round)
     return refused(local, "That press is for a round the battle has moved past.");
   const play = playState();
-  const ports = playPorts(play, s.seed);
+  const ports = playPorts(play, s.seed, local.groupId);
   if (press.verb === "battle-give") return give(play, local, press.parts[0] ?? "", deviceId);
   try {
     if (press.verb === "battle-choose") {

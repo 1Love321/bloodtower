@@ -1,6 +1,7 @@
 import type { BossKept } from "../battle/loop.ts";
 import { type ChapterStore, ensureChapters, tryChapters } from "../chapter/chapters.ts";
 import type { PlayState } from "../chapter/playState.ts";
+import { closeDetours } from "../chapter/route.ts";
 import { dealTower, type TowerLayout, type TowerRoomKind, towerTuningFrom } from "./deal.ts";
 
 /**
@@ -33,6 +34,8 @@ export const towerRecordOf = (play: PlayState): TowerRecord | null =>
 /** The Tower as kept, dealt from the game's seed on the first visit only (Q-C5-11). */
 export const openTower = (play: PlayState, seed: string): TowerRecord => {
   const store: ChapterStore = ensureChapters(play);
+  // DEC-968: the first group in closes every unfinished detour for the whole party, once.
+  if (!store.tower) closeDetours(play);
   store.tower ??= {
     ...dealTower(`${seed}:tower`, towerTuningFrom(play.content.tuning)),
     found: [],

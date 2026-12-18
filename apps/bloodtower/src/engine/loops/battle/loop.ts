@@ -1,5 +1,11 @@
 import { eventRng } from "@dark-tower/rng";
-import { bossPhasesDue, type CardEffect, crushingBlow, sweepHit } from "../../rules/battle/boss.ts";
+import {
+  bossPhasesDue,
+  type CardEffect,
+  crushingBlow,
+  sweepHit,
+  traitHit,
+} from "../../rules/battle/boss.ts";
 import {
   type BattleTuning,
   fallGoldLoss,
@@ -45,8 +51,13 @@ export type RoundCard = {
   hit: number | null;
   /** DEC-567, DEC-909: a Rend card, counted by the foe panel's "Rends left". */
   rend?: boolean;
-  /** DEC-557: Sweep hits everyone standing; Howl hits nobody and regrows the foe's wounds. */
+  /**
+   * DEC-557: Sweep hits everyone standing; Howl hits nobody and regrows the foe's wounds; Falter
+   * hits nobody and does nothing.
+   */
   effect?: CardEffect;
+  /** DEC-559: a trait card. Its trait's effect fires when the card lands, never on a won round. */
+  trait?: string;
 };
 
 /** The adversary's deck as a retreat left it (DEC-567): the order, the place in it and the cycle. */
@@ -199,6 +210,14 @@ export type BattlePorts = {
   corrupt?: (heroId: string) => { count: number; lost: boolean };
   /** True once the game is lost for any reason (DEC-676, DEC-905). */
   gameLost?: () => boolean;
+  /**
+   * DEC-559, DEC-905: a landed Magic card drops one skull at once, a landed Humanoid card puts one on
+   * a building. The game picks where and says whether the skull lost the game. Absent: the effect is
+   * logged as not applied.
+   */
+  dropSkull?: (kind: "magic" | "humanoid") => { spaceId: string | null; lost: boolean };
+  /** DEC-559: a landed Undead card takes gold from the group. Returns the gold it took. */
+  loseGold?: (amount: number) => number;
 };
 
 export type PickForOffer = { kind: "pick-for"; heroId: string; shownOn: string[] };
@@ -340,7 +359,85 @@ const regrowFoe = (s: BattleState): number => {
 const cardHit = (s: BattleState, card: RoundCard): number => {
   if (card.hit !== null) return card.hit;
   if (card.effect === "sweep") return sweepHit(s.foe.level);
-  return card.rend ? 2 * s.foe.level : s.foe.level;
+  const base = card.rend ? 2 * s.foe.level : s.foe.level;
+  // DEC-559: a trait card's hit is the Claw's, changed by its trait.
+  return traitHit(card.trait, base, s.tuning.traitExtraHitPoints);
+};
+
+/** DEC-559: the trait effects that reach past the hit, by trait. */
+const TRAIT_EFFECT: Record<string, "skull" | "building-skull" | "gold"> = {
+  Magic: "skull",
+  Humanoid: "building-skull",
+  Undead: "gold",
+};
+
+/**
+ * DEC-559: once for a landed trait card, never on its own. The hit itself (Melee, Stealth, Beast) is
+ * already in `cardHit`. A card that struck nobody (a Guard cannot stop an effect) never gets here.
+ */
+const landTrait = (s: BattleState, card: RoundCard, ports: BattlePorts): void => {
+  const effect = card.trait ? TRAIT_EFFECT[card.trait] : undefined;
+  if (!card.trait || !effect) return;
+  const base = { card: card.id, trait: card.trait, effect };
+  if (effect === "gold") {
+    const amount = s.foe.level;
+    const took = ports.loseGold?.(amount);
+    note(s, "round.trait", { ...base, amount, took: took ?? null, applied: took !== undefined });
+    return;
+  }
+  const dropped = ports.dropSkull?.(effect === "skull" ? "magic" : "humanoid");
+  if (dropped?.lost) s.gameLost = true;
+  note(s, "round.trait", {
+    ...base,
+    spaceId: dropped?.spaceId ?? null,
+    lost: dropped?.lost ?? false,
+    applied: dropped !== undefined,
+  });
+};
+
+/** What a revealed card is, for the screens before anyone picks (DEC-979). Never draws or rolls. */
+export type CardReveal = {
+  id: string;
+  name: string;
+  kind: "claw" | "sweep" | "howl" | "rend" | "falter" | "trait";
+  trait: string | null;
+  /** Hit points it takes off each hero it strikes, before a guard's cut; 0 when it strikes nobody. */
+  hit: number;
+  strikes: "one" | "all" | "none";
+  /** Wounds the foe regrows when it lands (Howl), else null. */
+  regrow: number | null;
+  /** What a landed trait card does besides the hit, else null. */
+  consequence: { kind: "skull" | "building-skull" | "gold"; amount?: number } | null;
+};
+
+const revealKind = (card: RoundCard): CardReveal["kind"] => {
+  if (card.trait) return "trait";
+  if (card.effect) return card.effect;
+  return card.rend ? "rend" : "claw";
+};
+
+/** The card face-up this round, as data, or null before any card is revealed (DEC-649, DEC-979). */
+export const revealedCard = (s: BattleState): CardReveal | null => {
+  if (s.node !== "actions" && s.node !== "closed") return null;
+  const id = s.deckPos > 0 ? s.deck[s.deckPos - 1] : undefined;
+  const card = s.cards.find((c) => c.id === id);
+  if (!card) return null;
+  const quiet = card.effect === "howl" || card.effect === "falter";
+  const effect = card.trait ? TRAIT_EFFECT[card.trait] : undefined;
+  return {
+    id: card.id,
+    name: card.name,
+    kind: revealKind(card),
+    trait: card.trait ?? null,
+    hit: quiet ? 0 : foeHit(s, card),
+    strikes: quiet ? "none" : card.effect === "sweep" ? "all" : "one",
+    regrow: card.effect === "howl" ? s.tuning.warden.howlRegrow : null,
+    consequence: effect
+      ? effect === "gold"
+        ? { kind: effect, amount: s.foe.level }
+        : { kind: effect }
+      : null,
+  };
 };
 
 /** DEC-688: every hit the foe lands, the boss's Crushing blow included, before any guard's cut. */
@@ -364,6 +461,8 @@ const landCard = (
   target: () => BattleHero,
 ): Landing => {
   if (card.effect === "howl") return { hits: [], regrown: regrowFoe(s) };
+  // DEC-557: Falter is the foe's weak card. Nobody is struck, a guard included, and nothing follows.
+  if (card.effect === "falter") return { hits: [], regrown: null };
   const normal = foeHit(s, card);
   if (guard) return { hits: [{ heroId: guard.id, amount: guardedHit(s, normal) }], regrown: null };
   const struck = card.effect === "sweep" ? standing(s) : [target()];
@@ -473,6 +572,7 @@ const applyStance = (s: BattleState, ports: BattlePorts): void => {
       amount: hits[0]?.amount ?? 0,
     });
     applyHits(s, hits, ports);
+    if (hits.length > 0) landTrait(s, card, ports);
   } else {
     note(s, "battle.stance", { stance: "none" });
   }
@@ -498,6 +598,7 @@ const retreat = (s: BattleState, ports: BattlePorts, coveredBy: string | null = 
     note(s, "battle.last-attack", { card: card.id, ...row, guarded: guard !== null });
   }
   applyHits(s, hits, ports);
+  if (hits.length > 0) landTrait(s, card, ports);
   const verdict = gate(s, ports);
   // A retreat that fells everyone is a fall (DEC-671); the foe is never gone here.
   close(s, verdict === "game-lost" ? "game-lost" : verdict === "fallen" ? "fallen" : "retreated");
@@ -615,6 +716,7 @@ const resolveRound = (s: BattleState, ports: BattlePorts): void => {
       guarded: Boolean(guard) && hits.length > 0,
     });
     applyHits(s, hits, ports);
+    if (hits.length > 0) landTrait(s, card, ports);
   }
   if (settle(s, ports)) return;
   toChoice(s);

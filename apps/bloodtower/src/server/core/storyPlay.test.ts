@@ -117,6 +117,11 @@ describe("the loader gives a story its quests and chapter plan (F1/03)", () => {
         caption: "The last stand holds, and the third seal breaks. Only the Warden remains.",
       },
     ]);
+    // DEC-967: the engine reads the route from the quests; the pack names none (no pack change).
+    expect(plan?.route?.unlockQuest).toBe("lock");
+    expect(plan?.route?.detours.map((detour) => detour.id)).toEqual(["shrine", "last-stand"]);
+    const base = storyOf(catalog, "base")?.play;
+    expect(base?.chapters?.route).toBeUndefined();
     expect(plan).not.toHaveProperty("c3EndAfterChapter1");
     expect(plan).not.toHaveProperty("c4EndAfterChapter3");
     expect(plan?.foeLevel).toEqual({ chapter1: 1, perChapter: 1 });

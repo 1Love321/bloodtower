@@ -20,6 +20,8 @@ export const BATTLE_COPY = {
   picked: (name: string) => `${name} has picked.`,
   won: (round: number, hero: string, cut: number) => `Round ${round}: ${hero} struck for ${cut}.`,
   lost: (round: number, hero: string) => `Round ${round}: the foe hit ${hero}.`,
+  /** DEC-557: a Falter round strikes nobody, so the line names no hero (never `the foe hit .`). */
+  faltered: (round: number) => `Round ${round}: the foe faltered.`,
   /** C5/02, DEC-557: a Howl round (Loremaster 2026-12-08). At full strength it reads `regrows 0`. */
   regrown: (round: number, wounds: number) => `Round ${round}: the foe regrows ${wounds}.`,
   victory: "The foe falls. Victory.",
@@ -82,6 +84,8 @@ export const beatLine = (scene: Scene): string | null => {
       return BATTLE_COPY.won(beat.round, nameOf(scene, beat.heroId), beat.cut ?? 0);
     case "round-lost":
       if (beat.regrown !== undefined) return BATTLE_COPY.regrown(beat.round, beat.regrown);
+      // A Falter strikes nobody: no swept rows and no hero hit.
+      if (!beat.swept && !nameOf(scene, beat.heroId)) return BATTLE_COPY.faltered(beat.round);
       return BATTLE_COPY.lost(
         beat.round,
         beat.swept

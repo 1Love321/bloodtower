@@ -161,7 +161,14 @@ export type PlayState = {
 };
 
 /** A foe left standing by a retreat or a fall (C4 / 03). */
-export type StandingFoe = { id: string; level: number; wounds: number; spaceId: string };
+export type StandingFoe = {
+  id: string;
+  level: number;
+  wounds: number;
+  spaceId: string;
+  /** DEC-555: the foe stepped up in an earlier battle, so its deck holds a second Rend for Falter. */
+  stepped?: boolean;
+};
 
 export type TestBattle = {
   /** The foe's id for held items' bonuses, so a test fights "warden" outside the Tower. */

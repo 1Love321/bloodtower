@@ -31,6 +31,13 @@ import { actOn, betweenTurnButtons, deviceMain, holdsFor, pressBetween } from ".
 
 const HOLD_MS = 400;
 const HELP = "Tap Give to {hero} on an iPad to choose who takes the card.";
+/**
+ * The Ruined Keep's ordinary foes draw an eight-card deck (DEC-980), and a Howl or Falter strikes
+ * nobody. These four open the deck so each lost round of a level-3 foe fells one 3 hit point hero
+ * (a Claw hits for 3, a Rend for 6, a Melee trait card for more) and none leaves a gold or skull
+ * consequence.
+ */
+const FALL_CARDS = "claw-1.claw-2.rend-1.trait-melee";
 const FOUR_GOLD = "~test-gold:hero-a=0,hero-b=0,hero-c=0,hero-d=0";
 
 const scene = (board: Page) => board.locator("[data-battle-scene]");
@@ -378,7 +385,7 @@ test.describe("C4/11 the retreat and fall results", { tag: "@ipad-only" }, () =>
     const game = await playToBattle(browser, testInfo, {
       seed: battleSeed(
         "fall-narration",
-        `~test-hp:hero-a=3/9,hero-b=3/9,hero-c=3/9,hero-d=3/9~test-gold:hero-a=25,hero-b=2,hero-c=0,hero-d=0~test-battle:level=3+rolls=llll+step=no~test-battle-line:${line}`,
+        `~test-hp:hero-a=3/9,hero-b=3/9,hero-c=3/9,hero-d=3/9~test-gold:hero-a=25,hero-b=2,hero-c=0,hero-d=0~test-battle:level=3+rolls=llll+step=no+cards=${FALL_CARDS}~test-battle-line:${line}`,
       ),
     });
     const { board } = game;
@@ -402,7 +409,7 @@ test.describe("C4/11 the retreat and fall results", { tag: "@ipad-only" }, () =>
     const game = await playToBattle(browser, testInfo, {
       seed: battleSeed(
         "fall-two",
-        "~test-hp:hero-a=3/9,hero-b=3/9~test-gold:hero-a=25,hero-b=2~test-battle:level=3+rolls=ll+step=no",
+        "~test-hp:hero-a=3/9,hero-b=3/9~test-gold:hero-a=25,hero-b=2~test-battle:level=3+rolls=ll+step=no+cards=claw-1.claw-2",
       ),
       heroes: 2,
     });
@@ -427,7 +434,7 @@ test.describe("C4/11 the retreat and fall results", { tag: "@ipad-only" }, () =>
     const game = await playToBattle(browser, testInfo, {
       seed: battleSeed(
         "fall",
-        "~test-hp:hero-a=3/9,hero-b=3/9,hero-c=3/9,hero-d=3/9~test-gold:hero-a=25,hero-b=2,hero-c=0,hero-d=0~test-battle:level=3+rolls=llll+step=no",
+        `~test-hp:hero-a=3/9,hero-b=3/9,hero-c=3/9,hero-d=3/9~test-gold:hero-a=25,hero-b=2,hero-c=0,hero-d=0~test-battle:level=3+rolls=llll+step=no+cards=${FALL_CARDS}`,
       ),
     });
     const { board, pad } = game;

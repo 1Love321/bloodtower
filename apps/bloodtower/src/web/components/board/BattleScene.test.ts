@@ -12,7 +12,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { pushErrorToast } from "../../lib/errorToasts.ts";
 import { setPageLogSocket } from "../../lib/pageLog.ts";
-import { BattleScene } from "./BattleScene.tsx";
+import { BattleScene, beatLine } from "./BattleScene.tsx";
 import { CoreStoryBoard } from "./CoreStoryBoard.tsx";
 import { FoePanel, foePaintingFile } from "./FoePanel.tsx";
 import { StoryToasts } from "./StoryToasts.tsx";
@@ -140,6 +140,25 @@ describe("C4/09 EV-05, EV-13 the round result lines", () => {
     expect(markup).toContain('data-hit-chip="2"');
     expect(text(markup)).toContain("−2 hit points");
     expect(markup).toContain('data-hp="8/10"');
+  });
+  it("a Falter round (nobody struck) never prints `the foe hit .` with no hero", () => {
+    const faltered = scene({
+      stage: "beat",
+      round: 1,
+      heroes: [hero("hero-a", "Hero A")],
+      beat: {
+        kind: "round-lost",
+        round: 1,
+        heroId: null,
+        cut: null,
+        hit: 0,
+        holdMs: 4000,
+        lineId: null,
+        waitsForPick: false,
+      },
+    });
+    expect(beatLine(faltered)).toBe("Round 1: the foe faltered.");
+    expect(text(html(faltered))).not.toContain("the foe hit");
   });
   it("has no Next button on any beat and says it moves on by itself (EV-10)", () => {
     for (const beat of [won, lost]) {

@@ -1,3 +1,4 @@
+import { RUINED_KEEP_ROUTE } from "@dark-tower/pack-core";
 import { describe, expect, it } from "vitest";
 // By path, not by package name: the engine has no tower dependency, only this test reads the catalog.
 import { validateCommand } from "../../../../../../packages/tower/src/protocols/command.ts";
@@ -6,6 +7,7 @@ import { deserializeShellState, serializeShellState } from "../../../server/core
 import type { PressEvent } from "../../events.ts";
 import { removeCorruption } from "../../rules/corruption/index.ts";
 import { project } from "../../views/project.ts";
+import { configureChapters } from "../chapter/chapters.ts";
 import { type PlayState, TEST_SEAT_TOGETHER } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, setHeroSheet } from "../day/clock.ts";
 import { openDayWait } from "../day/wait.ts";
@@ -1034,5 +1036,55 @@ describe("C4/03, C4/11 the battle's end in a game", () => {
     expect(inBattle(after)).toBe(false);
     expect(events(after, "battle.reward")).toBe(0);
     expect(events(after, "battle.fall-penalty")).toBe(0);
+  });
+});
+
+describe("Ruined Keep #1150 the ordinary foe's deck is the Ruined Keep's alone (DEC-980)", () => {
+  const cardsOf = (state: ShellState) => {
+    const row = state.loops.stack.find((frame) => frame.loopId === "battle");
+    if (!row) throw new Error("No battle frame.");
+    return (row.local as BattleLocal).battle.cards;
+  };
+
+  const withRoute = (state: ShellState, route: boolean): ShellState => {
+    if (!state.play) throw new Error("No play state.");
+    configureChapters(
+      state.play,
+      {
+        sealBreakMin: 0,
+        foeLevel: { chapter1: 1, perChapter: 1 },
+        seals: [],
+        ...(route ? { route: RUINED_KEEP_ROUTE } : {}),
+        chapters: [{ id: "c1", index: 1, kingdoms: ["N"], quests: [] }],
+      },
+      { startChapter: 1 },
+    );
+    return state;
+  };
+
+  it("a story with the route fights its first battle with the eight-card deck", () => {
+    const state = fightAtEvent(withRoute(atEvent(), true)).state;
+    const cards = cardsOf(state);
+    expect(cards.map((card) => card.id)).toEqual([
+      "claw-1",
+      "claw-2",
+      "sweep",
+      "howl",
+      "trait-humanoid",
+      "trait-melee",
+      "rend-1",
+      "falter",
+    ]);
+    expect(cards.filter((card) => card.trait).map((card) => card.trait)).toEqual([
+      "Humanoid",
+      "Melee",
+    ]);
+  });
+
+  it("any other story keeps its Strike cards", () => {
+    const state = fightAtEvent(withRoute(atEvent(), false)).state;
+    expect(cardsOf(state).map((card) => card.name)).toEqual(
+      Array.from({ length: 8 }, (_, i) => `Strike ${i + 1}`),
+    );
   });
 });

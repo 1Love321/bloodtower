@@ -24,6 +24,7 @@ import {
   TEST_CHAPTER_LINE,
   TEST_SEALS,
 } from "./playState.ts";
+import { chapterGoalDone } from "./route.ts";
 
 export type ChapterPhase = ChapterStage | "done";
 
@@ -202,10 +203,9 @@ const startChapter = (play: PlayState, store: ChapterStore, chapter: number): vo
   checkpoint(play);
 };
 
-const questsAllDone = (play: PlayState, store: ChapterStore, chapter: number): boolean => {
-  const done = ensureQuests(play).done;
-  return chapterDef(store, chapter).quests.every((q) => done.includes(q.id));
-};
+/** DEC-967: the chapter's required quests are done; a story with a route skips its detours. */
+const questsAllDone = (play: PlayState, store: ChapterStore, chapter: number): boolean =>
+  chapterGoalDone(play, store, chapter);
 
 /**
  * MEC-033 close, with the tower: the chapter's seal breaks (seal N at chapter N, else the first

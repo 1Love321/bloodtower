@@ -1,4 +1,4 @@
-import { bossDeck } from "../../rules/battle/boss.ts";
+import { bossDeck, ordinaryDeck } from "../../rules/battle/boss.ts";
 import type { BattleTuning } from "../../rules/battle/index.ts";
 import type { BossKept, FoeInput, RoundCard } from "./loop.ts";
 
@@ -71,7 +71,19 @@ export const wardenInput = (
   boss: { ...kept, countLevel },
 });
 
-export const foeInput = (level: number, disaster: boolean): FoeInput => {
+/**
+ * DEC-980: where the eight-card ordinary deck is in play (The Ruined Keep 1.0 only, Bob 2026-12-17).
+ * `traits` are the foe's two; `steppedUp` swaps Falter for a second Rend (DEC-555). Absent: the
+ * placeholder Strike cards every other story still uses.
+ */
+export type OrdinaryDeck = { traits: readonly string[]; steppedUp: boolean };
+
+export const foeInput = (level: number, disaster: boolean, deck?: OrdinaryDeck): FoeInput => {
   const entry = foeEntry(level);
-  return { id: entry.id, level, cards: foeCards(), disaster };
+  return {
+    id: entry.id,
+    level,
+    cards: deck ? ordinaryDeck(deck.traits, { steppedUp: deck.steppedUp }) : foeCards(),
+    disaster,
+  };
 };

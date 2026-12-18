@@ -393,6 +393,7 @@ test("Go on without: confirm, no tower command, the board names the drop, the Me
       (await table.locator(".bt-gear-label").allInnerTexts()).map((text) => text.trim()),
     ).toEqual([
       "Game board setup",
+      "Check the Board",
       "Volume",
       "Split party",
       "Use a potion or item",

@@ -666,6 +666,7 @@ const GEAR_LIST = [
   "Current party",
   "Look up",
   "Game board setup",
+  "Check the Board",
   "Volume",
   "Split party",
   "Use a potion or item",

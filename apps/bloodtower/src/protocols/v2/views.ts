@@ -1117,6 +1117,7 @@ export const GEAR_PANELS = [
   "tower",
   "split",
   "items",
+  "check-the-board",
 ] as const;
 export const gearPanelSchema = z.enum(GEAR_PANELS);
 export type GearPanelId = z.infer<typeof gearPanelSchema>;
@@ -1185,6 +1186,58 @@ const gearFixPositionSchema = z.strictObject({
   refusal: z.string().min(1).max(120).nullable(),
 });
 
+/** A count the game may not know: a whole number, or "unavailable". Never 0 for unknown (DEC-978). */
+const boardCountSchema = z.union([z.number().int().min(0).max(999), z.literal("unavailable")]);
+
+/**
+ * Check the Board (DEC-978, UI-033): a read-only list of the table as the game holds it now. Every
+ * line is words for the TV. Building it moves nothing, draws nothing and sends no command.
+ */
+const gearBoardCheckSchema = z.strictObject({
+  groups: z
+    .array(
+      z.strictObject({
+        id: z.string().min(1).max(80),
+        heroes: z
+          .array(z.strictObject({ id: heroIdSchema, name: z.string().min(1).max(80) }))
+          .max(8),
+        /** The space's name, or "In the Tower" while the group is inside it. */
+        place: z.string().min(1).max(120),
+        inTower: z.boolean(),
+      }),
+    )
+    .max(8),
+  /** The Warden: absent from the Board until roaming exists (#1102). */
+  warden: z.strictObject({ onBoard: z.boolean(), line: z.string().min(1).max(120) }),
+  quests: z
+    .array(
+      z.strictObject({
+        id: z.string().min(1).max(80),
+        name: z.string().min(1).max(80),
+        place: z.string().min(1).max(120),
+        kind: z.enum(["required", "detour"]),
+        /** `removed`: a detour the first Tower entry closed (DEC-968). */
+        status: z.enum(["open", "removed"]),
+      }),
+    )
+    .max(16),
+  buildings: z
+    .array(
+      z.strictObject({
+        id: z.string().min(1).max(80),
+        name: z.string().min(1).max(80),
+        skulls: boardCountSchema,
+        fallen: z.boolean(),
+      }),
+    )
+    .max(64),
+  /** Skulls left in the supply. */
+  reserve: boardCountSchema,
+  /** Skulls the game holds inside the Tower. */
+  inside: boardCountSchema,
+});
+export type GearBoardCheck = z.infer<typeof gearBoardCheckSchema>;
+
 /**
  * Shared gear snapshot. Absent on views built before this field.
  * `paused` is true while a panel is open. Closing the Menu is not in here.
@@ -1212,6 +1265,8 @@ export const gearViewSchema = z.strictObject({
   regroup: gearRegroupSchema.optional(),
   /** Absent on views built before CU/05, and outside a game. */
   fixPosition: gearFixPositionSchema.optional(),
+  /** Present only while the Check the Board panel is open (DEC-978). */
+  boardCheck: gearBoardCheckSchema.optional(),
   party: z.array(gearPartyHeroSchema).max(16),
   /** Hero ids of the acting group: only these may use an item (CU/13, EV-20). */
   actingHeroes: z.array(heroIdSchema).max(16).optional(),

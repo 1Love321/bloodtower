@@ -14,7 +14,51 @@ const TITLE: Record<string, string> = {
   tower: "Tower",
   split: "Split party",
   items: ITEMS_TITLE,
+  "check-the-board": "Check the Board",
 };
+
+const count = (value: number | "unavailable"): string => String(value);
+
+/**
+ * DEC-978: the table as the game holds it now, in words. Display only; the iPad's Close ends it.
+ * A count the game does not hold reads "unavailable", never 0.
+ */
+function BoardCheckPanel({ check }: { check: NonNullable<GearView["boardCheck"]> }) {
+  return (
+    <div data-board-check="">
+      <h3>Groups</h3>
+      <ul data-board-groups="">
+        {check.groups.map((group) => (
+          <li key={group.id} data-group={group.id} data-in-tower={group.inTower}>
+            {group.heroes.map((hero) => hero.name).join(" and ")} · {group.place}
+          </li>
+        ))}
+      </ul>
+      <p data-board-warden={check.warden.onBoard ? "on" : "off"}>{check.warden.line}</p>
+      <h3>Quests</h3>
+      <ul data-board-quests="">
+        {check.quests.map((quest) => (
+          <li key={`${quest.id}-${quest.status}`} data-quest={quest.id} data-status={quest.status}>
+            {quest.name} · {quest.place}
+            {quest.kind === "detour" ? " (optional)" : ""}
+            {quest.status === "removed" ? " · removed from the Board" : ""}
+          </li>
+        ))}
+      </ul>
+      <h3>Skulls</h3>
+      <ul data-board-buildings="">
+        {check.buildings.map((building) => (
+          <li key={building.id} data-building={building.id} data-fallen={building.fallen}>
+            {building.name} · {count(building.skulls)}
+            {building.fallen ? " · fallen" : ""}
+          </li>
+        ))}
+      </ul>
+      <p data-board-reserve={check.reserve}>Skulls in the reserve: {count(check.reserve)}</p>
+      <p data-board-inside={check.inside}>Skulls inside the Tower: {count(check.inside)}</p>
+    </div>
+  );
+}
 
 /** Display only. The iPad presses; this panel never has a button. */
 export function GearBoardPanel({ gear }: { gear: GearView }) {
@@ -51,6 +95,9 @@ export function GearBoardPanel({ gear }: { gear: GearView }) {
         </ul>
       ) : null}
       {gear.panel === "items" ? <PartyItemsPanel party={gear.party} /> : null}
+      {gear.panel === "check-the-board" && gear.boardCheck ? (
+        <BoardCheckPanel check={gear.boardCheck} />
+      ) : null}
       {gear.panel === "game-board-setup" ? (
         <ol data-setup-steps>
           {gear.setupSteps.map((step) => (

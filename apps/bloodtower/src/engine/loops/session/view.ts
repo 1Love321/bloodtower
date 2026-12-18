@@ -101,6 +101,7 @@ import { TOMB_ACTION, TOMB_LOOP_ID } from "../tomb/loop.ts";
 import { tombLabel, tombSceneOf } from "../tomb/view.ts";
 import { activeLastChoice, TOWER_ACTION, TOWER_LOOP_ID, towerLabel } from "../tower/loop.ts";
 import { towerSceneOf } from "../tower/view.ts";
+import { checkTheBoard } from "./boardCheck.ts";
 import { BOARD_SET_UP_PROMPT } from "./enter.ts";
 import { fixPositionRefusal } from "./gear.ts";
 import {
@@ -1498,6 +1499,11 @@ const gearSnapshot = (state: ShellState): GearView => {
   const sessionOver = state.screen === "session-over";
   const sessionScreen = state.screen === "session" || sessionOver;
   const fix = fixPositionSnapshot(state, inGame && !sessionOver);
+  // DEC-978: read live from the game each time the view is built, only while the panel is open.
+  const boardCheck =
+    state.gearPanel === "check-the-board"
+      ? checkTheBoard(state, (heroId) => heroName(state, heroId))
+      : null;
   return {
     paused: state.gearPaused || state.stage === "paused",
     panel: state.gearPanel,
@@ -1516,6 +1522,7 @@ const gearSnapshot = (state: ShellState): GearView => {
     partySplit: state.play ? partyIsSplit(state.play) : false,
     regroup: regroupSnapshot(state, inGame && !sessionOver),
     ...(fix ? { fixPosition: fix } : {}),
+    ...(boardCheck ? { boardCheck } : {}),
     party: (story?.heroes ?? []).map((hero) => partyHero(state, hero.id, hero.name)),
     actingHeroes: actingHeroes(state),
     cards: RULES_PAGES.map((card) => ({ id: card.id, title: card.title, group: RULES_GROUP })),

@@ -172,6 +172,8 @@ export const gearRows = (ctx: MenuContext): GearRow[] => {
     row(ctx, "current-party", "Look up", "Current party", ctx.inGame, ONLY_IN_GAME, true),
     row(ctx, "look-up", "Look up", "Look up", lookEnabled, ONLY_IN_GAME, true),
     row(ctx, "game-board-setup", "Table", "Game board setup", true, null, true),
+    // DEC-978: read-only; it needs a game to look at, and costs nothing.
+    row(ctx, "check-the-board", "Table", "Check the Board", ctx.inGame, ONLY_IN_GAME, true),
     row(ctx, "volume", "Table", "Volume", ctx.towerConnected, VOLUME_NO_TOWER, true),
     row(
       ctx,

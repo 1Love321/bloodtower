@@ -1,4 +1,4 @@
-import type { PackTowerUnlock } from "@dark-tower/pack-core";
+import type { PackTowerUnlock, StoryRoute } from "@dark-tower/pack-core";
 import type { TowerRecord } from "../tower/record.ts";
 import type { KingdomId } from "./board.ts";
 import type { PlayState } from "./playState.ts";
@@ -41,6 +41,11 @@ export type ChapterPlan = {
   seals: SealDef[];
   /** The story's one Tower trigger (DEC-645). Absent: the finale chapter's quests all done. */
   towerUnlock?: PackTowerUnlock;
+  /**
+   * DEC-967: the story's required quests and optional detours (The Ruined Keep). Absent for every
+   * other story and in a save from before it: a chapter then waits for all its quests.
+   */
+  route?: StoryRoute;
   /** `skulls.seal_break.min`; the top is the skulls held in the tower. */
   sealBreakMin: number;
   /** `foe_level_by_chapter` (DEC-185). */
@@ -144,6 +149,11 @@ export type ChapterStore = {
   /** The Tower's trigger has fired (DEC-645). `towerWon` ends the finale chapter (DEC-656). */
   towerUnlocked: boolean;
   towerWon: boolean;
+  /**
+   * DEC-968: the detours the first Tower entry closed for the whole party, uncompleted and with no
+   * reward. A retreat never reopens them. Absent: none closed yet.
+   */
+  detoursClosed?: string[];
   /** The Tower as dealt on the first visit, kept for every group (DEC-360). Absent: never entered. */
   tower?: TowerRecord;
   /** Set by `restoreChapters`; the next chapter loop skips its enter and start (DEC-675). */

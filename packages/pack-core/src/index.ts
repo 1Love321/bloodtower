@@ -12,6 +12,7 @@ export * from "./lint.ts";
 export * from "./metadata.ts";
 export * from "./quest.ts";
 export * from "./resolver/index.ts";
+export * from "./route.ts";
 export * from "./runtime.ts";
 export * from "./scenes.ts";
 export * from "./source.ts";

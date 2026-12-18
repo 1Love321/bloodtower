@@ -1,6 +1,7 @@
 import type { PackTowerUnlock } from "@dark-tower/pack-core";
 import { type ChapterStore, chapterDef, tryChapters } from "../chapter/chapters.ts";
 import type { PlayState } from "../chapter/playState.ts";
+import { routeUnlockFired } from "../chapter/route.ts";
 import { ensureQuests } from "../quest/store.ts";
 
 const chapterQuestsDone = (play: PlayState, store: ChapterStore, chapter: number): boolean => {
@@ -17,6 +18,9 @@ export const towerTriggerFired = (
   store: ChapterStore,
   finale: number,
 ): boolean => {
+  // DEC-967 (Bob, 2026-12-17): on a route The Lock is the trigger, whatever the pack names.
+  const routed = routeUnlockFired(play, store);
+  if (routed !== null) return routed;
   const trigger: PackTowerUnlock | undefined = store.plan.towerUnlock;
   if (!trigger) return chapterQuestsDone(play, store, finale);
   if (trigger.chapter_opens !== undefined) return store.entered.includes(trigger.chapter_opens);
