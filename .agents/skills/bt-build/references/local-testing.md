@@ -1,10 +1,10 @@
 ## Local browser testing
 
-Operational reference for `bt-build` coordinators and child builders running fast local Playwright checks or optional T3 browser inspection. Full human-facing reference: [docs/local-browser-testing.md](../../../../docs/local-browser-testing.md).
+Operational reference for `bt-build` builders running fast local Playwright checks or optional T3 browser inspection. Full human-facing reference: [docs/local-browser-testing.md](../../../../docs/local-browser-testing.md).
 
 ### Rules
 
-- **CLI first, T3 optional.** Every builder can run targeted Playwright tests from the shell with `pnpm --dir apps/bloodtower e2e:target` (no T3 browser dependency). Use T3 `preview_*` tools only when the task explicitly asks for interactive browser work or visual inspection of a live page.
+- **T3 for requested browser work, project scripts for automated tests.** Every builder can run targeted Playwright tests from the shell with `pnpm --dir apps/bloodtower e2e:target` (no T3 browser dependency). Use T3 `preview_*` tools only when the task explicitly asks for interactive browser work or visual inspection of a live page.
 - **Mock-only, isolated worktrees.** Every targeted run enforces `MOCK=1` (no real tower) and strips stray `PORT`, `HOST`, `DATA_DIR`, `PACKS_DIR`, `BT_E2E_PACKS_DIR`, and `TOWER_*` environment variables. In a worktree with `.wt.json`, `playwright.config.ts` binds `127.0.0.1:<ports.e2e>`, wipes `<dataDir>/e2e`, and compiles fixture packs into `<tmpdir>/bloodtower-e2e-packs-<e2ePort>`.
 - **GitHub CI remains mandatory.** Targeted local runs speed up inner-loop verification; they never replace GitHub Actions `check` (full `pnpm check` + 4-shard Bloodtower `e2e` + `artdesign-e2e`). Leave `pnpm --dir apps/bloodtower e2e` and `.github/workflows/*.yml` intact.
 

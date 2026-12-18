@@ -15,7 +15,7 @@ Closes #<n>
 <!-- Overlap with other open plan PRs: none | #<pr> (<files>) -->
 
 ## Review level
-<!-- Pick one: product-behavior (Grok Bot + non-author agent) | test-only | docs-only | config (one Low review: non-author agent) | art (one Low review, not Grok) | design/story (none) -->
+<!-- Risk and required reviews from scripts/merge-policy.mjs --reviews. Include escalation reasons. -->
 
 ## For Bob
 <!-- Required on merge:bob PRs: CI (merge-policy / for-bob) fails while this section is missing, a field is empty, or a template placeholder (<...>, "actual | mockup") is left in. -->

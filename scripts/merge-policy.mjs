@@ -8,10 +8,10 @@
 //          approving Low review on the head.
 //   trial  `kind:code`, at most 300 changed lines, every path inside the issue's Touches, no
 //          tower-safety, protocol, schema, migration or dependency file, not a gate step,
-//          code the e2e suite runs for (#705), and Review A and Review B both APPROVE on the
+//          code the e2e suite runs for (#705), and all required reviews APPROVE on the
 //          head. They auto-merge like auto, with no end date (Bob, 2026-12-11, #992).
 //   Required reviews (AGENTS.md's matrix, highest gate wins across every linked issue's and the
-//   PR's kind labels): kind:code needs Review A and Review B, else kind:config or kind:art needs a
+//   PR's kind labels): routine code needs Review A, complex adds B, else kind:config or kind:art needs a
 //   Low review. auto and trial wait (bob) until each has posted APPROVE on the head, and any
 //   REQUEST_CHANGES on the head blocks them.
 //   bob    everything else. Always for agent and process files, `.github`, `scripts`, any
@@ -83,18 +83,72 @@ const POLICY_FILES = [
 
 const BOB_LABELS = ["needs-owner", "plan:hitl", "needs-bob"];
 
-/**
- * The reviews a PR needs from its kind labels, the highest gate winning (AGENTS.md's matrix):
- * kind:code, else kind:config or kind:art, else none.
- */
-export const requiredReviews = (labels) => {
-  const kinds = new Set(labels);
-  if (kinds.has("kind:code")) return ["Review A", "Review B"];
-  if (kinds.has("kind:config") || kinds.has("kind:art")) return ["Low review"];
-  return [];
+/** Shared by review dispatch and the base-branch merge classifier. Labels can only raise risk. */
+export const reviewPlan = (pr) => {
+  const issues = pr.issues ?? (pr.issue ? [pr.issue] : []);
+  const labels = new Set([...(pr.labels ?? []), ...issues.flatMap((i) => i.labels ?? [])]);
+  const files = pr.files ?? [];
+  const sources = parseDiff(pr.diff)?.renamedFrom;
+  const paths = files.flatMap((f) =>
+    f.changeType === "RENAMED" ? [f.path, sources?.get(f.path)] : [f.path],
+  );
+  const incomplete =
+    !paths.length ||
+    paths.includes(undefined) ||
+    pr.changedFiles > files.length ||
+    pr.unreadIssues?.length;
+  const full = ["Review A", "Review B"];
+  const plan = (risk, required) => ({ risk, required });
+  if (
+    incomplete ||
+    labels.has("risk:critical") ||
+    paths.some(
+      (p) =>
+        POLICY_FILES.includes(p) ||
+        p === "scripts/bt-build.mjs" ||
+        /^(?:AGENTS\.md$|apps\/[^/]+\/intent\/|\.(?:claude|codex)\/|\.agents\/hooks\/)/.test(p),
+    ) ||
+    issues.some((i) => /\bgate\b/i.test(i.title ?? ""))
+  )
+    return plan("critical", full);
+  const production = paths.filter(
+    (p) => !AUTO_KINDS.has(pathKind(p)) && (isCode(p) || !p.endsWith(".md")),
+  );
+  if (
+    [...production, ...paths.filter(isTest)].some(
+      (p) =>
+        sensitive(p) ||
+        /(^|[./_-])(security|auth|permissions?|guards?|gates?)([./_-]|$)|merge-policy|forgekit\.yml|\.github\/workflows|\.agents\/hooks/i.test(
+          p,
+        ),
+    )
+  )
+    return plan("critical", full);
+  const lines = files.reduce((sum, f) => sum + f.additions + f.deletions, 0);
+  const code = labels.has("kind:code") || production.some(isCode);
+  const complex =
+    labels.has("risk:complex") ||
+    production.some((p) =>
+      /persist|sqlite|database|storage|concurren|mutex|transaction|reconnect|\/db\//i.test(p),
+    ) ||
+    (production.length &&
+      (production.length > 8 || lines > TRIAL_MAX_LINES || !Number.isFinite(lines)));
+  if (complex) return plan("complex", full);
+  if (code || labels.has("risk:standard"))
+    return plan(
+      lines <= 100 && production.length <= 2 && !labels.has("risk:standard") ? "small" : "standard",
+      ["Review A"],
+    );
+  if (
+    labels.has("kind:config") ||
+    labels.has("kind:art") ||
+    paths.some(isArt) ||
+    production.length > 0
+  )
+    return plan("small", ["Low review"]);
+  return plan("trivial", []);
 };
 
-/** Why `verdicts` on the head keep a PR from merging without Bob. */
 const reviewBlocks = (required, verdicts) => [
   ...required
     .filter((kind) => verdicts[kind] !== "APPROVE")
@@ -280,14 +334,9 @@ export const reviewsOn = (comments, head, approvedAncestors = []) => {
   return reviews;
 };
 
-/** The latest verdict of each review kind on `head` (with clean-merge carry-forward), from trusted comments in order. */
-const verdictsOn = (comments, head, approvedAncestors = []) =>
-  Object.fromEntries(
-    Object.entries(reviewsOn(comments, head, approvedAncestors)).map(([kind, { verdict }]) => [
-      kind,
-      verdict,
-    ]),
-  );
+// Modern headers end in a session ID. Legacy headers identify the reviewer by name.
+const reviewerId = (who) =>
+  who.normalize("NFKC").toLowerCase().split(",").at(-1).trim().replace(/\s+/g, " ");
 
 const result = (tier, reasons) => ({ tier, label: `merge:${tier}`, reasons });
 
@@ -421,18 +470,30 @@ export const classify = (pr, options = {}) => {
   if (reasons.length > 0) return result("bob", reasons);
 
   const kinds = new Set(paths.map((path) => pathKind(path)));
-  const verdicts = verdictsOn(pr.comments, pr.headSha, pr.approvedAncestors);
+  const reviews = reviewsOn(pr.comments, pr.headSha, pr.approvedAncestors);
+  const verdicts = Object.fromEntries(
+    Object.entries(reviews).map(([gate, r]) => [gate, r.verdict]),
+  );
 
-  const required = requiredReviews(labels);
+  const { risk, required } = reviewPlan(pr);
+  if (risk === "critical") {
+    const hit = paths.find(sensitive);
+    return result("bob", [
+      hit ? `${sensitive(hit)} file (${hit})` : "critical change requires owner",
+    ]);
+  }
+  const approvals = Object.values(reviews).filter((r) => r.verdict === "APPROVE");
+  if (approvals.some((r) => !reviewerId(r.who) || !r.who.split(",")[0].trim()))
+    return result("bob", ["missing reviewer identity"]);
+  const ids = required.filter((g) => reviews[g]).map((g) => reviewerId(reviews[g].who));
+  if (new Set(ids).size !== ids.length) return result("bob", ["two distinct reviewers required"]);
 
   if ([...kinds].every((kind) => AUTO_KINDS.has(kind))) {
-    // Under the code gate, Review B is the coding agent's look at any art too.
     if (
-      kinds.has("art") &&
-      !required.includes("Review A") &&
-      verdicts["Low review"] !== "APPROVE"
+      (kinds.has("art") || labels.has("kind:art")) &&
+      !approvals.some((r) => !/grok|wright|cursor|illusionist/i.test(r.who))
     ) {
-      return result("bob", ["art without an approving Low review on the head"]);
+      return result("bob", ["art needs an independent non-Grok approval on the head"]);
     }
     const blocks = reviewBlocks(required, verdicts);
     if (blocks.length > 0) return result("bob", blocks);
@@ -453,6 +514,7 @@ export const classify = (pr, options = {}) => {
       if (outside.length > 0) trial.push(`outside Touches: ${short(outside)}`);
     }
   }
+  if (!Number.isFinite(lines)) trial.push("invalid line count");
   if (lines > TRIAL_MAX_LINES) trial.push(`${lines} changed lines (trial cap ${TRIAL_MAX_LINES})`);
   if (kinds.has("art")) trial.push("code mixed with art");
   for (const path of paths) {
@@ -462,10 +524,10 @@ export const classify = (pr, options = {}) => {
   // `check` (check.yml) runs the full e2e suite only for paths that can reach the Bloodtower
   // build. A trial PR must be one of those, so a green `check` includes a green e2e suite.
   if (!ciScope(paths).needs_e2e) trial.push("code the e2e suite doesn't run for");
-  trial.push(...reviewBlocks([...new Set(["Review A", "Review B", ...required])], verdicts));
+  trial.push(...reviewBlocks(required, verdicts));
   if (trial.length > 0) return result("bob", trial);
   return result("trial", [
-    `kind:code, ${lines} changed lines, inside Touches, Review A and B approve the head`,
+    `kind:code, ${lines} changed lines, inside Touches, ${required.join(" and ")} approved`,
   ]);
 };
 
@@ -804,7 +866,11 @@ const prNumbers = (args) => {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [mode, ...rest] = process.argv.slice(2);
   try {
-    if (mode === "--dry-run") {
+    if (mode === "--reviews") {
+      const [number] = prNumbers(rest);
+      const pr = loadPr(number, realGh);
+      console.log(JSON.stringify({ head: pr.headSha, ...reviewPlan(pr) }));
+    } else if (mode === "--dry-run") {
       for (const line of dryRun(prNumbers(rest), realGh)) console.log(line);
     } else if (mode === "--apply") {
       const [number] = prNumbers(rest);

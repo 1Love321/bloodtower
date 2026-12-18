@@ -33,6 +33,8 @@ commands:
   # The asset check is read-only gh calls, written out in AGENTS.md's local block.
   assetCheck: null
 
+# Portable CLI settings for 0.4.0. T3 sessions use scripts/bt-build.mjs.
+# Scheduled builds require an explicit per-job selection. No project default.
 providers:
   allowed:
     - claude
@@ -41,7 +43,6 @@ providers:
     allowSilentFallback: false
     requireOwnerApprovalForSwitch: true
   scheduled:
-    provider: claude
     allowSilentFallback: false
     requireVerifiedGuards: true
 
@@ -54,27 +55,6 @@ specialists:
       - code
     readOnly: true
     neverPush: true
-  gamewright:
-    adapter: grok
-    assistant: gamewright
-    kinds:
-      - design
-    readOnly: false
-    neverPush: true
-  loremaster:
-    adapter: grok
-    assistant: loremaster
-    kinds:
-      - story
-    readOnly: false
-    neverPush: true
-  illusionist:
-    adapter: grok
-    assistant: illusionist
-    kinds:
-      - art
-    readOnly: false
-    neverPush: true
 
 review:
   allowSelfReview: false
@@ -85,18 +65,12 @@ review:
   defaultReviewer: non-author-session
   byKind:
     code:
-      # Review A is Grok's gate. When Grok can't review, the PR waits: no substitute reviewer.
+      # Minimum. scripts/merge-policy.mjs adds Review B for complex and critical work.
       - id: review-a
-        reviewer: specialist
-        specialist: wright
-        level: full
-        excludeAuthor: true
-      - id: review-b
         reviewer: non-author-session
         level: full
         excludeAuthor: true
     config:
-      # Non-author coding agent only. Grok config Low reviews are off under 0.4.0: gate.py accepts only a coding session or human here (AGENTS.md local block).
       - id: low-review
         reviewer: non-author-session
         level: low
