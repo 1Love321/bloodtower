@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -236,7 +244,7 @@ describe("check-agent-config: Forgekit managed files (#1062)", () => {
 
   it("fails when a managed link changes", () => {
     const dir = installed();
-    rmSync(join(dir, ".claude/skills"));
+    unlinkSync(join(dir, ".claude/skills"));
     symlinkSync("../.agents", join(dir, ".claude/skills"));
     assert.match(problemsOf(dir), /managed drift at \.claude\/skills/);
   });

@@ -119,6 +119,14 @@ export const readCompiledPack = (
     }
     return { issues };
   }
+  let root: string;
+  try {
+    root = realpathSync(dir);
+  } catch (error) {
+    return {
+      issues: [issue(folder, "(folder)", "P2-1", errorText(error))],
+    };
+  }
   let text: string;
   try {
     const size = statSync(manifestPath).size;
@@ -175,7 +183,7 @@ export const readCompiledPack = (
   };
   for (const [id, asset] of Object.entries(manifest.assets)) {
     if (asset.type !== "atomic" || asset.file === undefined) continue;
-    const found = mediaFile(dir, folder, asset.file, `assets.${id}.file`);
+    const found = mediaFile(root, folder, asset.file, `assets.${id}.file`);
     if ("rule" in found) {
       issues.push(found);
       continue;
@@ -185,7 +193,7 @@ export const readCompiledPack = (
   }
   let cover: string | undefined;
   if (manifest.cover !== undefined) {
-    const found = mediaFile(dir, folder, manifest.cover, "cover");
+    const found = mediaFile(root, folder, manifest.cover, "cover");
     if ("rule" in found) issues.push(found);
     else {
       cover = found.file;
@@ -211,7 +219,7 @@ export const readCompiledPack = (
   return {
     pack: {
       id: manifest.id,
-      dir,
+      dir: root,
       kind,
       manifest,
       files,
