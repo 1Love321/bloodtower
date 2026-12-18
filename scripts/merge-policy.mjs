@@ -8,10 +8,10 @@
 //          approving Low review on the head.
 //   trial  `kind:code`, at most 300 changed lines, every path inside the issue's Touches, no
 //          tower-safety, protocol, schema, migration or dependency file, not a gate step,
-//          code the e2e suite runs for (#705), and Review A and Review B both APPROVE on the
+//          code the e2e suite runs for (#705), and all required reviews APPROVE on the
 //          head. They auto-merge like auto, with no end date (Bob, 2026-12-11, #992).
 //   Required reviews (AGENTS.md's matrix, highest gate wins across every linked issue's and the
-//   PR's kind labels): kind:code needs Review A and Review B, else kind:config or kind:art needs a
+//   PR's kind labels): routine code needs Review A, complex adds B, else kind:config or kind:art needs a
 //   Low review. auto and trial wait (bob) until each has posted APPROVE on the head, and any
 //   REQUEST_CHANGES on the head blocks them.
 //   bob    everything else. Always for agent and process files, `.github`, `scripts`, any
@@ -83,18 +83,66 @@ const POLICY_FILES = [
 
 const BOB_LABELS = ["needs-owner", "plan:hitl", "needs-bob"];
 
-/**
- * The reviews a PR needs from its kind labels, the highest gate winning (AGENTS.md's matrix):
- * kind:code, else kind:config or kind:art, else none.
- */
-export const requiredReviews = (labels) => {
-  const kinds = new Set(labels);
-  if (kinds.has("kind:code")) return ["Review A", "Review B"];
-  if (kinds.has("kind:config") || kinds.has("kind:art")) return ["Low review"];
-  return [];
+/** Shared by review dispatch and the base-branch merge classifier. Labels can only raise risk. */
+export const reviewPlan = (pr) => {
+  const issues = pr.issues ?? (pr.issue ? [pr.issue] : []);
+  const labels = new Set([...(pr.labels ?? []), ...issues.flatMap((i) => i.labels ?? [])]);
+  const files = pr.files ?? [];
+  const sources = parseDiff(pr.diff)?.renamedFrom;
+  const paths = files.flatMap((f) =>
+    f.changeType === "RENAMED" ? [f.path, sources?.get(f.path)] : [f.path],
+  );
+  const incomplete =
+    !paths.length ||
+    paths.includes(undefined) ||
+    pr.changedFiles > files.length ||
+    pr.unreadIssues?.length;
+  const full = ["Review A", "Review B"];
+  const plan = (risk, required) => ({ risk, required });
+  if (
+    incomplete ||
+    labels.has("risk:critical") ||
+    issues.some((i) => /\bgate\b/i.test(i.title ?? ""))
+  )
+    return plan("critical", full);
+  const production = paths.filter(
+    (p) => !AUTO_KINDS.has(pathKind(p)) && (isCode(p) || !p.endsWith(".md")),
+  );
+  if (
+    production.some(
+      (p) =>
+        sensitive(p) ||
+        /(^|\/)(security|auth|permissions?|guards?|gates?)([./-]|$)|merge-policy|forgekit\.yml|\.github\/workflows|\.agents\/hooks/i.test(
+          p,
+        ),
+    )
+  )
+    return plan("critical", full);
+  const lines = files.reduce((sum, f) => sum + f.additions + f.deletions, 0);
+  const code = labels.has("kind:code") || production.some(isCode);
+  const complex =
+    labels.has("risk:complex") ||
+    production.some((p) =>
+      /persist|sqlite|database|storage|concurren|mutex|transaction|reconnect|\/db\//i.test(p),
+    ) ||
+    (production.length &&
+      (production.length > 8 || lines > TRIAL_MAX_LINES || !Number.isFinite(lines)));
+  if (complex) return plan("complex", full);
+  if (code || labels.has("risk:standard"))
+    return plan(
+      lines <= 100 && production.length <= 2 && !labels.has("risk:standard") ? "small" : "standard",
+      ["Review A"],
+    );
+  if (
+    labels.has("kind:config") ||
+    labels.has("kind:art") ||
+    paths.some(isArt) ||
+    production.length > 0
+  )
+    return plan("small", ["Low review"]);
+  return plan("trivial", []);
 };
 
-/** Why `verdicts` on the head keep a PR from merging without Bob. */
 const reviewBlocks = (required, verdicts) => [
   ...required
     .filter((kind) => verdicts[kind] !== "APPROVE")
@@ -423,10 +471,21 @@ export const classify = (pr, options = {}) => {
   const kinds = new Set(paths.map((path) => pathKind(path)));
   const verdicts = verdictsOn(pr.comments, pr.headSha, pr.approvedAncestors);
 
-  const required = requiredReviews(labels);
+  const { risk, required } = reviewPlan(pr);
+  if (risk === "critical") {
+    const hit = paths.find(sensitive);
+    return result("bob", [
+      hit ? `${sensitive(hit)} file (${hit})` : "critical change requires owner",
+    ]);
+  }
+  if (required.length === 2) {
+    const reviews = reviewsOn(pr.comments, pr.headSha, pr.approvedAncestors);
+    if (reviews["Review A"] && reviews["Review A"].who === reviews["Review B"]?.who)
+      return result("bob", ["two distinct reviewers required"]);
+  }
 
   if ([...kinds].every((kind) => AUTO_KINDS.has(kind))) {
-    // Under the code gate, Review B is the coding agent's look at any art too.
+    // A full review covers draft art in a mixed PR.
     if (
       kinds.has("art") &&
       !required.includes("Review A") &&
@@ -462,10 +521,10 @@ export const classify = (pr, options = {}) => {
   // `check` (check.yml) runs the full e2e suite only for paths that can reach the Bloodtower
   // build. A trial PR must be one of those, so a green `check` includes a green e2e suite.
   if (!ciScope(paths).needs_e2e) trial.push("code the e2e suite doesn't run for");
-  trial.push(...reviewBlocks([...new Set(["Review A", "Review B", ...required])], verdicts));
+  trial.push(...reviewBlocks(required, verdicts));
   if (trial.length > 0) return result("bob", trial);
   return result("trial", [
-    `kind:code, ${lines} changed lines, inside Touches, Review A and B approve the head`,
+    `kind:code, ${lines} changed lines, inside Touches, ${required.join(" and ")} approved`,
   ]);
 };
 
@@ -804,7 +863,11 @@ const prNumbers = (args) => {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [mode, ...rest] = process.argv.slice(2);
   try {
-    if (mode === "--dry-run") {
+    if (mode === "--reviews") {
+      const [number] = prNumbers(rest);
+      const pr = loadPr(number, realGh);
+      console.log(JSON.stringify({ head: pr.headSha, ...reviewPlan(pr) }));
+    } else if (mode === "--dry-run") {
       for (const line of dryRun(prNumbers(rest), realGh)) console.log(line);
     } else if (mode === "--apply") {
       const [number] = prNumbers(rest);

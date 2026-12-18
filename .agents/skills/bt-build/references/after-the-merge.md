@@ -6,7 +6,7 @@ T3 settles a finished child thread itself (T3 Code v0.1.16), so keep no list of 
 
 ### When a PR merges
 
-1. `unwatch_pull_request` (the watch is this thread's), then the [owner check](ownership.md#one-coordinator-per-plan). If it stops you, do nothing more for this PR.
+1. `unwatch_pull_request` (the watch is this thread's), then the [owner check](ownership.md#issue-ownership). If it stops you, do nothing more for this PR.
 2. Read the PR's comments and take the first that holds:
    - **`plan-run: after merge`**: the records are written. Go to step 5.
    - **`merge-record:`**: the workflow closed out the issues but left the rest to you, and says why. Do steps 3 and 4.

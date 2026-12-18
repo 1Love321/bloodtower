@@ -15,6 +15,7 @@ import {
   parseResultLine,
   parseTouches,
   resultLine,
+  reviewPlan,
   runDigest,
   strayLabelHint,
 } from "./merge-policy.mjs";
@@ -212,14 +213,11 @@ describe("merge-policy waits for required reviews", () => {
       }),
     );
 
-  it("holds an auto-path PR of a kind:code issue until Review A and Review B post", () => {
+  it("holds an auto-path PR of a kind:code issue until Review A posts", () => {
     const none = testsPr(["kind:code"]);
     assert.equal(none.tier, "bob");
-    assert.deepEqual(none.reasons, [
-      "no Review A APPROVE on the head",
-      "no Review B APPROVE on the head",
-    ]);
-    assert.equal(testsPr(["kind:code"], [BOTH_APPROVE[0]]).tier, "bob");
+    assert.deepEqual(none.reasons, ["no Review A APPROVE on the head"]);
+    assert.equal(testsPr(["kind:code"], [BOTH_APPROVE[0]]).tier, "auto");
     assert.equal(testsPr(["kind:code"], BOTH_APPROVE).tier, "auto");
   });
 
@@ -349,7 +347,7 @@ describe("merge-policy trial tier", () => {
     assert.deepEqual(classify(codePr()), {
       tier: "trial",
       label: "merge:trial",
-      reasons: ["kind:code, 150 changed lines, inside Touches, Review A and B approve the head"],
+      reasons: ["kind:code, 150 changed lines, inside Touches, Review A approved"],
     });
   });
 
@@ -418,13 +416,34 @@ describe("merge-policy trial tier", () => {
     );
   });
 
-  it("is bob without both approvals on the head", () => {
-    assert.equal(classify(codePr({ comments: [BOTH_APPROVE[0]] })).tier, "bob");
-    assert.equal(classify(codePr({ comments: [BOTH_APPROVE[1]] })).tier, "bob");
+  it("uses one independent review for routine code and two for complex changes", () => {
+    const one = codePr({ comments: [BOTH_APPROVE[0]] });
+    assert.equal(classify(one).tier, "trial");
+    assert.equal(classify({ ...one, labels: ["risk:complex"] }).tier, "bob");
+    assert.equal(classify(codePr({ labels: ["risk:complex"] })).tier, "trial");
     assert.equal(
-      classify(codePr({ comments: [BOTH_APPROVE[0], review("Review B", "APPROVE", OLD)] })).tier,
+      classify(
+        codePr({
+          labels: ["risk:complex"],
+          comments: [review("Review A", "APPROVE"), review("Review B", "APPROVE")],
+        }),
+      ).tier,
       "bob",
     );
+    assert.equal(classify(codePr({ labels: ["risk:critical"] })).tier, "bob");
+    assert.equal(
+      reviewPlan(codePr({ files: [file("apps/bloodtower/src/server/storage.ts")] })).risk,
+      "complex",
+    );
+    assert.equal(
+      reviewPlan(codePr({ files: [file("apps/bloodtower/src/server/auth.ts")] })).risk,
+      "critical",
+    );
+    assert.equal(
+      reviewPlan(codePr({ files: [file("apps/bloodtower/src/web/text.ts")] })).risk,
+      "small",
+    );
+    assert.equal(reviewPlan(codePr({})).risk, "standard");
   });
 
   for (const path of [
@@ -1050,12 +1069,12 @@ describe("merge-policy trial tier (issues #705, #992)", () => {
     assert.equal(autoMerges(result.label), true);
   });
 
-  it("needs Review A and Review B both APPROVE on the same head", () => {
-    const one = classify(codePr({ comments: [BOTH_APPROVE[0]] }));
+  it("requires current Review A and honors additional objections", () => {
+    const one = classify(codePr({ comments: [BOTH_APPROVE[1]] }));
     assert.equal(one.tier, "bob");
     assert.equal(autoMerges(one.label), false);
     const stale = classify(
-      codePr({ comments: [BOTH_APPROVE[0], review("Review B", "APPROVE", OLD)] }),
+      codePr({ comments: [review("Review A", "APPROVE", OLD), BOTH_APPROVE[1]] }),
     );
     assert.equal(stale.tier, "bob");
     const changed = classify(

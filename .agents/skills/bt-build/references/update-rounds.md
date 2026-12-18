@@ -1,19 +1,8 @@
 ## Update rounds for behind PRs
 
-plan-run's update-round bullet covers a PR that is `CONFLICTING`. This adds the PR that is only **behind** `main`. Branch protection needs an up-to-date branch, and the merge-policy workflow's auto-merge doesn't update one (docs/sdlc.md, "Auto-merge"), so a behind PR that would merge by itself sits there until someone updates it.
-
-- **When.** In the same check as plan-run's update round (after any plan PR merges, and on each wake for a PR you own), read `gh pr view <pr> --repo <owner/repo> --json mergeable,mergeStateStatus,labels,headRefOid`. A PR is behind when `mergeStateStatus` is `BEHIND` and `mergeable` isn't `CONFLICTING`; a conflicting one gets plan-run's update round, never this.
-- **Which.** Only PRs that would merge without Bob: `merge:auto` and `merge:trial`. Leave `merge:bob` PRs for Bob: he merges them and updates them when he does, so updating them early only costs a re-review. Update a PR only when it is otherwise ready (CI green and every review its kind needs APPROVE on the current head), so each update costs at most one more review of each kind.
-- **How.** Run `gh pr update-branch <pr> --repo <owner/repo>` yourself. It merges `main` into the PR branch on GitHub (a merge, never a rebase), so no thread is dispatched: post no `bt-build: update round` record, since [the fix-round test](review-a.md#the-fix-round-test) reads that record to find a running thread and this round has none. It finishes in the call; nothing is left running to resume. If it fails because the merge conflicts, it's plan-run's update round, sent to the author with its record as usual. Any other failure: tell Bob the PR and the error, and don't retry it.
-- **One at a time**, with or without reviews, since every merge puts the others behind again and each update re-runs CI: update the oldest ready one, and the next once that one merges, closes, or can't merge without a fix round, its author's update round or Bob (`REQUEST_CHANGES`, red CI, a conflict, a failed update, `needs-owner`). Waiting for the new head's CI and reviews isn't a reason to move on. Update the next one in the same wake you see it.
-
-**The new head loses head-pinned approvals.** A review counts only on the head it names, and the classifier reads the reviews on the current head (`scripts/merge-policy.mjs`). So the update's head drops:
-- a `merge:trial` PR to `merge:bob`, since the trial needs Review A and Review B APPROVE on the head;
-- a draft-art `merge:auto` PR to `merge:bob`, since draft art is auto only with an approving Low review on the head;
-- nothing else: a `merge:auto` PR with no review (docs, tests, design, pack text) stays auto, and GitHub merges it once `check` is green on the new head. Its issue keeps `plan:ready` unless CI goes red, and it needs no new closeout: [At the merge](closeout.md#at-the-merge) handles the different head.
-
-The merge-policy label job turns auto-merge off when the tier drops, and back on when a review comment brings it back to auto or trial.
-
-**The coordinator re-dispatches those reviews for the new head.** Otherwise the PR stays `merge:bob` and waits for Bob for no reason. For these PRs (the first two above), treat the new head as plan-run's update round does: the issue goes back from `plan:ready` to `plan:in-progress`, and the reviews go out as fix-checks on the change since the last reviewed head, which is only the merge of `main`. A `kind:code` trial PR gets Review A after the new head's CI is green ([Review A after green CI](review-a.md#review-a-after-green-ci)) and Review B at once ([Reviewers](reviewers.md#reviewers)); an art PR gets its Low review at once, and never Grok. Cancel any reviewer still running for the old head. Every rule on reviews holds for the new head as for any other: the duplicate check, the attempt records, the one retry, and the `unavailable` path.
-
-**Not a round.** A head that only merges `main` doesn't count as a review round (AGENTS.md), so it keeps the round number of the last reviewed head, and a round-3 PR can still be updated. Findings its reviews raise go into a fix round as usual, which is the next round; at round 3 they make it `needs-owner` as plan-run says. When the new head is green and approved, run the closeout again ([A new head after `plan:ready`](closeout.md#a-new-head-after-planready)).
+Read the PR with pull_request_read on wake. For an otherwise ready automatic
+PR behind main, use the native branch update if offered, otherwise gh pr
+update-branch. Resolve conflicts in the original builder's worktree and retest.
+Never force push. Leave owner-only updates to Bob unless requested. Re-read
+the SHA and gates. Only a verified clean merge can carry approvals forward.
+Do not count a main-only conflict resolution as a fix round.

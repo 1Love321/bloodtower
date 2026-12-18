@@ -20,7 +20,7 @@ Swap only once every required review has approved the current head ([Never ready
    - Its What to build starts with the line `From PR #<pr>, pending merge.` That line is how the later steps find the issues filed from a PR.
    - Its `Depends on:` line includes the plan issue (`#<n>`, one the PR closes), so plan.py holds it as waiting until the PR merges and closes `#<n>`.
 2. **Tick the "Done when" boxes** the PR meets on this head (its Test evidence, the approved reviews), as "After a merge" item 1 says. Leave a box unticked if the PR doesn't show it, or if only the merge can show it, and list it under `Not filed:`.
-3. **Clean up** on the machine that built the PR, with "After a merge" item 3's tests unchanged: remove the child's worktree under `<home>/.plan-worktrees/<repo>/<name>` only if it's clean and fully pushed, then delete the local `plan/<n>-…` branch (and the `t3/*` branch the child started on) only if no worktree has it checked out and its tip equals the PR's `headRefOid`. Leave anything that fails a test and name it in the comment. On a linked machine, use a short `delegate_task` there (no isolation, the repo's project). Leave T3's own worktrees and the remote branch alone. Removing these is safe while the PR is open: the worktree path comes from the branch name, so a later fix or update round recreates it from the remote branch (plan-run's "Fix round" row, `git worktree add <W> -B <pr-branch> origin/<pr-branch>`).
+3. **Clean up** using T3 lifecycle controls only after this worktree is idle and fully pushed. Keep the active builder checkout, any unpushed work and other threads intact. Record deferred cleanup.
 4. **Comment on the PR:** `bt-build: closeout ready: head <full headRefOid>, follow-ups <#a, #b | none>, cleaned <what was removed | nothing>`, plus anything left for Bob. Keep that first line in exactly this shape, with `Not filed:` and its bullets on the lines below: "At the merge" and the after-merge job compare the head, and the job copies the line.
 5. **PR Guide for large `merge:bob` PRs:** If the PR is `merge:bob` and has more than 300 changed lines, call `write_pull_request_guides` for it so Bob has a guided tour ready in T3's PR Guide tab.
 
@@ -28,19 +28,8 @@ Run it again each time the PR comes back to `plan:ready` on a new head (step 1 t
 
 ### A fix or update round after the closeout
 
-A fix round (from Bob's review or a late finding) or an update round can follow the closeout. plan-run starts it as a fresh `delegate_task`, or continues the author's live thread with `t3_thread_send`, and that thread last saw its worktree in place. So whenever the closeout's step 3 removed the worktree or branch, add to the fix-round or update-round message:
-
-```text
-The coordinator removed your worktree <W> and local branch <pr-branch> when
-the PR was marked ready. Before anything else run `git fetch origin`. If <W>
-doesn't exist, recreate it with `git worktree add <W> -B <pr-branch>
-origin/<pr-branch>`, cd into it and work there. If it exists, cd into it, stop
-and report if `git status --porcelain --untracked-files=no` isn't empty, and
-otherwise run `git switch <pr-branch>`, then `git merge --ff-only
-origin/<pr-branch>`.
-```
-
-`<W>` is the literal path from step 3. This is the "Fix round" row of plan-run's [dispatch.md](../../plan-run/dispatch.md#work-on-a-linked-machine) written out, so a fresh `delegate_task` round that already follows that row needs nothing extra. On a T3-isolated round (worktree isolation on this machine), say instead: "Your local branch may be gone; `gh pr checkout <pr>` restores it from the remote."
+The original builder handles new findings in its worktree. Restore the owned
+branch from its pushed head if needed. Never start a replacement implementation session.
 
 ### A new head after `plan:ready`
 

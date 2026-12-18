@@ -1,6 +1,6 @@
 # Review A brief: does it match the design?
 
-Review A is Wright (Grok Bot). It runs on `kind:code` plan PRs, beside Review B (a non-author coding agent). The two reviews have different jobs, so two providers give two views instead of doing one check twice:
+Review A checks the design. When it is the only full review, also run every correctness pass in [REVIEW.md](../REVIEW.md). Wright or an independent coding session can perform this review.
 
 | Review | Question | Covers |
 | --- | --- | --- |

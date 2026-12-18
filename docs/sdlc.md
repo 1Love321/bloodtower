@@ -165,25 +165,14 @@ An app plan names which of these it uses. Batch evidence (below) is posted for B
 
 ## Who runs the agents
 
-AGENTS.md's "Who does what" is the source: coding agents are Claude Code in T3 threads on Anvil and Hammer, Wright (Grok Bot) writes Review A, a non-author coding agent writes Review B and Low reviews (in Bloodtower, Review B on Claude Sonnet 5.5 and Low reviews on Claude Haiku 5.5, as bt-build's Models table dispatches them; Grok Bot writes no Low reviews; see `.agents/skills/bt-build/references/reviewers.md`), and Gamewright, Loremaster and Illusionist return design, story and art as git bundles. Bloodtower adds:
-
-- **The coordinator** for a `Plan:` milestone is the `plan-run` session (`bt-build` sets Bloodtower's defaults). It dispatches children, sends the reviews, and reports a PR ready to Bob. `.agents/roles/coordinator.md` is only for a batch of an older app plan in `apps/<app>/plans/`.
-- **Tower and hardware work** needs the Bluetooth link, so it runs with Bob present on the machine the tower is paired with. Local step agents there use the `pnpm wt` worktree flow below; plan-run children use their own worktrees.
-- **Worktrees.** `plan-run` children on the coordinator's machine get worktrees T3 makes for them; on a linked machine, plan-run makes `<home>/.plan-worktrees/<repo>/<name>` ("Work on a linked machine" in `.agents/skills/plan-run/SKILL.md`). Only `pnpm wt` makes `../BloodTower-work/<branch>` with the `.wt.json` that `worktree-guard` needs; the other worktrees have no `.wt.json` and no `worktree-guard`. A session that ends without a PR, or whose PR has merged, removes its worktree and branch (§8).
+The [T3 build workflow](build-tools.md) defines builder selection, scheduling,
+tool priorities and the risk matrix. Each user-started thread implements its
+own issues. Independent reviewers are the only delegated sessions.
 
 ## Named roles
 
-The plans, briefs and cards name these roles. This table records how the documents use each name (collected 2026-11-11, Wright and the developer rows updated 2026-11-30 to AGENTS.md); it sets no new rule. Older plans and briefs that call Wright the coordinator or name Cursor cloud developers describe the process before AGENTS.md's "Who does what".
-
-| Name | What the documents have it do | Where that is said |
-|---|---|---|
-| Bob | Owns intent and the design rulings, approves plans, evals and mockups, signs the gates, and runs anything on the real tower | "Human gates" above; `CLAUDE.md` |
-| Wright | Grok Bot. Writes Review A on product-behavior PRs (`ask-grok review`); not the coordinator | `AGENTS.md` "Who does what" |
-| Gamewright | Game design and planning. Writes each feature's `plan.md` and `eval.md`, makes design proposals for Bob to accept, checks requirements before build, and reviews design-session PRs | `apps/bloodtower/plans/briefs/README.md`; "Requirement review before build" below; the `bt-design-session` skill |
-| Warden | Review and the rules of the process. Reviews briefs for completeness, may record Bob's approval in `approval.md`, and set the lite CI rule with Bob | `apps/bloodtower/plans/briefs/README.md`; the lite CI rows in this file |
-| Illusionist | The look, art, voices and sound. Draws each screen feature's `mockup.html` and owns the render pipeline | `apps/bloodtower/plans/briefs/README.md`; `design/game-design/asset-organization.md` |
-| Loremaster | Story scripts and lines. Also the name of the in-game narrator in the packs, so read it in context | `apps/bloodtower/plans/A1-asset-adapter.md` |
-| Claude Code | The coding agents, in T3 threads on Anvil and Hammer: build plan issues, write plans and feature folders, run design sessions, fix review findings, write Review B or Low reviews when it didn't write the PR, and do tower and hardware work with Bob. Opens PRs and never merges them | `AGENTS.md` "Who does what"; "Who runs the agents" above |
+Bob owns creative work and owner decisions. Wright is the optional Grok Bot
+reviewer. all required reviews identify review responsibilities independently of model.
 
 ## Local mode (retired)
 
@@ -228,24 +217,14 @@ A **batch** is a set of steps whose dependencies are already merged (or signed o
 
 Approving the plan (G-plan) approves its batches. A step may not start before its batch's dependencies are met. Deviations that change `Touches` or dependencies update the plan in the same commit, as now. The coordinator and the PR's reviewers check that a PR changes only files inside its step's `Touches`, and that only the step marked `Deps change: yes` changes a `package.json` or `pnpm-lock.yaml`.
 
-**Step placement (`Runs`).** The plan author sets `Runs: local` (Claude Code with Bob present) when the step touches the core engine or session state, protocol contracts, security or tokens, the tower or other hardware, is a Bob gate, or an unattended attempt at it already ended in `needs-bob` or `needs-owner`. Everything else (UI, docs, tests, asset wiring) is `Runs: cloud` and runs unattended as a delegated step. The coordinator hands a `Runs: local` step to Bob instead of starting it unattended. `Plan:` milestone issues mark Bob-only work with `plan:hitl` instead (PLAN-FORMAT.md). Plans written before this rule are not retrofitted.
-
-**Requirement review before build.** Requirements are checked before code, so building does not stall on a question that was answerable earlier.
-
-- **Planning.** Before a step is scheduled, Gamewright reviews its requirements (for `Plan:` milestones, plan-run's Gamewright brief check) (PRD refs, acceptance criteria, rulings) and resolve conflicts or gaps between them. Only open items that need Bob's ruling go to Bob, as one multiple-choice question at a time.
-- **Whole track, once.** Before the first batch of a plan or runbook, `requirement-review` reads every remaining step together and reports any later step that changes, hides or removes what an earlier step builds (visuals step 10 made step 8's still plate unreachable, after step 8 had spent its rounds tuning it). Fix the order or the scope before building; do not find it in review.
-- **UI rulings up front.** Questions a UI step is bound to raise (what shows at small heights, what text gets cut, what is on top of what) are asked before code, not listed as "spec holes" in the PR.
-- **`Runs: local` steps.** The session opens with a requirement review by Claude Code (the `requirement-review` agent) with Bob present: conflicts, missing or untestable acceptance criteria, open rulings, and `Touches` outside the step's scope. Bob's answers are recorded before building starts.
-- **`Runs: cloud` steps.** The delegated agent's first action is a short requirement check against the PRD and the step. If it finds a genuine blocking question, it stops before writing code and reports the question; the coordinator relays it to Bob. Otherwise it proceeds without stopping. Escalation to Bob should be rare.
-- **Record.** The findings and answers go in the PR body under `Requirement review`.
+The active builder checks requirements, scope, tests and unresolved owner
+rulings before claiming. Respect issue pins and keep requirements findings
+in the PR body. Creative work stays with Bob.
 
 ### 2. One worktree per step
 
-- `pnpm wt <branch>` fetches `origin/main`, runs `git worktree add ../BloodTower-work/<branch> -b <branch> origin/main` (local `main` when there is no remote), `pnpm install --frozen-lockfile` there, and writes `.wt.json`: the step's offset, its ports and its SQLite folder. Up to 9 worktrees at once.
-- Worktrees live in `~/Development/Personal/BloodTower-work/<branch>`, are removed with `pnpm wt:rm <branch>` after the PR merges, and the empty folder is removed too.
-- `pnpm wt:rm <branch>` removes a clean worktree (node_modules, `.wt.json`, `.wt-data/` go with it) and deletes the branch once `main` holds it, including by squash-merged PR. It keeps a branch with unmerged work.
-- A developer agent works only inside its own worktree. The `worktree-guard` hook blocks edits and shell writes outside it (exit 2).
-- Hooks resolve the branch and repo root from the folder the command runs in, never from the main checkout. A hook test runs the main-commit guard from inside a worktree.
+Use T3 handoff or a clean linked checkout per [tool inventory](build-tools.md#tool-inventory).
+Keep pnpm wt for standalone work.
 
 ### 3. No shared runtime state
 
@@ -267,8 +246,9 @@ Approving the plan (G-plan) approves its batches. A step may not start before it
    The required status is still the job named `check`. It is now the last job and fails if any job before it failed or was cancelled.
 3. The verifier (`.agents/roles/verifier.md`) is launched in a fresh context, never in the implementer's session. For a feature PR with an `eval.md`, it posts the eval table on each head the reviews read, and after each code-changing fix round.
 4. **Reviews, at most 3 rounds.** Which reviews a PR gets, who writes them, what a round is, and the comment header each review starts with are AGENTS.md's (Agentic SDLC, "Who does what" and "Rules"); `plan-run` runs them for `Plan:` milestone PRs, and `bt-build` puts Review B on Claude Sonnet 5.5 and Low reviews on Claude Haiku 5.5 (see `.agents/skills/bt-build/references/reviewers.md`). In short:
-   - **Review matrix.** Product-behavior code gets Review A (Wright, Grok Bot) and Review B (a non-author coding agent). Build, CI and tooling config (`kind:config`) gets one Low review by a non-author coding agent (never Grok Bot, Bob 2026-12-15); art gets one by a coding agent. A mixed PR takes the highest gate. Test-only, docs-only, design and story PRs get no review and merge on green.
-   - **Verdicts.** Each review is a PR comment whose first line is `Review A (Grok Bot), head <full sha>, verdict <APPROVE|REQUEST_CHANGES>` (or `Review B (<who>)`, `Low review (<who>)`). GitHub does not let an account approve its own PR and every agent posts as Bob, so these lines, for the PR's current head, are what count.
+   - **Review matrix.** Use [risk requirements](build-tools.md#review-requirements)
+     and the current head header in AGENTS.md. Include a unique reviewer session ID.
+
    - **Round 1** reviews the whole PR. A reviewer may follow `adversary-bugs` (bugs, edge cases, races, security and privacy, tower safety, weak tests, every `REVIEW.md` pass) and, when the step claims PRD, AT or SC ids, `adversary-prd`.
    - **Rounds 2 and 3, fix-check.** The reviewer reads the earlier findings and `git diff <last reviewed sha>..HEAD`, and checks the change and the code it touches. It does not re-review the whole PR; a new finding is allowed only when the fix itself caused it.
    - **Trust CI.** Reviewers do not run `pnpm install`, `pnpm check` or the full e2e suite: on a change outside the lite allowlist, CI and the developer did, on the same head, and CI ran the e2e suite when the diff could reach the Bloodtower build. A lite docs/design/packs PR ran only the card lint and the pack checks. A reviewer may run single spec files or a throwaway probe to prove a suspicion.
@@ -277,11 +257,11 @@ Approving the plan (G-plan) approves its batches. A step may not start before it
    Reviewers never push fixes. The coding thread fixes the findings, pushes, and records them in the PR body's Round log (finding → commit).
 5. **Merge** when CI is green and every review the matrix requires is APPROVE on the same head (AGENTS.md). A feature PR also needs the eval table all-pass on that head. Docs-only, design, art, and pack PRs have no eval table. Bob merges `merge:bob` PRs, one at a time, with a squash merge; the merge-policy workflow merges `merge:auto` and `merge:trial` PRs (below). Agents still never merge. A head that only merges `main` to resolve conflicts isn't a review round, but it needs green CI and the reviews again (plan-run's update rounds).
 6. **Escalation.** If round 3 still has findings (or the same EV fails in 2 rounds in a row), the coordinator labels the PR: `needs-owner` for a `Plan:` milestone PR (AGENTS.md, plan-run), `needs-bob` for any other PR. It stops that step and reports it to Bob with the open findings. Steps that depend on it wait; the rest of the batch continues. Bob decides: fix himself, re-scope the step, override a finding, or drop it.
-7. `pnpm wt:rm <branch>` after the merge of a coordinator batch PR. A `Plan:` milestone PR is cleaned up at `plan:ready` instead (§8).
+7. Preserve active worktrees through closeout (§8).
 
 Branch protection on `main` requires the `check` status and an up-to-date branch, so a red PR, or one behind `main`, cannot merge. The coordinator reports a PR ready only when the review condition holds; Bob merges `merge:bob` PRs. `pnpm land` stays as an optional local recheck.
 
-**Auto-merge (`merge:auto` and `merge:trial`, issues #704, #705, #992).** `merge:trial` is a standing tier with no end date (Bob, 2026-12-11): `kind:code`, at most 300 changed lines, inside the issue's `Touches`, no gate step, code the full e2e suite runs for, and Review A and Review B both APPROVE on the head. The `label` job in `.github/workflows/merge-policy.yml` labels the PR, then, when the tier is `merge:auto` or `merge:trial`, the PR is open, not a draft and its branch is in this repo (not a fork), it turns on GitHub auto-merge with `gh pr merge <n> --auto --squash`. GitHub merges once `check` is green and the branch is up to date. For any other tier (and for a draft, a fork or a closed PR) the same step turns auto-merge off if it is on, so a PR that moves from auto or trial to bob (a new push, `needs-owner`, `plan:hitl`) stops merging by itself. If labelling fails, a last step turns auto-merge off and the job stays red. The merge uses the Actions secret `MERGE_TOKEN` (a fine-grained token), not `GITHUB_TOKEN`, because a merge made with `GITHUB_TOKEN` doesn't start `e2e-main.yml` on `main`. The workflow runs main's copy under `pull_request_target`, checks out main, and never checks out or runs PR code; the secret is only in the two auto-merge steps' environment. Auto-merge doesn't update a branch that is behind `main`: the coordinator updates it (or Bob does), and GitHub then merges it on green. The classifier keeps a PR off `merge:auto` and `merge:trial` until every review its kind labels require has posted APPROVE on the head, and while any review on the head says `REQUEST_CHANGES`. When a PR merges, the `after-merge` job writes the plan records on the PR and its issues (`scripts/after-merge.mjs`).
+**Auto-merge (`merge:auto` and `merge:trial`, issues #704, #705, #992).** `merge:trial` is a standing tier with no end date (Bob, 2026-12-11): `kind:code`, at most 300 changed lines, inside the issue's `Touches`, no gate step, code the full e2e suite runs for, and all required reviews APPROVE on the head. The `label` job in `.github/workflows/merge-policy.yml` labels the PR, then, when the tier is `merge:auto` or `merge:trial`, the PR is open, not a draft and its branch is in this repo (not a fork), it turns on GitHub auto-merge with `gh pr merge <n> --auto --squash`. GitHub merges once `check` is green and the branch is up to date. For any other tier (and for a draft, a fork or a closed PR) the same step turns auto-merge off if it is on, so a PR that moves from auto or trial to bob (a new push, `needs-owner`, `plan:hitl`) stops merging by itself. If labelling fails, a last step turns auto-merge off and the job stays red. The merge uses the Actions secret `MERGE_TOKEN` (a fine-grained token), not `GITHUB_TOKEN`, because a merge made with `GITHUB_TOKEN` doesn't start `e2e-main.yml` on `main`. The workflow runs main's copy under `pull_request_target`, checks out main, and never checks out or runs PR code; the secret is only in the two auto-merge steps' environment. Auto-merge doesn't update a branch that is behind `main`: the coordinator updates it (or Bob does), and GitHub then merges it on green. The classifier keeps a PR off `merge:auto` and `merge:trial` until every review its kind labels require has posted APPROVE on the head, and while any review on the head says `REQUEST_CHANGES`. When a PR merges, the `after-merge` job writes the plan records on the PR and its issues (`scripts/after-merge.mjs`).
 
 **`merge:trial` details** (issue #705, #706, #992). The classifier also keeps a PR off `merge:trial` when it touches a tower-safety, protocol, schema, migration or dependency file. Auto-merge is pinned to the head the classifier judged, and the `kind:code` check reads the linked issue's labels only. Every morning `.github/workflows/merge-digest.yml` comments on the "Auto-merge log" issue (#764) with each `merge:auto` and `merge:trial` PR merged the day before: tier, changed lines, reviews, link. It picks PRs by tier label, not by who merged.
 
@@ -299,35 +279,18 @@ When a batch has merged, the coordinator posts one summary (as a comment on the 
 
 ### 6. Coordinator
 
-For a `Plan:` milestone the coordinator is the `plan-run` session (`bt-build` for Bloodtower's defaults); this section describes `.agents/roles/coordinator.md`, which runs a batch of an older app plan in `apps/<app>/plans/`. It:
-
-- reads the approved plan and the next batch whose dependencies are met,
-- runs `pnpm wt` for each step and starts one developer agent per worktree,
-- runs the verifier in a fresh context on feature PRs, gets each PR the reviews AGENTS.md's matrix requires for up to 3 rounds, reports PRs ready to merge, in order, as in §4, and escalates with `needs-bob`,
-- writes the batch summary,
-- stops at a gate step and asks for Bob's sign-off,
-- never commits to `main`, never edits intent, never merges a PR (Bob merges `merge:bob` PRs; the merge-policy workflow merges `merge:auto` and `merge:trial` PRs), never reports a PR ready without green CI and every required review APPROVE on the current head, or a feature PR whose eval table is not all-pass on that head, and never starts a step outside the approved plan.
-
-Start with two or three agents per batch. Raise the cap once first-pass CI success stays high.
+The active builder owns its claimed area through closeout. Other builders can
+own disjoint issues. Follow [bt-build](../.agents/skills/bt-build/SKILL.md).
 
 ### 7. Token budget
 
-Token use and wall-clock time are the same problem here: on 2026-10-19 the visuals track hit the plan's session limit twice and sat idle for about 4 h 50 m (PRs #94 and #99).
-
-- **One heavy track at a time.** Do not run two Opus-heavy tracks (a coordinator batch and a separate Opus build session) on the same plan limit at once.
-- **Fresh coordinator per batch.** Start a new coordinator session (or `/compact`) for each batch or plan phase; do not keep one session running all day. The coordinator runs on Sonnet.
-- **Link, do not paste.** Brief a developer with the PR number and the finding ids, not the text of every report.
-- **Opus where it pays.** Planning, and new workflows or scripts over 200 lines. Builds, fix rounds, tests, docs and reviews run on Sonnet.
+Read event references on demand. Use T3 watches and resume from GitHub.
 
 ### 8. Cleaning up
 
-Local worktrees and branches should mirror open work: one branch per open PR, plus anything still being built. Squash merges and `gh pr merge --delete-branch` remove only the remote branch, so the local side drifts unless something removes it.
-
-- **A `Plan:` milestone PR, at `plan:ready`:** the coordinator removes the child's worktree under `.plan-worktrees` and its local branch when it marks the PR ready, before Bob merges, if the worktree is clean and fully pushed and the branch tip is the PR head ([bt-build, Closeout at `plan:ready`](../.agents/skills/bt-build/references/closeout.md#closeout-at-planready)). A later fix round recreates the worktree from the remote branch. The merge only re-checks.
-- **After Bob merges a coordinator batch PR:** `pnpm wt:rm <branch>` (§4, step 7).
-- **Everything else** (Desktop session worktrees, branches with no worktree, detached review worktrees, a PR merged by hand or by a cloud agent): `pnpm cleanup:worktrees`. It prints SAFE and KEEP rows and changes nothing; `--apply` removes the SAFE rows (`git worktree remove` without `--force`, then `git branch -D`, then `git worktree prune`). A row is SAFE only when it is clean, has no open PR, and its tip is a merged PR's head or inside it, or it holds no commit beyond `origin/main`. It never touches `main`, the main checkout, the worktree it runs in, or the remote.
-- **When:** after each batch (the coordinator includes the report in its summary and does not apply it), and when Bob runs `/cleanup-worktrees`. Bob says OK before anything is removed. A KEEP row with unmerged commits or uncommitted files is Bob's to push, finish or drop.
-- **A Desktop session** that ends with no PR removes its own worktree and branch, or leaves it for the next report.
+At plan:ready tick proven criteria and record follow-ups. Preserve active T3
+worktrees and parked branches. Use T3 settlement and the audited cleanup
+command for unused worktrees under the repository cleanup rules.
 
 ## Metrics we'll actually glance at
 

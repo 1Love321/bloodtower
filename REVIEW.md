@@ -1,12 +1,12 @@
 # Review guide
 
-These are the passes a Bloodtower reviewer runs: Review B and Low reviews by a non-author coding agent (AGENTS.md, "Who does what"), and the `adversary-bugs` instructions a reviewer may follow. A reviewer reads and reports. It never edits or pushes.
+These are the passes a Bloodtower reviewer runs: Full and Low reviews by a non-author coding agent (AGENTS.md, "Who does what"), and the `adversary-bugs` instructions a reviewer may follow. A reviewer reads and reports. It never edits or pushes.
 
 The reviews have different jobs:
 
 | Review | Question | Covers |
 | --- | --- | --- |
-| **Review A** (Grok Bot, `kind:code`) | Does it match the design? | The brief, the eval rows, the DEC, card and PRD ids the issue cites. Its guide is [docs/review-a.md](docs/review-a.md), not this file. |
+| **Review A** (full) | Does it match the design? | The brief, the eval rows, the DEC, card and PRD ids the issue cites. Its guide is [docs/review-a.md](docs/review-a.md), plus the passes below when there is no Review B. |
 | **Review B** (`kind:code`) | Can it break? | The passes below. Review A checks the design match and CI runs the build and tests, so Review B doesn't spend itself on "Done when" conformance or on re-running checks. |
 | **Low review** (`kind:config`, `kind:art`) | Can it break? | The passes below, plus the issue's "Done when" list, since no Review A runs on these kinds. |
 

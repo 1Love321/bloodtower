@@ -1,6 +1,6 @@
 ## Reconcile only
 
-`bt-build --reconcile-only` is a safety net for merges and closes that no coordinator saw: a PR Bob merged while no session was watching it, or an after-merge job that failed or left the PR to a coordinator. A daily Haiku task on Hammer runs it ([below](#the-daily-task)). Bob or a coordinator can also run it by hand.
+`bt-build --reconcile-only` is a safety net for merges and closes that no coordinator saw: a PR Bob merged while no session was watching it, or an after-merge job that failed or left the PR to a coordinator. Scheduled runs require explicit per-job configuration. Bob or a coordinator can also run it by hand.
 
 It runs plan-run's "Reconcile first" with this file's reconcile additions on [every open plan](#every-open-plan), then stops. It skips [Intake](../SKILL.md#intake) (nothing to ask), "Read the plan" beyond reconcile's own `plan.py --full` calls, and everything after: **no dispatch** (no issues, fix or update rounds, reviewers or cleanup tasks), **no claim comments**, no `watch_pull_request` or `unwatch_pull_request`, and no questions to Bob. Everything it changes, it changes itself, in this thread.
 
@@ -72,22 +72,4 @@ When every list after `plans` is empty, end with `bt-build reconcile-only <YYYY-
 
 ### The daily task
 
-Bob or a coordinator creates it once (this file doesn't create it). Its prompt names no milestone, since each run covers [every open plan](#every-open-plan): a new or closed plan needs no change to the task. `schedule_task` has no model or thread field, so the model comes from the thread the call is made in, which `bindToCurrentThread` binds the task to. Make the call only from a top-level thread running **on Hammer, in the bloodtower project**, never from Anvil or another machine:
-
-1. Open that thread on Hammer, and in it set Haiku: `t3_thread_configure` with `modelSelection: {"model": "claude-haiku-5-5"}` (the Claude provider; take the exact `instanceId` from `orchestrator_capabilities`).
-2. From the same thread, call:
-
-```json
-schedule_task({
-  "title": "Daily reconcile (bt-build --reconcile-only)",
-  "prompt": "/bt-build --reconcile-only",
-  "schedule": { "type": "fixed_time", "timeOfDay": "06:00" },
-  "bindToCurrentThread": true,
-  "freshSession": true,
-  "enabled": true
-})
-```
-
-`fixed_time` with no `weekdays` runs every day; 06:00 is Hammer's local time, before Bob's day starts. `bindToCurrentThread` keeps every run in that Haiku thread, so the reports collect in one place, and `freshSession` starts each run with an empty context. Don't add `projectId` or `environmentId`: the bound thread already fixes the machine and project. Check with `t3_thread_configure` (no `modelSelection`) that the thread still reads `claude-haiku-5-5`, and report the next run time the tool returns.
-
-**A webhook instead of the clock** (#928): when you set it up from a `full-access` thread on Hammer, prefer a per-merge `schedule_task` to the daily scan: `schedule: { type: "webhook" }`, `filters` on `pull_request` with `action: "closed"`, `dedupe: { coalesceKey: "{{body.pull_request.number}}", coalesceWindowSeconds: 120 }` and `freshSession: true`.
+Use only explicitly configured jobs. Leave all creative work to Bob.
