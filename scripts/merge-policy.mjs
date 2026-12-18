@@ -105,6 +105,7 @@ export const reviewPlan = (pr) => {
     paths.some(
       (p) =>
         POLICY_FILES.includes(p) ||
+        p === "scripts/bt-build.mjs" ||
         /^(?:AGENTS\.md$|apps\/[^/]+\/intent\/|\.(?:claude|codex)\/|\.agents\/hooks\/)/.test(p),
     ) ||
     issues.some((i) => /\bgate\b/i.test(i.title ?? ""))
@@ -114,7 +115,7 @@ export const reviewPlan = (pr) => {
     (p) => !AUTO_KINDS.has(pathKind(p)) && (isCode(p) || !p.endsWith(".md")),
   );
   if (
-    production.some(
+    [...production, ...paths.filter(isTest)].some(
       (p) =>
         sensitive(p) ||
         /(^|[./_-])(security|auth|permissions?|guards?|gates?)([./_-]|$)|merge-policy|forgekit\.yml|\.github\/workflows|\.agents\/hooks/i.test(

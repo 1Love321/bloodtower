@@ -1566,6 +1566,10 @@ describe("risk-based review safeguards", () => {
   it("recognizes protected configuration and compound security names", () => {
     for (const path of [
       "scripts/check-for-bob.mjs",
+      "scripts/bt-build.mjs",
+      "apps/bloodtower/src/server/tower/host.test.ts",
+      "apps/bloodtower/src/server/schema.test.ts",
+      "apps/bloodtower/src/server/auth.test.ts",
       ".claude/settings.json",
       ".codex/hooks.json",
       "scripts/pre-push-guard.mjs",

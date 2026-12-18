@@ -57,8 +57,9 @@ uncovered operations. Never route around refused authorization.
 | Complex | Architecture, persistence, races or broad refactoring | Review A and B |
 | Critical | Tower safety, protocol, migration, security or gate | Review A and B plus Bob |
 
-The classifier uses paths, labels and size. Above 300 lines or eight production
-paths raises work to complex. A code change up to 100 lines in at most two
+The classifier uses paths, labels and size. Production changes exceeding 300 lines or
+eight production paths are at least complex. Tests covering sensitive paths
+inherit critical risk. A code change up to 100 lines in at most two
 production paths starts small. Reviewers and builders must raise risk for
 behavior the paths miss. Mixed changes take the highest requirement. An
 independent session is mandatory even for the same provider. A second approval

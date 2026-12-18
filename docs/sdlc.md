@@ -172,11 +172,11 @@ own issues. Independent reviewers are the only delegated sessions.
 ## Named roles
 
 Bob owns creative work and owner decisions. Wright is the optional Grok Bot
-reviewer. all required reviews identify review responsibilities independently of model.
+reviewer. Review A and Review B describe responsibilities independent of model.
 
 ## Local mode (retired)
 
-Archived hand-off prompts (for example `apps/bloodtower/plans/archive/B4-handoff.md`) name a "Local mode" for when Cursor cloud developers could not run. Coding agents are now Claude Code in T3 threads (AGENTS.md), so there is no separate mode: every change is a PR from a worktree on a branch off `origin/main`, reviewed as in §4. Never edit, stash, or switch branches in Bob's main checkout.
+Archived hand-off prompts (for example `apps/bloodtower/plans/archive/B4-handoff.md`) name a "Local mode" for when Cursor cloud developers could not run. The selected T3 thread handles implementation. Every change is a PR from a worktree on a branch off `origin/main`, reviewed as in §4. Never edit, stash, or switch branches in Bob's main checkout.
 
 ## Parallel work (several developer agents at once)
 
