@@ -17,7 +17,7 @@ guards. Never infer a job from the project. Existing schedules are unchanged.
 Run `node scripts/bt-build.mjs builder` with JSON on stdin from current host
 state. Supply session with provider (instance ID), driverKind and model,
 previous (saved session on resume), ownerSelected (explicit Codex consent),
-scheduled, job (provider and model) and guardsVerified. Save only selection
+scheduled, job (provider, driverKind and model) and guardsVerified. Save only selection
 IDs with the claim. Stop on mismatch. No shell execution of provider names.
 
 Bloodtower pins Forgekit 0.4.0. Its CLI allowlist describes portable CLI builds.

@@ -62,3 +62,30 @@ test("use another compatible instance or a fresh session without downgrading the
   assert.equal(reviewers(request)[0].providerInstanceId, "two");
   assert.equal(reviewers({ ...request, unavailable: ["two"] })[0].providerInstanceId, "one");
 });
+
+test("Codex aliases require consent and the driver is pinned on resume and schedule", () => {
+  const session = { provider: "codex-anvil", driverKind: "codexAgent", model: "gpt-5.3-codex" };
+  assert.throws(() => builder({ session }), /Codex/);
+  const other = { ...session, driverKind: "other" };
+  assert.throws(() => builder({ session, ownerSelected: true, previous: other }), /Resume/);
+  assert.throws(
+    () =>
+      builder({ session, ownerSelected: true, scheduled: true, job: other, guardsVerified: true }),
+    /Scheduled/,
+  );
+});
+test("different drivers beat another instance of the same reviewer", () => {
+  const providers = ["one", "two", "three"].map((providerInstanceId, i) => ({
+    providerInstanceId,
+    driverKind: i === 2 ? "antigravity" : "claudeAgent",
+    canRunChildTask: true,
+    models: [{ id: i === 2 ? "gemini-4-neon" : "claude-opus-5-5" }],
+  }));
+  const input = { risk: "critical", gate: "Review B", used: ["one"], providers };
+  assert.equal(reviewers(input)[0].providerInstanceId, "three");
+  assert.deepEqual(
+    reviewers({ ...input, providers: [{ driverKind: "claudeAgent", canRunChildTask: true }] }),
+    [],
+  );
+  assert.throws(() => reviewers({ ...input, risk: "bogus" }), /risk/);
+});

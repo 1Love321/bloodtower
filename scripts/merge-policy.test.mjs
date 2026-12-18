@@ -59,6 +59,14 @@ const pr = (over = {}) => ({
   ...over,
 });
 
+const codePr = (over = {}) =>
+  pr({
+    files: [file("apps/bloodtower/src/web/app/battle.tsx", 120, 30)],
+    issue: CODE_ISSUE,
+    comments: BOTH_APPROVE,
+    ...over,
+  });
+
 const tier = (over) => classify(pr(over)).tier;
 
 /** A unified diff that adds `lines` to `path`. */
@@ -335,14 +343,6 @@ describe("merge-policy copy notes and app READMEs", () => {
 });
 
 describe("merge-policy trial tier", () => {
-  const codePr = (over = {}) =>
-    pr({
-      files: [file("apps/bloodtower/src/web/app/battle.tsx", 120, 30)],
-      issue: CODE_ISSUE,
-      comments: BOTH_APPROVE,
-      ...over,
-    });
-
   it("is trial for small kind:code inside Touches with both reviews approving the head", () => {
     assert.deepEqual(classify(codePr()), {
       tier: "trial",
@@ -1055,14 +1055,6 @@ describe("autoMerges", () => {
 });
 
 describe("merge-policy trial tier (issues #705, #992)", () => {
-  const codePr = (over = {}) =>
-    pr({
-      files: [file("apps/bloodtower/src/web/app/battle.tsx", 120, 30)],
-      issue: CODE_ISSUE,
-      comments: BOTH_APPROVE,
-      ...over,
-    });
-
   it("labels trial and auto-merges it with no end date set", () => {
     const result = classify(codePr());
     assert.equal(result.tier, "trial");
@@ -1551,5 +1543,61 @@ describe("merge-policy clean-merge approval carry-forward (#923)", () => {
 
     const dirtyGit = (args) => (args[0] === "merge-tree" ? "f".repeat(40) : git(args));
     assert.deepEqual(cleanMergeAncestors(HEAD, dirtyGit), []);
+  });
+});
+
+describe("risk-based review safeguards", () => {
+  const approval = (gate, who) => ({
+    ...review(gate, "APPROVE"),
+    body: `${gate} (${who}), head ${HEAD}, verdict APPROVE`,
+  });
+  it("requires a non-Grok approval for draft art even with a code label", () => {
+    const files = [file("packs/test/assets/a.webp")];
+    for (const [labels, gate] of [
+      [["kind:code"], "Review A"],
+      [["kind:art"], "Low review"],
+    ]) {
+      for (const who of ["Grok Bot", "Grok Build on Anvil", "Wright", "Cursor"]) {
+        assert.equal(tier({ files, labels, comments: [approval(gate, who)] }), "bob");
+      }
+      assert.equal(tier({ files, labels, comments: [approval(gate, "Gemini Neon")] }), "auto");
+    }
+  });
+  it("recognizes protected configuration and compound security names", () => {
+    for (const path of [
+      "scripts/check-for-bob.mjs",
+      ".claude/settings.json",
+      ".codex/hooks.json",
+      "scripts/pre-push-guard.mjs",
+      "apps/bloodtower/src/server/session-auth.ts",
+      "AGENTS.md",
+      "apps/bloodtower/intent/game.md",
+    ]) {
+      const change = codePr({ files: [file(path)] });
+      assert.equal(reviewPlan(change).risk, "critical", path);
+      assert.equal(classify(change).tier, "bob", path);
+    }
+  });
+  it("rejects ambiguous or repeated identities and invalid line counts", () => {
+    for (const [a, b] of [
+      ["", " "],
+      ["Claude on Hammer", " claude  ON hammer "],
+      ["Claude, abc", "Gemini, ABC"],
+    ]) {
+      assert.equal(
+        classify(
+          codePr({
+            labels: ["risk:complex"],
+            comments: [approval("Review A", a), approval("Review B", b)],
+          }),
+        ).tier,
+        "bob",
+      );
+    }
+    assert.equal(
+      classify(codePr({ files: [file("apps/bloodtower/src/web/app/battle.tsx", Number.NaN)] }))
+        .tier,
+      "bob",
+    );
   });
 });

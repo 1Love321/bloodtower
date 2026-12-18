@@ -10,16 +10,15 @@ export function builder({
   guardsVerified = false,
   previous,
 }) {
-  if (!session?.provider || !session.driverKind || !session.model)
+  const fields = ["provider", "driverKind", "model"];
+  if (!fields.every((k) => typeof session?.[k] === "string" && session[k].trim()))
     throw Error("Missing active T3 selection");
-  if ((session.driverKind === "codex" || session.provider === "codex") && ownerSelected !== true)
+  const matches = (selection) => fields.every((k) => selection?.[k] === session[k]);
+  if (fields.some((k) => /codex/i.test(session[k])) && ownerSelected !== true)
     throw Error("Explicit Codex request required");
-  if (
-    scheduled &&
-    (guardsVerified !== true || job?.provider !== session.provider || job?.model !== session.model)
-  )
+  if (scheduled && (guardsVerified !== true || !matches(job)))
     throw Error("Scheduled build needs explicit matching job and verified guards");
-  if (previous && (previous.provider !== session.provider || previous.model !== session.model))
+  if (previous && !matches(previous))
     throw Error("Resume the selected builder or obtain owner approval");
   return session;
 }
@@ -47,6 +46,7 @@ export function reviewers({
   used = [],
   art = false,
 }) {
+  if (!Object.hasOwn(choices, risk)) throw Error("Unknown review risk");
   const candidates = [];
   for (const target of choices[risk]) {
     if (target.adapter) {
@@ -57,9 +57,11 @@ export function reviewers({
     if (art && target === grok) continue;
     const hosts = providers.filter(
       (p) =>
-        p.driverKind === target.driverKind &&
+        p?.driverKind === target.driverKind &&
+        p.providerInstanceId &&
+        Array.isArray(p.models) &&
         p.canRunChildTask &&
-        p.models.some((m) => m.id === target.model),
+        p.models.some((m) => m?.id === target.model),
     );
     for (const host of hosts)
       candidates.push({ ...target, providerInstanceId: host.providerInstanceId });
@@ -74,10 +76,16 @@ export function reviewers({
     ![opus.driverKind, neon.driverKind].includes(t.driverKind)
       ? 2
       : 0;
-  return pool.sort((a, b) => tier(a) - tier(b) + Number(same(a)) - Number(same(b)));
+  const usedDrivers = new Set(
+    providers.filter((p) => used.includes(p?.providerInstanceId)).map((p) => p.driverKind),
+  );
+  const score = (t) => 4 * Number(usedDrivers.has(t.driverKind)) + tier(t) + Number(same(t));
+  return pool.sort((a, b) => score(a) - score(b));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (!["builder", "reviewers"].includes(process.argv[2]))
+    throw Error("Expected builder or reviewers");
   const input = JSON.parse(readFileSync(0, "utf8"));
   console.log(JSON.stringify(process.argv[2] === "reviewers" ? reviewers(input) : builder(input)));
 }

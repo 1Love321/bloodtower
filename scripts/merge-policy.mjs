@@ -102,6 +102,11 @@ export const reviewPlan = (pr) => {
   if (
     incomplete ||
     labels.has("risk:critical") ||
+    paths.some(
+      (p) =>
+        POLICY_FILES.includes(p) ||
+        /^(?:AGENTS\.md$|apps\/[^/]+\/intent\/|\.(?:claude|codex)\/|\.agents\/hooks\/)/.test(p),
+    ) ||
     issues.some((i) => /\bgate\b/i.test(i.title ?? ""))
   )
     return plan("critical", full);
@@ -112,7 +117,7 @@ export const reviewPlan = (pr) => {
     production.some(
       (p) =>
         sensitive(p) ||
-        /(^|\/)(security|auth|permissions?|guards?|gates?)([./-]|$)|merge-policy|forgekit\.yml|\.github\/workflows|\.agents\/hooks/i.test(
+        /(^|[./_-])(security|auth|permissions?|guards?|gates?)([./_-]|$)|merge-policy|forgekit\.yml|\.github\/workflows|\.agents\/hooks/i.test(
           p,
         ),
     )
@@ -328,14 +333,9 @@ export const reviewsOn = (comments, head, approvedAncestors = []) => {
   return reviews;
 };
 
-/** The latest verdict of each review kind on `head` (with clean-merge carry-forward), from trusted comments in order. */
-const verdictsOn = (comments, head, approvedAncestors = []) =>
-  Object.fromEntries(
-    Object.entries(reviewsOn(comments, head, approvedAncestors)).map(([kind, { verdict }]) => [
-      kind,
-      verdict,
-    ]),
-  );
+// Modern headers end in a session ID. Legacy headers identify the reviewer by name.
+const reviewerId = (who) =>
+  who.normalize("NFKC").toLowerCase().split(",").at(-1).trim().replace(/\s+/g, " ");
 
 const result = (tier, reasons) => ({ tier, label: `merge:${tier}`, reasons });
 
@@ -469,7 +469,10 @@ export const classify = (pr, options = {}) => {
   if (reasons.length > 0) return result("bob", reasons);
 
   const kinds = new Set(paths.map((path) => pathKind(path)));
-  const verdicts = verdictsOn(pr.comments, pr.headSha, pr.approvedAncestors);
+  const reviews = reviewsOn(pr.comments, pr.headSha, pr.approvedAncestors);
+  const verdicts = Object.fromEntries(
+    Object.entries(reviews).map(([gate, r]) => [gate, r.verdict]),
+  );
 
   const { risk, required } = reviewPlan(pr);
   if (risk === "critical") {
@@ -478,20 +481,18 @@ export const classify = (pr, options = {}) => {
       hit ? `${sensitive(hit)} file (${hit})` : "critical change requires owner",
     ]);
   }
-  if (required.length === 2) {
-    const reviews = reviewsOn(pr.comments, pr.headSha, pr.approvedAncestors);
-    if (reviews["Review A"] && reviews["Review A"].who === reviews["Review B"]?.who)
-      return result("bob", ["two distinct reviewers required"]);
-  }
+  const approvals = Object.values(reviews).filter((r) => r.verdict === "APPROVE");
+  if (approvals.some((r) => !reviewerId(r.who) || !r.who.split(",")[0].trim()))
+    return result("bob", ["missing reviewer identity"]);
+  const ids = required.filter((g) => reviews[g]).map((g) => reviewerId(reviews[g].who));
+  if (new Set(ids).size !== ids.length) return result("bob", ["two distinct reviewers required"]);
 
   if ([...kinds].every((kind) => AUTO_KINDS.has(kind))) {
-    // A full review covers draft art in a mixed PR.
     if (
-      kinds.has("art") &&
-      !required.includes("Review A") &&
-      verdicts["Low review"] !== "APPROVE"
+      (kinds.has("art") || labels.has("kind:art")) &&
+      !approvals.some((r) => !/grok|wright|cursor|illusionist/i.test(r.who))
     ) {
-      return result("bob", ["art without an approving Low review on the head"]);
+      return result("bob", ["art needs an independent non-Grok approval on the head"]);
     }
     const blocks = reviewBlocks(required, verdicts);
     if (blocks.length > 0) return result("bob", blocks);
@@ -512,6 +513,7 @@ export const classify = (pr, options = {}) => {
       if (outside.length > 0) trial.push(`outside Touches: ${short(outside)}`);
     }
   }
+  if (!Number.isFinite(lines)) trial.push("invalid line count");
   if (lines > TRIAL_MAX_LINES) trial.push(`${lines} changed lines (trial cap ${TRIAL_MAX_LINES})`);
   if (kinds.has("art")) trial.push("code mixed with art");
   for (const path of paths) {
