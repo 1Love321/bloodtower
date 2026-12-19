@@ -320,9 +320,12 @@ export const captureDayResume = (play: PlayState, local: unknown): DayResume => 
   };
 };
 
+/** The live day clock, or null when this play has none yet. Does not create or clone. */
+export const peekClock = (play: PlayState): DayClock | null => clocks.get(play) ?? null;
+
 /** Copy of the day clock for a checkpoint, or null when this play has none yet (C3 EV-19). */
 export const captureClock = (play: PlayState): DayClock | null => {
-  const clock = clocks.get(play);
+  const clock = peekClock(play);
   return clock ? structuredClone(clock) : null;
 };
 

@@ -10,6 +10,7 @@ import {
   checkChapter,
   configureDayClock,
   ensureClock,
+  peekClock,
   restoreClock,
 } from "./clock.ts";
 import { lastMoveRollMood, MOVE_ROLL_CUE_SOUND_INDEX, requestMoveRollCue } from "./cues.ts";
@@ -50,10 +51,24 @@ describe("public reserve mood (#1139)", () => {
 
   it("shows unknown reserve as null, never a guessed mood", () => {
     const { play, state } = seated(12);
-    expect(publicMood({ ...play })).toBeNull();
+    const unknown = { ...play };
+    const unknownState = { ...state, play: unknown };
+    expect(publicMood(unknown)).toBeNull();
     expect(publicMood(null)).toBeNull();
-    const view = projectShellView({ ...state, play: { ...play } });
-    expect(view.table?.mood ?? null).toBeNull();
+    const first = projectShellView(unknownState);
+    const second = projectShellView(unknownState);
+    expect(first.table?.mood ?? null).toBeNull();
+    expect(second.table?.mood ?? null).toBeNull();
+    expect(peekClock(unknown)).toBeNull();
+    bindShellState({ ...unknownState, towerLinked: true });
+    try {
+      requestMoveRollCue();
+      expect(lastMoveRollMood()).toBeNull();
+      expect(peekClock(unknown)).toBeNull();
+    } finally {
+      clearShellState();
+      takePendingTowerCommands();
+    }
   });
 
   it("restores mood from an old save that has no mood field", () => {

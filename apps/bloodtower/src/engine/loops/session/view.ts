@@ -56,7 +56,7 @@ import { foeEntry } from "../battle/foes.ts";
 import { BATTLE_ACTION, type BattleLocal, battleLabel, battleSceneOf } from "../battle/play.ts";
 import { type CompassSlot, slottedNeighborsOf } from "../chapter/board.ts";
 import { tryChapters } from "../chapter/chapters.ts";
-import { ensureClock, heroCount, heroSheet, isFallen } from "../day/clock.ts";
+import { heroCount, heroSheet, isFallen, peekClock } from "../day/clock.ts";
 import { type DayLocal, eventChoicePromptId, parseEventChoicePrompt } from "../day/loop.ts";
 import { publicMood } from "../day/mood.ts";
 import { partyIsSplit, regroupPicks, regroupQueue } from "../day/regroup.ts";
@@ -288,7 +288,7 @@ const simulatedSkullLines = (state: ShellState): string[] => {
   if (!play) return [];
   const day = state.loops.stack.find((frame) => frame.loopId === "day");
   if (!day || (day.local as DayLocal).phase !== "skull-sim") return [];
-  return ensureClock(play).nightDrops.map((drop) => {
+  return (peekClock(play)?.nightDrops ?? []).map((drop) => {
     const space = play.content.board.spaceById.get(drop.spaceId);
     const building = space?.building ? buildingTitle(space.building) : "a building";
     return `A skull falls on ${building}.`;
@@ -325,13 +325,44 @@ const buildDayPanels = (
 > => {
   const play = state.play;
   if (!play) return {};
-  // Read mood before ensureClock: a missing clock is an unknown reserve, not a new default supply.
+  // Projection must not invent a clock: a missing reserve stays unknown on every later view.
   const mood = publicMood(play);
-  const clock = ensureClock(play);
+  const clock = peekClock(play);
   const heroes = heroCount(play);
   const dayFrame = state.loops.stack.find((frame) => frame.loopId === "day");
   const local = dayFrame ? (dayFrame.local as DayLocal) : undefined;
-  const phase = dayPhaseView(local?.phase, clock.effects.length > 0);
+  const phase = dayPhaseView(local?.phase, (clock?.effects.length ?? 0) > 0);
+  if (!clock) {
+    return {
+      daysLeft: null,
+      mood,
+      threat: null,
+      phase,
+      rolls: [],
+      effects: [],
+      skull: null,
+      corruptions: play.groups.flatMap((group) =>
+        group.heroIds.map((heroId) => ({
+          heroId,
+          heroName: heroName(state, heroId),
+          panelHeroId: group.heroIds[0] ?? heroId,
+          count: 0,
+        })),
+      ),
+      groupsCard:
+        local?.phase === "roll" && play.regroupCardDay === play.dayNumber && play.dayNumber > 0
+          ? {
+              day: play.dayNumber,
+              holdMs: AUTO_ADVANCE_MS,
+              groups: play.turnOrder.flatMap((groupId) => {
+                const group = play.groups.find((row) => row.id === groupId);
+                if (!group || group.heroIds.length === 0) return [];
+                return [{ groupId, heroNames: group.heroIds.map((id) => heroName(state, id)) }];
+              }),
+            }
+          : null,
+    };
+  }
 
   const rolls = play.turnOrder.flatMap((groupId) => {
     const shift = clock.shifts[groupId];
@@ -636,7 +667,7 @@ const buildBuilding = (state: ShellState): BuildingPanelView | null => {
       })),
     result,
     holdMs: AUTO_ADVANCE_MS,
-    skulls: group ? (ensureClock(play).skulls[group.spaceId] ?? 0) : 0,
+    skulls: group ? (peekClock(play)?.skulls[group.spaceId] ?? 0) : 0,
     movesLeft: local.movesLeft ?? null,
     quest: buildQuestScene(play, local, model),
   };
@@ -698,7 +729,6 @@ const buildEvent = (state: ShellState): EventSceneView | null => {
   const event = eventState(play).open;
   const group = play.groups.find((row) => row.id === local.eventGroup);
   if (!event || !group || event.groupId !== group.id) return null;
-  const clock = ensureClock(play);
   const stage = local.eventStage ?? "choose";
   if (event.status === "open") refreshLedger(play, group.id);
   const options =
@@ -735,12 +765,13 @@ const heroLines = (
   heroIds: readonly string[],
 ) =>
   heroIds.map((heroId) => {
-    const sheet = heroSheet(ensureClock(play), heroId);
+    const clock = peekClock(play);
+    const sheet = clock ? heroSheet(clock, heroId) : null;
     return {
       heroId,
       name: heroName(state, heroId),
-      hp: sheet.hp ? { hp: sheet.hp.hp, max: sheet.hp.max } : null,
-      gold: sheet.gold ?? null,
+      hp: sheet?.hp ? { hp: sheet.hp.hp, max: sheet.hp.max } : null,
+      gold: sheet?.gold ?? null,
     };
   });
 
@@ -755,7 +786,10 @@ const pooledGold = (
 ): number | null => {
   const amounts = [
     ...present.map((hero) => hero.gold),
-    ...poolSides(play, groupId).absent.map((id) => heroSheet(ensureClock(play), id).gold ?? null),
+    ...poolSides(play, groupId).absent.map((id) => {
+      const clock = peekClock(play);
+      return clock ? (heroSheet(clock, id).gold ?? null) : null;
+    }),
   ];
   return amounts.reduce<number | null>(
     (sum, gold) => (sum === null || gold === null ? null : sum + gold),
@@ -865,7 +899,8 @@ const buildLastChoice = (state: ShellState): LastChoiceScene | null => {
 const partyHealth = (play: NonNullable<ShellState["play"]>): { hp: number; max: number } | null => {
   const seated = seatOrder(play, [...new Set(play.groups.flatMap((row) => row.heroIds))]);
   if (seated.length === 0) return null;
-  const clock = ensureClock(play);
+  const clock = peekClock(play);
+  if (!clock) return null;
   let hp = 0;
   let max = 0;
   for (const heroId of seated) {
@@ -881,7 +916,8 @@ const partyHealth = (play: NonNullable<ShellState["play"]>): { hp: number; max: 
 const partyPurse = (play: NonNullable<ShellState["play"]>): number | null => {
   const seated = seatOrder(play, [...new Set(play.groups.flatMap((row) => row.heroIds))]);
   if (seated.length === 0) return null;
-  const clock = ensureClock(play);
+  const clock = peekClock(play);
+  if (!clock) return null;
   let total = 0;
   for (const heroId of seated) {
     const gold = heroSheet(clock, heroId).gold;
@@ -944,9 +980,9 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
   const play = state.play;
   if (!play) return null;
   const board = play.content.board;
-  // Unknown reserve stays unknown: do not invent a clock just to name a mood.
+  // Unknown reserve stays unknown: projection never invents a clock.
   const mood = publicMood(play);
-  const clock = ensureClock(play);
+  const clock = peekClock(play);
   const outcome = buildOutcome(state);
   // The last choice and the ending's beats are centred cards: no room, battle or waiting box under.
   const lastChoice = outcome ? null : buildLastChoice(state);
@@ -1041,14 +1077,14 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
           ? { fallen: true }
           : {}),
         heroes: group.heroIds.map((heroId) => {
-          const sheet = heroSheet(clock, heroId);
-          const hp = sheet.hp ? { hp: sheet.hp.hp, max: sheet.hp.max } : null;
+          const sheet = clock ? heroSheet(clock, heroId) : null;
+          const hp = sheet?.hp ? { hp: sheet.hp.hp, max: sheet.hp.max } : null;
           return {
             heroId,
             heroName: heroName(state, heroId),
             hp,
             out: hp !== null && hp.hp === 0,
-            corruptions: sheet.corruptions,
+            corruptions: sheet?.corruptions ?? 0,
           };
         }),
       };
@@ -1487,7 +1523,8 @@ const actingHeroes = (state: ShellState): string[] => {
  * game does not know reads "unavailable", never 0 (root CLAUDE.md, EV-13).
  */
 const partyHero = (state: ShellState, heroId: string, name: string) => {
-  const sheet = state.play ? heroSheet(ensureClock(state.play), heroId) : null;
+  const clock = state.play ? peekClock(state.play) : null;
+  const sheet = clock ? heroSheet(clock, heroId) : null;
   const held = state.play ? heldItems(state.play, heroId) : null;
   // Story items a quest handed over (DEC-653) sit in the quest store. They are carried, not usable:
   // the party view shows them apart, and the "Use a potion or item" row never counts them (C3/14).
