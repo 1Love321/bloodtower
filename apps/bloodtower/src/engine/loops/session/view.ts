@@ -58,6 +58,7 @@ import { type CompassSlot, slottedNeighborsOf } from "../chapter/board.ts";
 import { tryChapters } from "../chapter/chapters.ts";
 import { ensureClock, heroCount, heroSheet, isFallen } from "../day/clock.ts";
 import { type DayLocal, eventChoicePromptId, parseEventChoicePrompt } from "../day/loop.ts";
+import { publicMood } from "../day/mood.ts";
 import { partyIsSplit, regroupPicks, regroupQueue } from "../day/regroup.ts";
 import { splitShiftOf } from "../day/roll.ts";
 import { daysLeft } from "../day/rules.ts";
@@ -312,10 +313,20 @@ const buildDayPanels = (
   state: ShellState,
 ): Pick<
   TableBand,
-  "daysLeft" | "threat" | "phase" | "rolls" | "effects" | "skull" | "corruptions" | "groupsCard"
+  | "daysLeft"
+  | "threat"
+  | "mood"
+  | "phase"
+  | "rolls"
+  | "effects"
+  | "skull"
+  | "corruptions"
+  | "groupsCard"
 > => {
   const play = state.play;
   if (!play) return {};
+  // Read mood before ensureClock: a missing clock is an unknown reserve, not a new default supply.
+  const mood = publicMood(play);
   const clock = ensureClock(play);
   const heroes = heroCount(play);
   const dayFrame = state.loops.stack.find((frame) => frame.loopId === "day");
@@ -393,6 +404,7 @@ const buildDayPanels = (
   );
   return {
     daysLeft: left,
+    mood,
     threat: comingDrop({
       heroes,
       night: tonight,
@@ -932,6 +944,8 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
   const play = state.play;
   if (!play) return null;
   const board = play.content.board;
+  // Unknown reserve stays unknown: do not invent a clock just to name a mood.
+  const mood = publicMood(play);
   const clock = ensureClock(play);
   const outcome = buildOutcome(state);
   // The last choice and the ending's beats are centred cards: no room, battle or waiting box under.
@@ -950,6 +964,7 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
     chapterTitle: buildChapterTitle(play),
     day: play.dayNumber,
     ...dayPanels,
+    mood,
     seals: buildSealsProgress(play),
     quests: buildQuestProgress(play),
     virtue: outcome ? null : buildVirtue(state),

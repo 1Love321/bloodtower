@@ -1,3 +1,4 @@
+import { moodCutsFrom } from "@dark-tower/pack-core";
 import type { KingdomId } from "../chapter/board.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import { type DayTuning, dayTuningFrom, fallenLimit } from "./rules.ts";
@@ -342,6 +343,10 @@ export const restoreClock = (play: PlayState, saved: DayClock): void => {
   // A checkpoint saved before the counter: the calendar day is the nearest count it can have.
   if (!Number.isInteger(restored.nightsCounted) || restored.nightsCounted < 0) {
     restored.nightsCounted = Math.max(0, play.dayNumber - 1);
+  }
+  // Old saves have no mood cuts; mood is derived from the restored reserve (DEC-971).
+  if (!restored.tuning.moodCuts) {
+    restored.tuning = { ...restored.tuning, moodCuts: moodCutsFrom() };
   }
   clocks.set(play, restored);
 };

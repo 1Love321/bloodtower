@@ -1,3 +1,4 @@
+import { type MoodCuts, moodCutsFrom } from "@dark-tower/pack-core";
 import { type CorruptionTuning, corruptionTuningFrom } from "../../rules/corruption/tuning.ts";
 import type { KingdomId } from "../chapter/board.ts";
 
@@ -30,6 +31,8 @@ export type DayTuning = {
   corruption: CorruptionTuning;
   /** Hit points a potion gives (`battle.potion_hit_points`, CU/13). */
   potionHitPoints: number;
+  /** Provisional reserve-to-mood cuts (DEC-971). */
+  moodCuts: MoodCuts;
 };
 
 const BASE_DAY_TUNING: DayTuning = {
@@ -47,6 +50,7 @@ const BASE_DAY_TUNING: DayTuning = {
   loss: { fallen_buildings: 4 },
   corruption: corruptionTuningFrom(),
   potionHitPoints: 4,
+  moodCuts: moodCutsFrom(),
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -86,6 +90,7 @@ export const dayTuningFrom = (source?: unknown): DayTuning => {
     loss: { fallen_buildings: whole(loss.fallen_buildings, base.loss.fallen_buildings) },
     corruption: corruptionTuningFrom(root),
     potionHitPoints: whole(battle.potion_hit_points, base.potionHitPoints),
+    moodCuts: moodCutsFrom(skulls.mood),
   };
 };
 
