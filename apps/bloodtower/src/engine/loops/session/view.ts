@@ -22,7 +22,7 @@ import {
   rulesPage,
 } from "../../hints/copy.ts";
 import { inNightPhase } from "../../hints/flow.ts";
-import { heldItems, itemName } from "../../rules/items/index.ts";
+import { itemName } from "../../rules/items/index.ts";
 import { isPurseAmount, poolSides, seatOrder } from "../../rules/purse/index.ts";
 import { virtueName } from "../../rules/virtues/index.ts";
 import {
@@ -1525,7 +1525,8 @@ const actingHeroes = (state: ShellState): string[] => {
 const partyHero = (state: ShellState, heroId: string, name: string) => {
   const clock = state.play ? peekClock(state.play) : null;
   const sheet = clock ? heroSheet(clock, heroId) : null;
-  const held = state.play ? heldItems(state.play, heroId) : null;
+  // Read held items from the existing clock. heldItems() invents a default reserve.
+  const held = clock ? (sheet?.items ?? []) : null;
   // Story items a quest handed over (DEC-653) sit in the quest store. They are carried, not usable:
   // the party view shows them apart, and the "Use a potion or item" row never counts them (C3/14).
   const story = state.play ? (ensureQuests(state.play).items[heroId] ?? []) : [];

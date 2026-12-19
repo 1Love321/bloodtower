@@ -1,6 +1,7 @@
 import { DEFAULT_MOOD_CUTS } from "@dark-tower/pack-core";
 import { describe, expect, it } from "vitest";
 import { initPlayState } from "../chapter/playState.ts";
+import { TEST_STORY } from "../session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../session/playContent.ts";
 import { bindShellState, clearShellState, takePendingTowerCommands } from "../session/shellRef.ts";
 import { initialShellState, type ShellState } from "../session/state.ts";
@@ -20,7 +21,7 @@ const seated = (supply: number) => {
   const play = initPlayState("mood", PROVING_GROUNDS_PLAY);
   configureDayClock(play, { supply });
   const state: ShellState = {
-    ...initialShellState({ sessionId: "s", seed: "mood" }),
+    ...initialShellState({ sessionId: "s", seed: "mood", stories: [TEST_STORY] }),
     screen: "play",
     play,
     towerLinked: true,
@@ -59,6 +60,7 @@ describe("public reserve mood (#1139)", () => {
     const second = projectShellView(unknownState);
     expect(first.table?.mood ?? null).toBeNull();
     expect(second.table?.mood ?? null).toBeNull();
+    expect(first.gear?.party.length).toBeGreaterThan(0);
     expect(peekClock(unknown)).toBeNull();
     bindShellState({ ...unknownState, towerLinked: true });
     try {

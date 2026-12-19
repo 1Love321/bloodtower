@@ -11,7 +11,7 @@ import { GUARD_VIRTUE } from "../../rules/virtues/index.ts";
 import { questItemName } from "../../views/questItems.ts";
 import { tryChapters } from "../chapter/chapters.ts";
 import { groupById, type PlayState, playState } from "../chapter/playState.ts";
-import { ensureClock, heroSheet, isGameLost, setHeroSheet } from "../day/clock.ts";
+import { ensureClock, heroSheet, isGameLost, peekClock, setHeroSheet } from "../day/clock.ts";
 import { CORRUPTION_LOSS_LIMIT } from "../day/rules.ts";
 import { BOSS_LINES, bossBeatLine, packedLine } from "../game/boardLines.ts";
 import { ensureQuests, tallyBattle, tryQuests } from "../quest/store.ts";
@@ -1115,7 +1115,7 @@ export const battleSceneOf = (
   if (!local) return null;
   const s = local.battle;
   const beat = local.beats[0] ?? null;
-  const clock = ensureClock(play);
+  const clock = peekClock(play);
   const lastRow = (heroId: string) => local.last?.heroes.find((row) => row.heroId === heroId);
   const pickForOffers = offers(s).map((row) => ({
     heroId: row.heroId,
@@ -1150,9 +1150,9 @@ export const battleSceneOf = (
       ...(s.foe.boss ? { boss: bossViewOf(s, beat, play) } : {}),
     },
     heroes: s.heroes.map((hero) => {
-      const sheet = heroSheet(clock, hero.id);
+      const sheet = clock ? heroSheet(clock, hero.id) : null;
       // The battle's own list holds a held item's standing bonus too; an older save has none.
-      const advantages = hero.advantages ?? sheet.advantages ?? [];
+      const advantages = hero.advantages ?? sheet?.advantages ?? [];
       const cursed = hero.cursed === true;
       const round = lastRow(hero.id);
       const split = countedAdvantages(advantages);
