@@ -114,6 +114,7 @@ retain existing approvals only as the classifier allows and never self-review.
 **Plans in Bloodtower:**
 - When a PR merges, the merge-policy workflow writes the records on the PR and its issues. The builder closes out at `plan:ready`. Historical reconciliation runs separately.
 - Placeholder art, voice or dialogue becomes a `kind:art` or `kind:story` follow-up issue; the asset check below finds missing assets.
+- **No playtesting issues** (Bob, 2026-12-18): never create GitHub issues or `plan:hitl` milestones/tasks for playtesting specific features. Bob playtests by starting from the beginning and recording issues as they present themselves (sessions may have a focus area, e.g. The Village).
 
 **Process card** (one change, start to finish; each step names the file that owns it):
 1. Claim: label the issue `plan:in-progress` and comment `plan-run: claimed by …` — [bt-build](.agents/skills/bt-build/SKILL.md).
