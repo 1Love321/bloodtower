@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { moodCutsSchema } from "./mood.ts";
 
 const percentSchema = z.number().int().min(0).max(100);
 const intSchema = z.number().int();
@@ -111,6 +112,8 @@ export const tuningSchema = z
         min: z.number().int().nonnegative(),
         max: z.literal("held"),
       }),
+      /** Provisional reserve-to-mood cuts (DEC-971). Absent packs keep the defaults. */
+      mood: moodCutsSchema.optional(),
     }),
     battle: z.strictObject({
       foe_count: z.strictObject({

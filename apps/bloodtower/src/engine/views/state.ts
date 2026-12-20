@@ -266,6 +266,8 @@ export type TableBand = {
   daysLeft?: number | null;
   /** The coming night's drop only (Q-C3-19). */
   threat?: number | null;
+  /** Public Tower mood from the skull reserve (DEC-971). Null when the reserve is unknown. */
+  mood?: "watching" | "hungry" | "furious" | null;
   phase?: DayPhaseView | null;
   /** Broken and total seals in the active chapter plan, or null when seals are not in play (#1054). */
   seals?: { broken: number; total: number } | null;

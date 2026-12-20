@@ -1012,6 +1012,8 @@ const tableBandSchema = z.strictObject({
   daysLeft: z.number().int().min(0).max(99).nullable().optional(),
   /** The coming night's drop only (Q-C3-19). */
   threat: z.number().int().min(0).max(9).nullable().optional(),
+  /** Public Tower mood from the skull reserve (DEC-971). Null when the reserve is unknown. */
+  mood: z.enum(["watching", "hungry", "furious"]).nullable().optional(),
   phase: z.enum(DAY_PHASES).nullable().optional(),
   /** Broken and total seals in the active chapter plan, or null when seals are not in play (#1054). */
   seals: z

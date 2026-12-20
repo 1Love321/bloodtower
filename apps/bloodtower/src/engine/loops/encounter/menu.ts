@@ -1,7 +1,7 @@
 import { AUTO_ADVANCE_MS } from "../../../protocols/v2/views.ts";
 import { virtueName } from "../../rules/virtues/index.ts";
 import { groupById, type PlayState } from "../chapter/playState.ts";
-import { ensureClock, heroSheet } from "../day/clock.ts";
+import { heroSheet, peekClock } from "../day/clock.ts";
 import { beginQuest } from "../quest/quest.ts";
 import {
   cleansedHere,
@@ -302,7 +302,7 @@ export const buildingModel = (
   const title = buildingNameOf(play, group);
   const tiles = [...(ensurePicks(play).tiles[group] ?? [])];
   const base = { title, step: step.kind, tiles, result: null } as const;
-  const clock = ensureClock(play);
+  const clock = peekClock(play);
 
   if (step.kind === "menu") {
     const options = menuOptions(play, local) ?? [
@@ -350,7 +350,7 @@ export const buildingModel = (
   }
 
   if (step.kind === "corruption") {
-    const named = heroSheet(clock, step.heroId).named ?? [];
+    const named = clock ? (heroSheet(clock, step.heroId).named ?? []) : [];
     return {
       ...base,
       prompt: COPY.curePick,

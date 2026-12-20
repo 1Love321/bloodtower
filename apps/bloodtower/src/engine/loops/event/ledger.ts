@@ -1,6 +1,6 @@
 import type { PlayState } from "../chapter/playState.ts";
 import { groupById } from "../chapter/playState.ts";
-import { ensureClock, heroSheet, setHeroSheet } from "../day/clock.ts";
+import { ensureClock, heroSheet, peekClock, setHeroSheet } from "../day/clock.ts";
 import { EVENT_TYPES, type EventType } from "./rules.ts";
 import { eventState, type ForcedEvent, type HazardId, setHeroLedger } from "./state.ts";
 
@@ -18,13 +18,13 @@ export const loadLedger = (
 ): void => {
   const group = groupById(play, groupId);
   if (!group) throw new Error(`Unknown group ${groupId}.`);
-  const clock = ensureClock(play);
+  const clock = peekClock(play);
   for (const id of group.heroIds) {
-    const sheet = heroSheet(clock, id);
+    const sheet = clock ? heroSheet(clock, id) : null;
     setHeroLedger(play, id, {
       role: roleOf(id),
-      hitPoints: sheet.hp ? sheet.hp.hp : null,
-      gold: sheet.gold ?? null,
+      hitPoints: sheet?.hp ? sheet.hp.hp : null,
+      gold: sheet?.gold ?? null,
     });
   }
 };

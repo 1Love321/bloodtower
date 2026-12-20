@@ -10,6 +10,7 @@ export * from "./ids.ts";
 export * from "./inherit.ts";
 export * from "./lint.ts";
 export * from "./metadata.ts";
+export * from "./mood.ts";
 export * from "./quest.ts";
 export * from "./resolver/index.ts";
 export * from "./route.ts";
