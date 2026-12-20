@@ -7,7 +7,7 @@ Review A checks the design. When it is the only full review, also run every corr
 | **Review A** (this file) | Does the change match the design? | The brief, the eval rows, the DEC and card ids, the PRD ids |
 | **Review B / Low review** | Can it break? | Bugs, races, restore and Continue paths, error handling, tower safety (bt-build, [Reviewers](../.agents/skills/bt-build/references/reviewers.md#reviewers)) |
 
-CI covers the build, types, tests and e2e. Review A doesn't redo them. `ask-grok review` (foundry) includes this file in the request it sends Grok (bpaksi/foundry#71). bt-build sends Review A only for a head whose `check` is green ([Review A after green CI](../.agents/skills/bt-build/references/review-a.md#review-a-after-green-ci)).
+CI covers the build, types, tests and e2e. Review A doesn't redo them. `ask-grok review` (foundry) includes this file in the request it sends Grok (bpaksi/foundry#71). bt-build starts Review A on the current head as soon as the PR opens ([Review A when the PR opens](../.agents/skills/bt-build/references/review-a.md#review-a-when-the-pr-opens)).
 
 ## What Review A reads
 
@@ -25,7 +25,7 @@ CI covers the build, types, tests and e2e. Review A doesn't redo them. `ask-grok
 ## What Review A checks
 
 - **Each cited design id.** Does the diff do what the card, ruling or requirement says, for every case the card names (solo and group, first play and Continue, each mode it lists)? A ruling the diff skips or contradicts is a finding.
-- **Each eval row** the PR claims. Does the code or a test make that row pass, or would the verifier find it failing?
+- **Each eval row** the PR claims. Does the named test in `eval.md` make that row pass on this head?
 - **The brief's scope.** Does the diff do what the brief says and no more? A design change the brief didn't ask for (new copy, a changed flow, a different rule) is a finding unless the PR records it in the brief or spec.
 - **Tests for the design.** Does a test that can fail pin each design behavior the PR adds or changes?
 
@@ -68,4 +68,4 @@ Follow-ups:
 
 ## Rounds 2 and 3
 
-A fix-round review checks the change since the last reviewed head and the code it touches, not the whole PR (AGENTS.md, "Rules"). The exception is a first Review A in round 2 or 3: when no earlier head of this PR has a Review A (those heads were red, so bt-build sent none, or their Review A was unavailable), there is no head Review A reviewed, and it reviews the whole PR as in round 1. The request carries the earlier findings from both reviews. Review A confirms its own earlier blockers are fixed, and doesn't repeat Review B's open findings: those are Review B's to re-check.
+A fix-round review checks the change since the last reviewed head and the code it touches, not the whole PR (AGENTS.md, "Rules"). The exception is a first Review A in round 2 or 3: when no earlier head of this PR has a Review A (their Review A was unavailable), there is no head Review A reviewed, and it reviews the whole PR as in round 1. The request carries the earlier findings from both reviews. Review A confirms its own earlier blockers are fixed, and doesn't repeat Review B's open findings: those are Review B's to re-check.

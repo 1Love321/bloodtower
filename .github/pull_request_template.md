@@ -38,15 +38,15 @@ Screenshots: actual | mockup
 - Local, targeted: <unit packages>, <e2e specs added or changed> — <counts>
 - Left to CI: the full e2e suite
 
-## Eval table  (feature PRs only; verifier only, fresh context; implementer does not fill)
-Head SHA: <sha> · Verifier run: <link> · Round: <1-3>
+## Eval table  (feature PRs only; named tests, not a verifier session)
+Head SHA: <sha> · Round: <1-3>
 
 | EV | Result | Proof (test name / CI link / screenshot pair) |
 |----|--------|-----------------------------------------------|
 | EV-01 | pass / FAIL | `…spec.ts › <test name>` · <CI job link> |
 | EV-02 | pass / FAIL | actual: <img link> · mockup: <img link> · note |
 
-Done = every row pass on the current head. Any code change → verifier reruns.
+Done = every row pass on the current head, proved by the named test. Any code change reruns those tests.
 
 ## Risks
 <!-- What could break that the tests might not show: state, restart and restore paths, protocol or schema changes, migrations, tower hardware. -->

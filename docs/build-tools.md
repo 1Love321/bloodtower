@@ -43,7 +43,7 @@ uncovered operations. Never route around refused authorization.
 | Outside T3 | pnpm wt | Keep the standalone CLI. T3 setup and wt share allocation for ports and SQLite. Do not run both. |
 | Test and submit | Targeted scripts, pnpm check, guarded git push, pull_request_create, link_pull_request | Use the repository PR template. Use gh only for missing capabilities. |
 | Review | merge-policy.mjs --reviews, bt-build.mjs reviewers, delegate_task | bt-build-state.mjs deduplicates rounds and records. ask-grok is the Wright mailbox bridge. |
-| CI and waits | ci_logs, ci_rerun, watch_pull_request, unwatch_pull_request | Read existing events first. No polling loops or homegrown watchers. |
+| CI and waits | ci_logs, ci_rerun, watch_pull_request, unwatch_pull_request, pull_request_read | Read existing events first. Start reviews when the PR opens. Keep building the next eligible issue while CI and reviews run. When no eligible work remains, watch every still-pending owned PR. No polling loops or homegrown watchers. |
 | Finish | T3 settlement when requested and its server cleanup hook | Never delete the current checkout. Keep cleanup-worktrees for audited leftovers with Bob's approval. |
 | Maintenance | bt-build --reconcile-only | Keep asset inventory and historical reconciliation out of normal builds. |
 
