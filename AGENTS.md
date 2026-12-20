@@ -87,7 +87,9 @@ roles below, it fills in this section; it never weakens it.
 **Bloodtower builds in T3.** For build requests including bare “build” and
 “start a build”, use [bt-build](.agents/skills/bt-build/SKILL.md). This is the
 local workflow for T3. The active thread coordinates its own issues, implements,
-tests, submits, watches and fixes them. Use [native tools first](docs/build-tools.md).
+tests, submits and fixes them. After kickoff it does not ask Bob for approval
+or more information, and it does not sit on CI or reviews while eligible work
+remains. Use [native tools first](docs/build-tools.md).
 Use plan-run for format and scheduling. Its legacy coordinator and worker
 dispatch defaults apply only outside this workflow. Never spawn builders.
 Separate user-started threads may claim disjoint areas of one plan. Respect
@@ -123,8 +125,8 @@ retain existing approvals only as the classifier allows and never self-review.
 4. Check: `pnpm check` before the PR, then use guarded git push — [package.json](package.json), [plan-run](.agents/skills/plan-run/SKILL.md).
 5. PR body: every template section, `## For Bob` filled in — [template](.github/pull_request_template.md), [pr-body-guard](.agents/hooks/pr-body-guard.mjs).
 6. Labels: the `merge:*` tier is set by the classifier, not by hand — [merge-policy.mjs](scripts/merge-policy.mjs).
-7. Reviews: the review matrix above, the reviewers and rounds — [reviewers](.agents/skills/bt-build/references/reviewers.md), [Review A](docs/review-a.md), [REVIEW.md](REVIEW.md).
-8. CI: `check`, e2e and Gitleaks, lite diffs on the allowlist — [check.yml](.github/workflows/check.yml), [sdlc](docs/sdlc.md).
+7. Reviews: start every required review when the PR opens, in parallel with CI — [reviewers](.agents/skills/bt-build/references/reviewers.md), [Review A](docs/review-a.md), [REVIEW.md](REVIEW.md).
+8. CI: `check`, e2e and Gitleaks, lite diffs on the allowlist. CI is the merge gate. The builder does not wait on it while another eligible issue remains — [check.yml](.github/workflows/check.yml), [sdlc](docs/sdlc.md).
 9. For Bob gate: `for-bob` job reads the PR body against the tier — [check-for-bob.mjs](scripts/check-for-bob.mjs).
 10. Merge: Bob for `merge:bob`, the workflow for `merge:auto` and `merge:trial`; agents never — [merge-policy.yml](.github/workflows/merge-policy.yml).
 11. Cleanup: closeout at `plan:ready`, then worktrees and branches — [closeout](.agents/skills/bt-build/references/closeout.md), [cleanup-worktrees.mjs](scripts/cleanup-worktrees.mjs).
@@ -132,7 +134,7 @@ retain existing approvals only as the classifier allows and never self-review.
 **Local overrides** (where this block narrows a synced line above):
 - **Wright (Review A)** reads [docs/review-a.md](docs/review-a.md) from the base branch.
 
-Bloodtower detail (lite CI allowlist, the verifier's eval table, what earns `REQUEST_CHANGES`, plan gates, and brief/eval conventions): [docs/sdlc.md](docs/sdlc.md). Where it and the Agentic SDLC section above differ, the section above wins.
+Bloodtower detail (lite CI allowlist, evals as named tests, what earns `REQUEST_CHANGES`, plan gates, and brief/eval conventions): [docs/sdlc.md](docs/sdlc.md). Where it and the Agentic SDLC section above differ, the section above wins. Do not launch a verifier.
 
 **Closeout at `plan:ready`**: when the coordinator marks a plan PR `plan:ready`, it files what the follow-up rule allows, ticks the issue's "Done when" boxes, and retains the active T3 checkout and records deferred cleanup, and posts `bt-build: closeout ready: …` on the PR. At the merge the workflow writes the records. Details: [bt-build closeout](.agents/skills/bt-build/references/closeout.md#closeout-at-planready).
 
@@ -186,13 +188,13 @@ Many small apps around the *Return to Dark Tower* tower. Bob owns intent and app
 
 ### How work flows
 
-Plans run as described in [Plans](#plans) and the process card above; app specs, briefs and evals stay under `apps/<app>/`, and [docs/sdlc.md](docs/sdlc.md) has the brief/eval, verifier and lite-CI detail.
+Plans run as described in [Plans](#plans) and the process card above; app specs, briefs and evals stay under `apps/<app>/`, and [docs/sdlc.md](docs/sdlc.md) has the brief/eval and lite-CI detail.
 
 1. Read the app's `spec.md`, any active `Plan:` milestone issue, and the current `plans/Mx-*.md` (or feature brief/eval) before changing code. If they conflict with the intent, the spec wins.
 2. One branch per plan step/issue: `plan/<issue>-<slug>` (or `<type>/<app>-<slug>` / `chore/<slug>` for non-plan work). Never commit on `main`.
 3. If the work deviates from the plan or spec, update that document in the same commit.
 4. Before handing over, run `pnpm check`, push the branch and open a PR whose body follows `.github/pull_request_template.md`, its `## For Bob` section filled in (`pr-body-guard` blocks `gh pr create` otherwise).
-5. CI runs Gitleaks, and `pnpm check` unless the diff stays on the lite allowlist (game-design, docs, packs, story scripts, app icons); a PR that can reach the Bloodtower build also runs the e2e suite, and a red e2e fails `check`. A feature PR with an `eval.md` gets the `verifier`'s eval table on each head and merges only when it is all-pass. Reviewers trust CI and give `REQUEST_CHANGES` only for [docs/sdlc.md](docs/sdlc.md) §4's list. Outside a `Plan:` milestone, findings at round 3 get `needs-bob`. Bob signs off only at the plan's gate steps.
+5. CI runs Gitleaks, and `pnpm check` unless the diff stays on the lite allowlist (game-design, docs, packs, story scripts, app icons); a PR that can reach the Bloodtower build also runs the e2e suite, and a red e2e fails `check`. A feature PR with an `eval.md` merges only when each eval row's named test passes on that head. Do not launch a verifier. Reviewers trust CI and give `REQUEST_CHANGES` only for [docs/sdlc.md](docs/sdlc.md) §4's list. Outside a `Plan:` milestone, findings at round 3 get `needs-bob`. Bob signs off only at the plan's gate steps. Kickoff is the only time to ask him for a ruling.
 
 ### Conventions
 

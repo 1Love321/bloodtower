@@ -7,18 +7,24 @@ argument-hint: "[N | #id …] [--milestone TITLE] [--max N] [--until-done] | --r
 # Build issues
 
 The current thread owns the work through fixes and closeout. Delegate only
-independent reviews (including eval verification). Follow the local AGENTS.md
+independent reviews. Do not launch a verifier. Follow the local AGENTS.md
 block and [tool choices](../../../docs/build-tools.md). Use plan-run's
 [format](../plan-run/PLAN-FORMAT.md) and scheduler directly. Its coordinator,
 worker dispatch, default model and plan-wide lock do not apply to this entry point.
 
 ## Intake
 
+Kickoff is the only time to ask Bob anything. Collect the milestone, the
+named issues, and every blocking owner ruling before the first claim. After
+that, do not ask for approval or more information.
+
 1. Keep the active machine, provider and model. Check [selection and readiness](../../../docs/build-tools.md#selection-and-readiness)
    before claiming. No provider switches, creative work or asset scans.
    Standalone `--reconcile-only` runs [maintenance](references/reconcile-only.md) and stops.
 2. Run `python3 .agents/skills/plan-run/plan.py --overlap group --max-running 2`.
-   Pass the selected `--milestone "Plan: …"` on every pass. Ask once if ambiguous.
+   Pass the selected `--milestone "Plan: …"` on every pass. If the milestone
+   is ambiguous, ask once, before any claim. After kickoff, park the issue
+   and continue.
    A smaller positive `--max` lowers the cap. Repeat `--only NUMBER` for each
    requested issue. For owner-held creative work, machine mismatches, missing
    Touches and other unavailable issues, pass repeated `--paused NUMBER` and recompute.
@@ -26,30 +32,41 @@ worker dispatch, default model and plan-wide lock do not apply to this entry poi
 3. With no count freeze the initial eligible groups. A positive count starts
    at most N issues, restricting the final group with --only. With --until-done
    repeat until complete or blocked. Respect dependencies, cap and open PRs.
-   Report scope and skips briefly. Ask only for a blocking owner decision.
-   On resume read GitHub state and continue owned work first.
+   Report scope and skips briefly. A missing owner decision parks that issue.
+   Do not stop the build to ask. On resume read GitHub state and continue owned work first.
 
 ## One issue or area at a time
 
 1. [Claim](references/ownership.md) one eligible group. Link issues with link_issue.
    Prepare an isolated worktree and branch from origin/main using the tool choices.
-2. Read the issue, rulings, spec and brief. Resolve requirements, implement,
-   test and fix in this thread, within Touches. Use [local testing](references/local-testing.md)
-   when relevant. Run targeted checks and pnpm check. Respect hooks and safety rules.
+2. Read the issue, rulings, spec and brief. Resolve requirements from those
+   files. If a ruling is missing, park the issue, report it, and take the next
+   eligible group. Implement, test and fix in this thread, within Touches.
+   Use [local testing](references/local-testing.md) when relevant. Run targeted
+   checks and pnpm check. Respect hooks and safety rules.
 3. Commit and push with the repository guards. Create a PR with pull_request_create,
    using every template section and closing reference. Link after each push.
-   Record SHA and evidence. Check [reviews](references/reviewers.md) before waiting.
-4. Process existing comments and checks. Use ci_logs and ci_rerun for diagnosed
-   transient failures. Use watch_pull_request once and end the turn when waiting.
-   On wake read the current head, ownership, reviews, CI and merge state again.
+   Record SHA and evidence. Start every required [review](references/reviewers.md)
+   on that head at once. Do not wait for CI to start a review.
+4. Read comments and checks that are already posted. Use ci_logs and ci_rerun
+   for diagnosed transient failures. If this head is red or a required review
+   says REQUEST_CHANGES, fix on the same branch and refresh evidence. Never
+   merge or enable auto-merge.
    Handle [updates](references/update-rounds.md), [blockers](references/blocker-bar.md)
-   and [finding provenance](references/finding-provenance.md). Fix on the same
-   branch yourself and refresh evidence. Never merge or enable auto-merge.
+   and [finding provenance](references/finding-provenance.md).
+   If CI or a review is still pending and another eligible group remains
+   inside the cap, leave this PR linked and build the next group. Do not end
+   the turn to wait. Watch the PR only when no eligible work remains, then
+   end the turn. On wake read the current head, ownership, reviews, CI and
+   merge state again. Wake work is a red check, REQUEST_CHANGES, or a ready
+   closeout. A still-pending head with no other work may watch again.
 5. If a reviewer is unavailable, park the PR with the missing gate and SHA.
    Keep its ownership and overlap reservation. Continue other eligible work
    within the cap. Report parked PRs for resume. Never treat absence as approval.
-6. On green checks, required approvals and all applicable evals passing, perform
-   [closeout](references/closeout.md). Leave owner merges to Bob and watch automatic
-   PRs through merge. On merge or close follow [after-merge](references/after-the-merge.md).
+6. On green checks, required approvals, and named eval tests passing on that
+   head, perform [closeout](references/closeout.md). A feature eval is the
+   named test in `eval.md`, not a verifier table from a fresh session. Leave
+   owner merges to Bob. Do not watch an automatic PR through merge while
+   eligible work remains. On merge or close follow [after-merge](references/after-the-merge.md).
    Recompute the queue from GitHub before the next group. Report PRs, evidence,
    unresolved gates and remaining eligible issues. Keep the thread for later fixes.

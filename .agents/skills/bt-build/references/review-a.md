@@ -1,7 +1,8 @@
-## Review A after green CI
+## Review A when the PR opens
 
-When Wright is selected, wait for green CI, any required Review B and evals.
-Verify the SHA, absence of an existing request and available usage. Run
+When Wright is selected, start Review A on the current head as soon as the PR
+is open. Do not wait for green CI, Review B, or evals. CI remains the merge
+gate. Verify the SHA, absence of an existing request and available usage. Run
 `ask-grok review --repo bpaksi/bloodtower --pr NUMBER --post` once on Hammer
 through the review adapter. Record its attempt and task ID. Check the posted
 head and verdict. Do not relay secrets or use the creative assistants.

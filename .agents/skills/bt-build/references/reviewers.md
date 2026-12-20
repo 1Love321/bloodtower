@@ -23,13 +23,16 @@ distinct session IDs in the headers. Skip authors and anyone who fixed this PR.
 Use delegate_task for cross-provider/model reviews with the exact target,
 role review, read-only brief, PR URL, SHA, issue criteria, REVIEW.md, review
 label and prior findings. Require a posted verdict with provider and session
-ID. For a feature eval include the verifier role in independent review work.
-Report reviewer links. Use [Wright](review-a.md) only for its supported header.
+ID. Start every required review on the new head as soon as the PR is open.
+Do not wait for CI, and do not launch a verifier. Feature evals are the
+named tests in eval.md. Report reviewer links. Use [Wright](review-a.md)
+only for its supported header.
 Try the next approved option on confirmed unavailability. Check for a posted
 review first. Never duplicate pending requests. When exhausted, park this head.
 
 Use bt-build-state.mjs to deduplicate records. A REQUEST_CHANGES blocks.
 At most three reviewed heads, then needs-owner. Fix checks cover the delta
 and affected behavior. A clean main update follows the classifier's verified
-carry-forward rules. Watch until checks for owner PRs or merged for automatic
-PRs. Stop watching at handback.
+carry-forward rules. Keep the builder on the next eligible issue while checks
+and reviews run. Watch a PR only when no eligible work remains. Stop watching
+at handback.
