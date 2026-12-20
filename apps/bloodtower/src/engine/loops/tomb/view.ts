@@ -1,6 +1,6 @@
 import { AUTO_ADVANCE_MS, TOMB_DIRECTIONS, type TombScene } from "../../../protocols/v2/views.ts";
 import type { PlayState } from "../chapter/playState.ts";
-import { ensureClock, heroSheet } from "../day/clock.ts";
+import { heroSheet, peekClock } from "../day/clock.ts";
 import type { Cell, Door } from "./layout.ts";
 import {
   doorsAt,
@@ -56,7 +56,8 @@ const trapOf = (
 ): NonNullable<TombScene["trap"]> => ({
   kind: step.trap,
   heroes: heroIds.map((heroId) => {
-    const hp = heroSheet(ensureClock(play), heroId).hp;
+    const clock = peekClock(play);
+    const hp = clock ? heroSheet(clock, heroId).hp : undefined;
     return { heroId, name: nameOf(heroId), hp: hp ? { hp: hp.hp, max: hp.max } : null };
   }),
   victims: step.applied
@@ -89,12 +90,11 @@ export const tombSceneOf = (play: PlayState, stack: Stack, nameOf: NameOf): Tomb
     view: viewKind(local),
     roomsFound: record.found.length,
     // DEC-487: what the present heroes bring against the Undead.
-    advantage: heroIds.reduce(
-      (sum, id) =>
-        sum +
-        (heroSheet(ensureClock(play), id).advantages ?? []).reduce((all, a) => all + a.value, 0),
-      0,
-    ),
+    advantage: heroIds.reduce((sum, id) => {
+      const clock = peekClock(play);
+      const advantages = clock ? (heroSheet(clock, id).advantages ?? []) : [];
+      return sum + advantages.reduce((all, a) => all + a.value, 0);
+    }, 0),
     rooms: mapRooms(record, local.at),
     exit: { x: record.layout.exit.x, y: record.layout.exit.y, current: local.at === "exit" },
     corridors: TOMB_DIRECTIONS.map((direction) => {

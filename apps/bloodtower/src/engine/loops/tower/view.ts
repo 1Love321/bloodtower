@@ -1,7 +1,7 @@
 import type { TowerScene } from "../../../protocols/v2/views.ts";
 import { seatOrder } from "../../rules/purse/index.ts";
 import type { PlayState } from "../chapter/playState.ts";
-import { ensureClock, heroSheet } from "../day/clock.ts";
+import { heroSheet, peekClock } from "../day/clock.ts";
 import { TOWER_LEVELS } from "./deal.ts";
 import { TOWER_LOOP_ID, type TowerLocal, type TowerVerb, towerPrompt, towerVerbs } from "./loop.ts";
 import { nextRoom, roomsOf, type TowerRecord, type TowerRoom, towerRecordOf } from "./record.ts";
@@ -75,7 +75,8 @@ export const towerSceneOf = (play: PlayState, stack: Stack, nameOf: NameOf): Tow
         cleared: record.cleared.includes(row.key),
       })),
     heroes: heroIds.map((heroId) => {
-      const hp = heroSheet(ensureClock(play), heroId).hp;
+      const clock = peekClock(play);
+      const hp = clock ? heroSheet(clock, heroId).hp : undefined;
       return {
         heroId,
         name: nameOf(heroId),

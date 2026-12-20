@@ -340,6 +340,24 @@ describe("table band live ledger (#1054)", () => {
     expect(parsed.table?.chapterTitle).toBe("Chapter 1: The Roads");
     expect(parsed.table?.seals).toEqual({ broken: 1, total: 3 });
     expect(parsed.table?.quests).toEqual({ completed: 1, total: 2 });
+    expect(
+      boardViewPayloadSchema.parse({
+        ...playBoard,
+        table: { ...baseTable, mood: "hungry" },
+      }).table?.mood,
+    ).toBe("hungry");
+    expect(
+      boardViewPayloadSchema.parse({
+        ...playBoard,
+        table: { ...baseTable, mood: null },
+      }).table?.mood,
+    ).toBeNull();
+    expect(
+      boardViewPayloadSchema.safeParse({
+        ...playBoard,
+        table: { ...baseTable, mood: "north" },
+      }).success,
+    ).toBe(false);
     expect(parsed.table?.groups[0]?.heroes).toEqual([
       { heroId: "hero-a", heroName: "Alpha", hp: { hp: 9, max: 10 }, out: false, corruptions: 1 },
       { heroId: "hero-b", heroName: "Beta", hp: { hp: 0, max: 10 }, out: true, corruptions: 2 },
