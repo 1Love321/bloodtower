@@ -34,5 +34,5 @@ Use bt-build-state.mjs to deduplicate records. A REQUEST_CHANGES blocks.
 At most three reviewed heads, then needs-owner. Fix checks cover the delta
 and affected behavior. A clean main update follows the classifier's verified
 carry-forward rules. Keep the builder on the next eligible issue while checks
-and reviews run. Watch a PR only when no eligible work remains. Stop watching
-at handback.
+and reviews run. When no eligible work remains, re-read every open owned PR
+and watch each still-pending PR. Stop watching at handback.

@@ -68,4 +68,4 @@ Follow-ups:
 
 ## Rounds 2 and 3
 
-A fix-round review checks the change since the last reviewed head and the code it touches, not the whole PR (AGENTS.md, "Rules"). The exception is a first Review A in round 2 or 3: when no earlier head of this PR has a Review A (those heads were red, so bt-build sent none, or their Review A was unavailable), there is no head Review A reviewed, and it reviews the whole PR as in round 1. The request carries the earlier findings from both reviews. Review A confirms its own earlier blockers are fixed, and doesn't repeat Review B's open findings: those are Review B's to re-check.
+A fix-round review checks the change since the last reviewed head and the code it touches, not the whole PR (AGENTS.md, "Rules"). The exception is a first Review A in round 2 or 3: when no earlier head of this PR has a Review A (their Review A was unavailable), there is no head Review A reviewed, and it reviews the whole PR as in round 1. The request carries the earlier findings from both reviews. Review A confirms its own earlier blockers are fixed, and doesn't repeat Review B's open findings: those are Review B's to re-check.

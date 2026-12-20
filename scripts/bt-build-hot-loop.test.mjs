@@ -20,15 +20,21 @@ describe("bt-build hot loop", () => {
     assert.match(skill, /Do not end\s+the turn to wait/);
     assert.match(skill, /Start every required \[review\]/);
     assert.match(skill, /Do not launch a verifier/);
+    assert.match(skill, /Watch every still-pending\s+owned PR/);
+    assert.match(skill, /swap `plan:in-progress` for `plan:blocked`/);
+    assert.match(skill, /Do not watch an automatic PR through merge while/);
     assert.doesNotMatch(skill, /end the turn when waiting/);
     assert.doesNotMatch(skill, /Ask only for a blocking owner decision/);
+    assert.doesNotMatch(skill, /Watch the PR only when no eligible work remains/);
 
     assert.match(
       reviewers,
       /Start every required review on the new head as soon as the PR is open/,
     );
     assert.match(reviewers, /do not launch a verifier/);
+    assert.match(reviewers, /watch each still-pending PR/);
     assert.doesNotMatch(reviewers, /include the verifier role/);
+    assert.doesNotMatch(reviewers, /Watch a PR only when no eligible work remains/);
 
     assert.match(reviewA, /## Review A when the PR opens/);
     assert.match(reviewA, /Do not wait for green CI/);
@@ -36,7 +42,9 @@ describe("bt-build hot loop", () => {
 
     assert.match(agents, /does not sit on CI or reviews while eligible work/);
     assert.match(agents, /Do not launch a verifier/);
-    assert.match(tools, /Watch a PR only when no eligible work remains/);
+    assert.match(agents, /watches every still-pending owned PR/);
+    assert.match(tools, /watch_pull_request, unwatch_pull_request/);
+    assert.match(tools, /watch every still-pending owned PR/);
     assert.match(template, /named tests, not a verifier session/);
   });
 });

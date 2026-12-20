@@ -40,8 +40,9 @@ that, do not ask for approval or more information.
 1. [Claim](references/ownership.md) one eligible group. Link issues with link_issue.
    Prepare an isolated worktree and branch from origin/main using the tool choices.
 2. Read the issue, rulings, spec and brief. Resolve requirements from those
-   files. If a ruling is missing, park the issue, report it, and take the next
-   eligible group. Implement, test and fix in this thread, within Touches.
+   files. If a ruling is missing, swap `plan:in-progress` for `plan:blocked`,
+   comment the missing ruling, report it, and take the next eligible group.
+   Implement, test and fix in this thread, within Touches.
    Use [local testing](references/local-testing.md) when relevant. Run targeted
    checks and pnpm check. Respect hooks and safety rules.
 3. Commit and push with the repository guards. Create a PR with pull_request_create,
@@ -56,10 +57,13 @@ that, do not ask for approval or more information.
    and [finding provenance](references/finding-provenance.md).
    If CI or a review is still pending and another eligible group remains
    inside the cap, leave this PR linked and build the next group. Do not end
-   the turn to wait. Watch the PR only when no eligible work remains, then
-   end the turn. On wake read the current head, ownership, reviews, CI and
-   merge state again. Wake work is a red check, REQUEST_CHANGES, or a ready
-   closeout. A still-pending head with no other work may watch again.
+   the turn to wait.
+   Before ending the turn, re-read every open PR this thread owns. Act on
+   any red check, REQUEST_CHANGES, or ready closeout. Watch every still-pending
+   owned PR, then end the turn. On wake read the current head, ownership,
+   reviews, CI and merge state again. Wake work is a red check, REQUEST_CHANGES,
+   or a ready closeout. A still-pending owned PR with no other work may be
+   watched again.
 5. If a reviewer is unavailable, park the PR with the missing gate and SHA.
    Keep its ownership and overlap reservation. Continue other eligible work
    within the cap. Report parked PRs for resume. Never treat absence as approval.

@@ -126,7 +126,7 @@ retain existing approvals only as the classifier allows and never self-review.
 5. PR body: every template section, `## For Bob` filled in — [template](.github/pull_request_template.md), [pr-body-guard](.agents/hooks/pr-body-guard.mjs).
 6. Labels: the `merge:*` tier is set by the classifier, not by hand — [merge-policy.mjs](scripts/merge-policy.mjs).
 7. Reviews: start every required review when the PR opens, in parallel with CI — [reviewers](.agents/skills/bt-build/references/reviewers.md), [Review A](docs/review-a.md), [REVIEW.md](REVIEW.md).
-8. CI: `check`, e2e and Gitleaks, lite diffs on the allowlist. CI is the merge gate. The builder does not wait on it while another eligible issue remains — [check.yml](.github/workflows/check.yml), [sdlc](docs/sdlc.md).
+8. CI: `check`, e2e and Gitleaks, lite diffs on the allowlist. CI is the merge gate. The builder does not wait on it while another eligible issue remains. When no eligible work remains, it watches every still-pending owned PR — [check.yml](.github/workflows/check.yml), [sdlc](docs/sdlc.md).
 9. For Bob gate: `for-bob` job reads the PR body against the tier — [check-for-bob.mjs](scripts/check-for-bob.mjs).
 10. Merge: Bob for `merge:bob`, the workflow for `merge:auto` and `merge:trial`; agents never — [merge-policy.yml](.github/workflows/merge-policy.yml).
 11. Cleanup: closeout at `plan:ready`, then worktrees and branches — [closeout](.agents/skills/bt-build/references/closeout.md), [cleanup-worktrees.mjs](scripts/cleanup-worktrees.mjs).
