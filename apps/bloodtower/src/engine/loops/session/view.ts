@@ -1257,7 +1257,17 @@ const seatedHeroIds = (state: ShellState): string[] =>
   state.play?.groups.flatMap((group) => group.heroIds) ?? [];
 
 const showsFor = (state: ShellState, title: string, story: ShellStory | undefined): string => {
-  if (openingMomentId(state)) return OPENING_PLACEHOLDER;
+  if (openingMomentId(state)) {
+    if (story?.card.id !== "ruined-keep") return OPENING_PLACEHOLDER;
+    return (
+      [
+        "Every seventh morning, a cart leaves Greyford. The raiders send back the horse.",
+        "At the well, the herald is counting the days. Tomorrow makes seven.",
+        "Listen to the Keeper.",
+        "Find Tomas at Egan’s End. Who can reach the village first?",
+      ][state.openingIndex] ?? OPENING_PLACEHOLDER
+    );
+  }
   if (state.screen === "pause" && state.pause?.cause === "tower-lost") return TOWER_LOST;
   // The disconnect pause counts the seated heroes picked, as the Pick screen does (DEC-953).
   if (state.screen === "pause" && state.pause?.cause === "disconnect" && state.play) {
@@ -1676,7 +1686,7 @@ export const projectShellView = (
       deviceId: state.holdings[hero.id] ?? null,
       ...(screen === "claim-heroes" && hero.card ? { card: hero.card } : {}),
       lines:
-        isSetupScreen(screen) && screen !== "claim-heroes"
+        isSetupScreen(screen) && screen !== "claim-heroes" && story?.card.id !== "ruined-keep"
           ? [{ id: `${screen}.private.${hero.id}`, text: `Only ${hero.name} hears this.` }]
           : [],
     }));
@@ -1728,7 +1738,7 @@ export const projectShellView = (
     heroes,
     actions,
     ...(settings && settings.length > 0 ? { settings } : {}),
-    narration: momentId ? { lineId: momentId, text: OPENING_PLACEHOLDER } : null,
+    narration: momentId ? { lineId: momentId, text: screenLevel.shows } : null,
     table: momentId ? null : buildTable(state, title),
     place: momentId ? null : buildPlace(state),
     hint: momentId ? null : buildHint(state),

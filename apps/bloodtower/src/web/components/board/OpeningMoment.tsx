@@ -6,6 +6,8 @@ import { cameraStillImageStyle } from "../../lib/cameraStillStyle.ts";
 import type { CameraTrack } from "../../lib/cameraTrack.ts";
 import { STILL_ASPECT_DEFAULT } from "../../lib/cameraTrack.ts";
 import { fetchCameraTrack, packTrackStillUrl } from "../../lib/packCamera.ts";
+import { reportPageLog } from "../../lib/pageLog.ts";
+import { portraitUrl } from "../../lib/portrait.ts";
 import { pageServerOrigin } from "../../lib/serverOrigin.ts";
 import { KeeperScene } from "./KeeperScene.tsx";
 
@@ -173,14 +175,37 @@ function MotionStill() {
   );
 }
 
-/**
- * Story-board opening moment. Missing stills stay unavailable. No stand-in art.
- * The engine still plays grey-stair.01–.04 after Begin (protocols/opening.ts),
- * even though packs/test has no grey-stair moment entries. grey-stair.03 is the
- * live Keeper hook (KEEPER_MOMENT_ID); grey-stair.04 is the motion still.
- */
-export function OpeningMoment({ momentId }: { momentId: string }) {
-  if (momentId === "grey-stair.03") return <KeeperScene keeperLine={0} />;
+const villageScenes: Record<string, [string, string]> = {
+  "grey-stair.01": ["painting.ch1-the-roads", "The Forest Road"],
+  "grey-stair.02": ["place.village", "The Village"],
+  "grey-stair.04": ["painting.quest-herald", "Egan’s End"],
+};
+
+export function OpeningMoment({ momentId, village }: { momentId: string; village?: boolean }) {
+  if (momentId === "grey-stair.03") return <KeeperScene keeperLine={village ? 2 : 0} />;
+  const scene = village && villageScenes[momentId];
+  if (scene) {
+    const [asset, title] = scene;
+    return (
+      <figure className="bt-village-scene">
+        {/* biome-ignore lint/performance/noImgElement: compiled pack painting */}
+        <img
+          src={portraitUrl("ruined-keep", asset)}
+          alt=""
+          onError={(event) => {
+            event.currentTarget.hidden = true;
+            void reportPageLog({
+              level: "error",
+              code: "opening-art",
+              source: "board",
+              message: `Could not load ${asset} for the opening.`,
+            });
+          }}
+        />
+        <figcaption>{title}</figcaption>
+      </figure>
+    );
+  }
   if (momentId === "grey-stair.04") return <MotionStill />;
   return <PanningStill momentId={momentId} />;
 }

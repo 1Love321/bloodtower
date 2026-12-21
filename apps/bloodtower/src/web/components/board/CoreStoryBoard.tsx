@@ -1,11 +1,12 @@
 "use client";
 
-import { type BoardView, isOpeningMomentId } from "bloodtower-protocols";
+import { type BoardView, isOpeningMomentId, OPENING_PLACEHOLDER } from "bloodtower-protocols";
 import { joinWarning, pauseText } from "../../lib/boardView";
 import { packStillImageUrl, placeStillFile } from "../../lib/packAsset";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { claimCount, isStartupScreen } from "../../lib/startupBoard";
+import { questGainLine } from "../device/PlaceMenu.tsx";
 import { FightTowerMark } from "../device/TowerMark.tsx";
 import { AssetIdLabel } from "./AssetIdLabel";
 import { BattleHorn, BattleScene } from "./BattleScene";
@@ -119,6 +120,8 @@ export function CoreStoryBoard({
   const layer = place ? "place" : "move";
   const momentId =
     view.narration && isOpeningMomentId(view.narration.lineId) ? view.narration.lineId : null;
+  const prologue =
+    momentId && view.narration?.text !== OPENING_PLACEHOLDER ? view.narration?.text : undefined;
   const showMove = layer === "move" && !momentId;
   // The hint is the loop's first beat: a Scroll holds the step back; under art it is a caption.
   const hint = view.hint ?? null;
@@ -154,15 +157,25 @@ export function CoreStoryBoard({
   const lanternLit = outcome?.outcome !== "lost";
 
   const captionHint = hint?.caption && !paused ? { id: hint.id, holdMs: hint.holdMs } : null;
+  const offers =
+    quest?.questId === "herald" && quest.phase === "choose"
+      ? quest.options.map((option) => questGainLine(option)?.replace(/^\+/, "")).filter(Boolean)
+      : [];
   const captions: string[] = captionHint
     ? [hint?.text ?? ""]
-    : layer === "place" && place && !quest
-      ? [place.caption]
-      : view.stage?.stage.captions && view.stage.stage.captions.length > 0
-        ? view.stage.stage.captions.slice(0, 2)
-        : view.narration && !momentId
-          ? [view.narration.text]
-          : [];
+    : offers.length === 2
+      ? [`Which would serve us better — ${offers.join(" or ")}?`]
+      : quest?.questId === "herald" && !paused
+        ? []
+        : prologue && momentId !== "grey-stair.03"
+          ? [prologue]
+          : layer === "place" && place && !quest
+            ? [place.caption]
+            : view.stage?.stage.captions && view.stage.stage.captions.length > 0
+              ? view.stage.stage.captions.slice(0, 2)
+              : view.narration && !momentId
+                ? [view.narration.text]
+                : [];
 
   return (
     <main
@@ -398,7 +411,9 @@ export function CoreStoryBoard({
         !holding ? (
           <VirtuePanel table={table} />
         ) : null}
-        {momentId && layer !== "place" ? <OpeningMoment momentId={momentId} /> : null}
+        {momentId && layer !== "place" ? (
+          <OpeningMoment key={momentId} momentId={momentId} village={Boolean(prologue)} />
+        ) : null}
         {showMove &&
         table?.waitingFor &&
         !ending &&

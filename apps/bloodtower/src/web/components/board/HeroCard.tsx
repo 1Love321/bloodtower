@@ -1,4 +1,5 @@
 import type { BoardView } from "bloodtower-protocols";
+import { portraitUrl } from "../../lib/portrait.ts";
 import { PortraitCard } from "../PortraitCard";
 
 type PoolHero = BoardView["heroes"][number];
@@ -31,7 +32,12 @@ export const HeroCard = ({ hero }: { hero: PoolHero }) => (
     data-fight={hero.fight ?? ""}
     data-hit-points={hero.hitPoints ?? ""}
   >
-    <PortraitCard name={hero.name} label={hero.name} compact />
+    <PortraitCard
+      src={/^hero-[a-f]$/.test(hero.id) ? portraitUrl("base", `portrait.${hero.id}`) : undefined}
+      name={hero.name}
+      label={hero.name}
+      compact
+    />
     <p className="bt-hero-card-class" data-card-class="">
       {hero.role !== undefined ? (CLASS_WORDS[hero.role] ?? UNAVAILABLE) : UNAVAILABLE}
     </p>

@@ -1034,3 +1034,20 @@ describe("Story board v4.1 shell (#1056)", () => {
     }
   });
 });
+
+describe("The Ruined Keep prologue", () => {
+  it.each([
+    ["grey-stair.01", "painting.ch1-the-roads"],
+    ["grey-stair.02", "place.village"],
+    ["grey-stair.04", "painting.quest-herald"],
+  ])("frames %s with a painting and its narration", (lineId, asset) => {
+    const markup = html({
+      ...splashView,
+      screen: "play",
+      narration: { lineId, text: "Tomorrow makes seven." },
+    });
+    expect(markup).toContain(`/packs/ruined-keep/asset/${asset}`);
+    expect(markup).toContain("Tomorrow makes seven.");
+    expect(markup).not.toContain("<button");
+  });
+});
