@@ -157,15 +157,18 @@ export function CoreStoryBoard({
   const lanternLit = outcome?.outcome !== "lost";
 
   const captionHint = hint?.caption && !paused ? { id: hint.id, holdMs: hint.holdMs } : null;
+  const visibleQuest = !battle && !outcome && !paused ? quest : null;
   const offers =
-    quest?.questId === "herald" && quest.phase === "choose"
-      ? quest.options.map((option) => questGainLine(option)?.replace(/^\+/, "")).filter(Boolean)
+    visibleQuest?.questId === "herald" && visibleQuest.phase === "choose"
+      ? visibleQuest.options
+          .map((option) => questGainLine(option)?.replace(/^\+/, ""))
+          .filter(Boolean)
       : [];
   const captions: string[] = captionHint
     ? [hint?.text ?? ""]
     : offers.length === 2
       ? [`Which would serve us better — ${offers.join(" or ")}?`]
-      : quest?.questId === "herald" && !paused
+      : visibleQuest?.questId === "herald"
         ? []
         : prologue && momentId !== "grey-stair.03"
           ? [prologue]
@@ -451,9 +454,9 @@ export function CoreStoryBoard({
             <figcaption className="bt-visually-hidden">{place.caption}</figcaption>
           </figure>
         ) : null}
-        {quest && !battle && !outcome && !paused ? (
+        {visibleQuest ? (
           <QuestScene
-            quest={quest}
+            quest={visibleQuest}
             holdMs={table?.building?.holdMs}
             volume={voiceVolume}
             onLineEnd={onNarrationEnd}

@@ -331,7 +331,7 @@
   position: relative;
   z-index: 1;
   margin: 5vh 0 0 4vw;
-  width: min(42vw, 40rem);
+  width: min(90vw, clamp(36rem, 42vw, 40rem));
   display: grid;
   justify-items: center;
   text-align: center;
@@ -342,10 +342,27 @@
   font: 700 clamp(1rem, 1.5vw, 1.7rem) var(--bt-font-label);
   letter-spacing: 0.24em;
 }
-.bt-title-banner {
-  width: 72%;
+.bt-title-seal {
+  display: grid;
+  place-items: center;
+  width: min(100%, 26rem);
   margin: 1vh auto;
 }
+.bt-title-seal > * {
+  grid-area: 1 / 1;
+}
+.bt-title-banner {
+  width: 100%;
+}
+.bt-title-seal img {
+  width: clamp(40px, 7vh, 72px);
+  aspect-ratio: 1;
+  border: 1px solid #d6ac6a;
+  border-radius: 50%;
+  outline: 1px solid #87522c;
+  outline-offset: 3px;
+}
+
 .bt-title-omen {
   font: italic 500 clamp(1.45rem, min(2.65vw, 4vh), 3.3rem) / 1.14 var(--bt-font-body);
   color: #fff2d8;
@@ -562,10 +579,19 @@
 @media (max-aspect-ratio: 6 / 5), (max-width: 48rem) {
   .bt-title-shell {
     margin: 4vh auto 0;
-    width: min(94vw, 32rem);
+    width: min(94vw, 36rem);
   }
   .bt-title-actions {
     background-color: #170b07cc;
+  }
+}
+@media (max-width: 39rem) {
+  .bt-title-actions {
+    grid-template-columns: 1fr;
+  }
+  .bt-title-action + .bt-title-action {
+    border-left: 0;
+    border-top: 1px solid #bc8a4c80;
   }
 }
 @media (max-height: 33rem) {
@@ -578,5 +604,34 @@
   }
   .bt-title-controls .bt-title-sound {
     min-height: 48px;
+  }
+}
+
+/* The crown and wordmark are painted into the lower third. Keep them whole
+   when a cover crop would cut through the lettering. */
+@media (max-aspect-ratio: 7 / 5) {
+  .bt-title-page {
+    background: #0b0806;
+  }
+  .bt-title-backdrop {
+    bottom: auto;
+    height: min(100dvh, 68vw);
+    mask-image: linear-gradient(black 91%, transparent);
+  }
+}
+@media (max-aspect-ratio: 6 / 5) {
+  .bt-title-backdrop {
+    bottom: 0;
+    height: auto;
+    mask-image: linear-gradient(black 46%, transparent 67%);
+  }
+  .bt-title-page::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 36vw;
+    background: url("/landing/title-hero.jpg") center bottom / 150% auto no-repeat;
+    mask-image: linear-gradient(transparent, black 20%);
+    pointer-events: none;
   }
 }

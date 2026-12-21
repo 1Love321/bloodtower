@@ -240,7 +240,10 @@ export function TitleScreen() {
       </div>
       <div className="bt-title-shell bt-ink-in">
         <p className="bt-title-kicker">Return to Dark Tower</p>
-        <BloodTowerBanner />
+        <div className="bt-title-seal">
+          <BloodTowerBanner />
+          <img src="/avatars/keeper/portrait.png" alt="The Keeper" width={64} height={64} />
+        </div>
         <p className="bt-title-omen">
           “We left a light in the window.
           <br />

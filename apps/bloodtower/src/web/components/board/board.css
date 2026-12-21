@@ -5006,7 +5006,7 @@
 .bt-board[data-screen="claim-heroes"] .bt-qr-lg {
   grid-column: 2;
   grid-row: 1 / 3;
-  width: min(16vh, 12vw);
+  width: calc(min(16vh, 12vw) * var(--bt-art-scale));
 }
 .bt-board[data-screen="claim-heroes"] .bt-hunter-roster {
   grid-column: 1 / -1;
@@ -5018,8 +5018,8 @@
   gap: 0.4vh;
 }
 .bt-board[data-screen="claim-heroes"] .bt-dialog-frame [data-portrait-frame] {
-  width: min(9vw, 14vh, 8rem);
-  height: min(11vw, 17vh, 10rem);
+  width: calc(min(9vw, 14vh, 8rem) * var(--bt-art-scale));
+  height: calc(min(11vw, 17vh, 10rem) * var(--bt-art-scale));
   border-color: #805a30;
 }
 .bt-hero-card [data-portrait-card] > span:last-child {
@@ -5142,7 +5142,7 @@
   padding: 2% 3%;
 }
 .bt-board .bt-v4-art-content [data-quest-scene="herald"] [data-quest-words] p {
-  font-size: calc(39 * var(--u));
+  font-size: max(28px, 39 * var(--u));
   line-height: 1.18;
 }
 [data-quest-scene="herald"] [data-quest-words] [data-quest-title] {
