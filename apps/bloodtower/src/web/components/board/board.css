@@ -3141,6 +3141,7 @@
 }
 
 .bt-hero-card-line {
+  line-height: 1.25;
   font-style: italic;
   color: var(--bt-vellum-shadow);
 }
