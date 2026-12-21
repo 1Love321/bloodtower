@@ -823,6 +823,53 @@ describe("Story board v4.1 shell (#1056)", () => {
       place: null,
     }) as BoardView;
 
+  it("withdraws the Herald's bargain with the scene during a pause", () => {
+    const view = playView({
+      building: {
+        title: "Village",
+        step: "quest",
+        heroIds: ["hero-a"],
+        prompt: null,
+        options: [],
+        result: null,
+        holdMs: 3000,
+        skulls: 0,
+        movesLeft: 2,
+        quest: {
+          questId: "herald",
+          phase: "choose",
+          track: { done: 0, total: 1 },
+          optionId: null,
+          pending: null,
+          reveal: null,
+          rewards: null,
+          options: [
+            {
+              promptId: "job",
+              optionId: "take-the-job",
+              needsItem: null,
+              held: false,
+              cost: null,
+              gains: [{ kind: "item", item: "tomas-map" }],
+            },
+            {
+              promptId: "pay",
+              optionId: "ask-pay-first",
+              needsItem: null,
+              held: false,
+              cost: null,
+              gains: [{ kind: "gold", amount: 10 }],
+            },
+          ],
+        },
+      },
+    });
+    expect(html(view)).toContain("Which would serve us better");
+    const paused = html({ ...view, screen: "pause" });
+    expect(paused).not.toContain("Which would serve us better");
+    expect(paused).not.toContain("data-quest-scene");
+  });
+
   it("renders play screens in the bronze v4.1 shell with faded map backdrop, while startup keeps BoardBackdrop", () => {
     const play = html(playView());
     expect(play).toContain('data-board-frame="v4.1"');
@@ -1032,5 +1079,22 @@ describe("Story board v4.1 shell (#1056)", () => {
       const healthMatches = panelMatch?.[0].match(/data-health="/gu) ?? [];
       expect(healthMatches, `${id} should have exactly one data-health`).toHaveLength(1);
     }
+  });
+});
+
+describe("The Ruined Keep prologue", () => {
+  it.each([
+    ["grey-stair.01", "painting.ch1-the-roads"],
+    ["grey-stair.02", "place.village"],
+    ["grey-stair.04", "painting.quest-herald"],
+  ])("frames %s with a painting and its narration", (lineId, asset) => {
+    const markup = html({
+      ...splashView,
+      screen: "play",
+      narration: { lineId, text: "Tomorrow makes seven." },
+    });
+    expect(markup).toContain(`/packs/ruined-keep/asset/${asset}`);
+    expect(markup).toContain("Tomorrow makes seven.");
+    expect(markup).not.toContain("<button");
   });
 });

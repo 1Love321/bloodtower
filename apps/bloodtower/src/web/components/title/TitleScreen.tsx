@@ -239,15 +239,16 @@ export function TitleScreen() {
         ))}
       </div>
       <div className="bt-title-shell bt-ink-in">
-        <BloodTowerBanner />
-        <img
-          className="bt-title-keeper"
-          src="/avatars/keeper/portrait.png"
-          alt="The Keeper"
-          width={176}
-          height={176}
-        />
         <p className="bt-title-kicker">Return to Dark Tower</p>
+        <div className="bt-title-seal">
+          <BloodTowerBanner />
+          <img src="/avatars/keeper/portrait.png" alt="The Keeper" width={64} height={64} />
+        </div>
+        <p className="bt-title-omen">
+          “We left a light in the window.
+          <br />
+          Something on the hill lit one too.”
+        </p>
         <nav className="bt-title-actions" aria-label="Choose where to play">
           <a
             className="bt-title-action"
@@ -269,13 +270,11 @@ export function TitleScreen() {
             }}
           >
             <span className="bt-title-action-label">Story board</span>
-            <p className="bt-title-action-hint">
-              Mac or TV — show the tale for everyone in the room.
-            </p>
+            <p className="bt-title-action-hint">Open the tale on the TV</p>
           </a>
           <a className="bt-title-action" href="/join">
             <span className="bt-title-action-label">Hunter</span>
-            <p className="bt-title-action-hint">iPad. Enter the join code from the board.</p>
+            <p className="bt-title-action-hint">Join on an iPad</p>
           </a>
         </nav>
         <div className="bt-title-controls">
@@ -412,8 +411,13 @@ function BloodTowerBanner() {
       data-banner-src=""
       role="img"
       aria-label="Blood Tower"
-      viewBox="0 0 640 160"
+      viewBox="0 0 320 16"
       focusable="false"
-    />
+    >
+      <path
+        fill="currentColor"
+        d="M0 8 138 7 147 8 138 9ZM150 8 160 1 170 8 160 15ZM173 8 182 7 320 8 182 9Z"
+      />
+    </svg>
   );
 }

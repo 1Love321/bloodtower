@@ -1,11 +1,17 @@
 "use client";
 
-import type { BoardView, ViewScreen } from "bloodtower-protocols";
+import {
+  type BoardView,
+  isOpeningMomentId,
+  OPENING_PLACEHOLDER,
+  type ViewScreen,
+} from "bloodtower-protocols";
 import { useEffect, useRef, useState } from "react";
 import { AUDIO_START_REFUSED, bindStoryBoardAudioErrors } from "../../lib/audio/audioError.ts";
 import { audioPackId, isVisualMoment, pickLayers } from "../../lib/audio/layers.ts";
 import { type PackedLine, playOnView, type SeenPlay } from "../../lib/audio/packedLine.ts";
 import { useStoryAudio } from "../../lib/audio/storyAudio.tsx";
+import { moodFile } from "../../lib/audio/tracks.ts";
 import { waitingStoryboard } from "../../lib/boardView";
 import { type ErrorToast, pushErrorToast, visibleErrorToasts } from "../../lib/errorToasts.ts";
 import {
@@ -36,12 +42,19 @@ export function LiveBoard() {
   const [packedLine, setPackedLine] = useState<PackedLine | null>(null);
 
   useEffect(() => {
+    const opening =
+      state.narration &&
+      isOpeningMomentId(state.narration.lineId) &&
+      state.narration.text !== OPENING_PLACEHOLDER;
+    const night = opening && moodFile("test", "night-1");
     audio.update(
-      pickLayers({
-        screen: state.screen,
-        packId: audioPackId(state),
-        visual: isVisualMoment(state.narration),
-      }),
+      night
+        ? { ambient: night, music: null }
+        : pickLayers({
+            screen: state.screen,
+            packId: audioPackId(state),
+            visual: isVisualMoment(state.narration),
+          }),
     );
   }, [audio, state]);
 

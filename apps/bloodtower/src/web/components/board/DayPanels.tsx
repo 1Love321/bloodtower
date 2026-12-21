@@ -9,8 +9,7 @@ type Table = NonNullable<BoardView["table"]>;
 type Roll = NonNullable<Table["rolls"]>[number];
 type GroupsCard = NonNullable<Table["groupsCard"]>;
 
-/** [COPY: day-start-groups] Loremaster slot (step 45) under the groups card. */
-const GROUPS_CARD_COPY = "[COPY: day-start-groups]";
+const GROUPS_CARD_COPY = "Where should you meet before nightfall?";
 
 const signed = (n: number, word: string) =>
   n < 0 ? `(−${Math.abs(n)} ${word})` : `(+${n} ${word})`;

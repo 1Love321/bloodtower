@@ -351,7 +351,7 @@ export function QuestScene({
         <figure
           className="bt-quest-painting"
           data-quest-painting=""
-          style={painting ? PAINTING_WELL : undefined}
+          style={painting && quest.questId !== "herald" ? PAINTING_WELL : undefined}
         >
           <QuestPicture
             assetId={painting}
@@ -365,7 +365,10 @@ export function QuestScene({
           />
           {/* A choice that offers Fight is asked by its buttons (C4/14 mockup). */}
           {quest.phase === "choose" && !quest.options.some((option) => option.fight) ? (
-            <p data-quest-prompt="" style={painting ? PROMPT_ON_ART : undefined}>
+            <p
+              data-quest-prompt=""
+              style={painting && quest.questId !== "herald" ? PROMPT_ON_ART : undefined}
+            >
               {QUEST_SCENE_COPY.choicePrompt}
             </p>
           ) : null}

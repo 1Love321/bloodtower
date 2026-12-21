@@ -188,8 +188,9 @@ function TableJoinPanel({ view }: { view: BoardView }) {
   const join = joinFromBoard(view);
   return (
     <div data-startup-panel="table-join">
-      <p className="bt-kicker">The table</p>
+      <p className="bt-kicker">Blood Tower</p>
       <h1 className="bt-startup-title">Join the table</h1>
+      <p className="bt-invitation">Scan with your iPad or enter the code.</p>
       {join ? (
         <>
           <JoinBlock code={join.code} url={join.url} large />
@@ -385,6 +386,7 @@ function SessionPanel({ view }: { view: BoardView }) {
       <div data-startup-panel="session-dropped">
         <p className="bt-kicker">Between games</p>
         <h1 className="bt-startup-title">Join the table</h1>
+        <p className="bt-invitation">Scan with your iPad or enter the code.</p>
         <JoinBlock code={join.code} url={join.url} large />
         <p className="bt-startup-cue">{session.dropped}</p>
       </div>
