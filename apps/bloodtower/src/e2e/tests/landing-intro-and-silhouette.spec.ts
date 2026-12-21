@@ -88,12 +88,12 @@ test("#883 the screen ID badge stays on / after a failed copy, manual text inclu
   await expectStillOnLanding(page, "ID text click after a failed copy");
 });
 
-test("landing page has fire flicker, window silhouette, and manual Play/Replay intro popover", async ({
+test("landing page has fire flicker, window silhouette, and the intro on request only", async ({
   page,
 }, testInfo) => {
   const baseURL = testInfo.project.use.baseURL ?? "http://127.0.0.1:4788";
   // Headless Chromium builds omit proprietary H.264 decoding; stub media play() so the
-  // playback state machine (manual start, hold-on-final-frame, replay) can be verified cleanly
+  // playback state machine (manual start, return on its own) can be verified cleanly
   // while still verifying the real HTTP 206 video/mp4 response below.
   await page.addInitScript(() => {
     Object.defineProperty(HTMLMediaElement.prototype, "play", {
@@ -123,18 +123,21 @@ test("landing page has fire flicker, window silhouette, and manual Play/Replay i
   await expect(page.locator("video")).toHaveCount(0);
 
   const playBtn = page.locator('[data-action="intro-play"]');
-  const replayBtn = page.locator('[data-action="intro-replay"]');
   await expect(playBtn).toBeVisible();
-  await expect(replayBtn).toBeVisible();
+  await expect(page.getByRole("button", { name: /replay/i })).toHaveCount(0);
 
-  // Clicking Play intro opens the popover over the backdrop without navigating to /board.
+  // Play intro covers the whole page, with one Skip and nothing else, and does not open the board.
   await playBtn.click();
   await expect(page).toHaveURL(/\/$/);
   const popover = page.locator("[data-intro-popover]");
   await expect(popover).toBeVisible();
-
+  await expect(popover).toHaveAttribute("data-intro-state", "playing");
+  await expect(popover.getByRole("button")).toHaveText(["Skip"]);
+  const viewport = page.viewportSize();
   const video = popover.locator("video");
-  await expect(video).toBeVisible();
+  const box = await video.boundingBox();
+  expect(box?.width).toBe(viewport?.width);
+  expect(box?.height).toBe(viewport?.height);
   expect(await video.getAttribute("src")).toBe("/landing/intro.mp4");
   expect(await video.getAttribute("autoplay")).toBeNull();
 
@@ -145,24 +148,25 @@ test("landing page has fire flicker, window silhouette, and manual Play/Replay i
   expect(mp4Res.status()).toBe(206);
   expect(mp4Res.headers()["content-type"]).toBe("video/mp4");
 
-  // When the video ends, the popover holds on the final frame until Replay or Close.
+  // The end of the movie is the landing again, with no press.
   await video.evaluate((el: HTMLVideoElement) => {
     el.dispatchEvent(new Event("ended"));
   });
-  await expect(popover).toBeVisible();
-  await expect(popover).toHaveAttribute("data-intro-state", "ended");
-  await expect(popover.locator('[data-action="intro-replay"]')).toBeVisible();
-  await expect(popover.locator('[data-action="intro-close"]')).toBeVisible();
+  await expect(popover).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(playBtn).toBeFocused();
 
-  // Replay resets currentTime to 0 and keeps the popover open.
-  await popover.locator('[data-action="intro-replay"]').click();
-  await expect(popover).toBeVisible();
-  await expect(popover).toHaveAttribute("data-intro-state", "playing");
-  const timeAfterReplay = await video.evaluate((el: HTMLVideoElement) => el.currentTime);
-  expect(timeAfterReplay).toBeLessThan(1);
-
-  // Close dismisses the popover and stays on /.
+  // Skip, Escape and a click on the movie each go back too.
+  await playBtn.click();
   await popover.locator('[data-action="intro-close"]').click();
+  await expect(popover).toHaveCount(0);
+  await playBtn.click();
+  await expect(popover).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(popover).toHaveCount(0);
+  await playBtn.click();
+  await expect(popover).toBeVisible();
+  await page.mouse.click(40, 40);
   await expect(popover).toHaveCount(0);
   await expect(page).toHaveURL(/\/$/);
 });

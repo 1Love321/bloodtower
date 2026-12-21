@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { TEST_STORY } from "../../engine/loops/session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
-import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import { openDatabase } from "../db/client.ts";
 import { createSessionStore } from "../db/store.ts";
 import { createEventStore } from "../events/store.ts";
@@ -96,8 +96,7 @@ describe("CU/16 the Continue press through the session", () => {
       if (step.id === "starting-purse") await act(`spin-setup-${step.id}`, "spin");
       await act(`continue-setup-${step.id}`, "continue");
     }
-    await act("continue-begin", "continue");
-    for (const moment of OPENING_MOMENTS) await act(openingPromptId(moment), "continue");
+    await act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
     await act("menu-quit", "quit-story");
     const saved = store.getAutosave();
     if (!saved) throw new Error("No autosave.");

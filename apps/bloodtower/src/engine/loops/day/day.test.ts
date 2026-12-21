@@ -1,6 +1,6 @@
 import { eventRng } from "@dark-tower/rng";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { OPENING_MOMENTS, openingPromptId } from "../../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../../protocols/opening.ts";
 import { AUTO_ADVANCE_MS } from "../../../protocols/v2/views.ts";
 import { deserializeShellState, serializeShellState } from "../../../server/core/serialize.ts";
 import { gearRows, type MenuContext } from "../../../web/components/device/gearMenu.ts";
@@ -155,16 +155,9 @@ const setupThroughBegin = () => {
       kind: "press" as const,
       v: 1 as const,
       deviceId: "pad",
-      promptId: "continue-begin",
-      actionId: "continue",
+      promptId: OPENING_SKIP_PROMPT,
+      actionId: OPENING_SKIP_ACTION,
     },
-    ...OPENING_MOMENTS.map((momentId) => ({
-      kind: "press" as const,
-      v: 1 as const,
-      deviceId: "pad",
-      promptId: openingPromptId(momentId),
-      actionId: "continue" as const,
-    })),
   ];
   let state = initialShellState({ sessionId: "t", seed: "cue-test", stories: [TEST_STORY] });
   const towerCues: unknown[] = [];

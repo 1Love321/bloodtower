@@ -10,7 +10,7 @@ import { TOMB_TUNING } from "../../engine/loops/tomb/fixtures.ts";
 import { buildTomb } from "../../engine/loops/tomb/layout.ts";
 import { tombLoop } from "../../engine/loops/tomb/loop.ts";
 import { OUTCOME_COPY } from "../../engine/views/outcome.ts";
-import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import { openDatabase } from "../db/client.ts";
 import { createSessionStore } from "../db/store.ts";
 import { projectGameRecords } from "../events/gameStats.ts";
@@ -215,8 +215,7 @@ const realGame = async (
     if (step.id === "starting-purse") await game.act(`spin-setup-${step.id}`, "spin");
     await game.act(`continue-setup-${step.id}`, "continue");
   }
-  await game.act("continue-begin", "continue");
-  for (const moment of OPENING_MOMENTS) await game.act(openingPromptId(moment), "continue");
+  await game.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
   // Pass chapter 1's opening card.
   await game.tick(4_000);
   return game;

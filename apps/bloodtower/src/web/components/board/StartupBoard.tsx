@@ -7,6 +7,7 @@ import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import {
   baseBoardSteps,
   CORNER_QR_SCREENS,
+  claimAsk,
   claimCount,
   doorFrame,
   EMPTY_GAMES_LINE,
@@ -44,7 +45,6 @@ export const STARTUP_VISUAL_STATES = [
   "game-settings",
   "claim-heroes",
   "setup",
-  "begin",
   "piece-check",
   "session",
   "session-over",
@@ -278,11 +278,12 @@ function SettingsPanel({ view }: { view: BoardView }) {
 
 function ClaimPanel({ view }: { view: BoardView }) {
   const join = joinFromBoard(view);
+  const ask = claimAsk(view);
   return (
-    <div data-startup-panel="claim-heroes">
+    <div data-startup-panel="claim-heroes" data-party-full={ask.left === 0 ? "true" : "false"}>
       <p className="bt-kicker">The party</p>
-      <h1 className="bt-startup-title">Party Join</h1>
-      <p className="bt-startup-progress" data-claim-count="">
+      <h1 className="bt-startup-title">{ask.title}</h1>
+      <p className="bt-startup-progress" data-claim-count="" data-claim-left={ask.left}>
         {claimCount(view)}
       </p>
       {join ? <JoinBlock code={join.code} url={join.url} large /> : null}
@@ -309,19 +310,6 @@ function SetupPanel({ view }: { view: BoardView }) {
       </p>
       <p className="bt-startup-cue">
         Set the pieces on the table. This screen does not draw the board or mark the heroes.
-      </p>
-    </div>
-  );
-}
-
-function BeginPanel() {
-  return (
-    <div data-startup-panel="begin">
-      <p className="bt-kicker">Ready</p>
-      <h1 className="bt-startup-title">Begin</h1>
-      <p className="bt-startup-cue">The table is set.</p>
-      <p className="bt-startup-cue">
-        Figures stand on the board. This screen does not mark them. An iPad presses Begin.
       </p>
     </div>
   );
@@ -858,7 +846,6 @@ function StartupPanel({ view }: { view: BoardView }) {
   if (view.screen === "game-settings") return <SettingsPanel view={view} />;
   if (view.screen === "claim-heroes") return <ClaimPanel view={view} />;
   if (view.screen === "setup") return <SetupPanel view={view} />;
-  if (view.screen === "begin") return <BeginPanel />;
   if (view.screen === "session") return <SessionPanel view={view} />;
   return <LinePanel kicker="The table" title="Blood Tower" line={publicLine(view)} />;
 }

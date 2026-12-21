@@ -10,7 +10,6 @@ import { copyToE2eArtifacts } from "./support/e2e-artifacts.ts";
 
 const HEROES = ["hero-a", "hero-b", "hero-c", "hero-d", "hero-e", "hero-f"] as const;
 const PARTY = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
-const OPENING_IDS = ["grey-stair.01", "grey-stair.02", "grey-stair.03", "grey-stair.04"] as const;
 const VIEWPORTS = [
   { width: 1920, height: 1080, label: "1920x1080" },
   { width: 3840, height: 2160, label: "3840x2160" },
@@ -251,18 +250,10 @@ test(
         "starting-purse",
       ]);
 
-      await expect(board.locator("main")).toHaveAttribute("data-screen", "begin");
-      await measure("begin");
-      await act(device, "continue-begin", "continue");
-
-      // Wait for each opening moment on the board before pressing it. A one-shot read of
-      // `data-moment` straight after `continue-begin` could still see the begin screen (the
-      // device acks before the board renders), end the loop early and leave the opening
-      // unpressed, so the waiting line never came (#791).
-      for (const id of OPENING_IDS) {
-        await expect(board.locator("main")).toHaveAttribute("data-moment", id, { timeout: 20_000 });
-        await act(device, `continue-opening-${id.replace(".", "-")}`, "continue");
-      }
+      await expect(board.locator("main")).toHaveAttribute("data-moment", "grey-stair.01", {
+        timeout: 20_000,
+      });
+      await act(device, "skip-opening", "skip");
       await expect(board.locator("main")).not.toHaveAttribute("data-moment", /.+/);
       await expect(board.locator("[data-play-waiting]")).toBeVisible({ timeout: 20_000 });
 
@@ -359,7 +350,6 @@ test(
           "claim-heroes",
           "setup:seals-and-skulls",
           "setup:place-heroes",
-          "begin",
           "tower-quiet",
           "session",
         ]) {

@@ -6,7 +6,7 @@ import { configureDayClock, ensureClock, setBuildingSkulls } from "../../engine/
 import { TEST_STORY } from "../../engine/loops/session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
 import { loggedPayloadSchema } from "../../protocols/hostLog.ts";
-import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import { openDatabase } from "../db/client.ts";
 import { createSessionStore } from "../db/store.ts";
 import { createEventStore } from "../events/store.ts";
@@ -75,8 +75,7 @@ describe("CU/03 EV-15 a skull with nowhere to land is a logged error", () => {
       if (step.id === "starting-purse") await act(`spin-setup-${step.id}`, "spin");
       await act(`continue-setup-${step.id}`, "continue");
     }
-    await act("continue-begin", "continue");
-    for (const moment of OPENING_MOMENTS) await act(openingPromptId(moment), "continue");
+    await act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
 
     // Kingdom N is all fallen and the die always says N, so the drop finds nothing twice.
     const play = session.state().play;

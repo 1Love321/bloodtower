@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { OPENING_MOMENTS, openingPromptId } from "../../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../../protocols/opening.ts";
 import type { PressEvent } from "../../events.ts";
 import { project } from "../../views/project.ts";
 import { recordBuildingDrop } from "../day/clock.ts";
@@ -77,10 +77,7 @@ const toPlay = (seed: string, track: "connect" | "without") => {
     if (setup.id === "starting-purse") state = step(state, press(`spin-setup-${setup.id}`, "spin"));
     state = step(state, press(`continue-setup-${setup.id}`, "continue"));
   }
-  state = step(state, press("continue-begin", "continue"));
-  for (const momentId of OPENING_MOMENTS) {
-    state = step(state, press(openingPromptId(momentId), "continue"));
-  }
+  state = step(state, press(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION));
   return state;
 };
 

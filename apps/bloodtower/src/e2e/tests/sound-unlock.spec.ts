@@ -21,6 +21,8 @@ declare global {
       contextState: AudioContextState | null;
       ambientPlaying: boolean;
       gains: { music: number; ambient: number; voice: number };
+      muted: boolean;
+      duck: number;
     };
   }
 }
@@ -260,6 +262,8 @@ test(
       await expect(page.locator('[data-screen="title"]')).toBeVisible();
 
       await test.step("one click unlocks and opens the board in this document", async () => {
+        // The sound switch is drawn once the page is live, so a click before it reaches nobody.
+        await expect(page.locator('[data-action="sound-toggle"]')).toBeVisible();
         await page.locator("[data-banner]").click({ position: { x: 8, y: 8 } });
         await expect(page).toHaveURL(/\/board$/);
         await expect(page.locator("main.bt-board")).toBeVisible();
@@ -314,11 +318,6 @@ test(
       });
 
       await test.step("play", async () => {
-        await expect((pad as Page).locator("main.bt-device")).toHaveAttribute(
-          "data-screen",
-          "begin",
-        );
-        await act(pad as Page, "continue-begin", "continue");
         await expect(page.locator("main.bt-board")).toHaveAttribute("data-screen", "play", {
           timeout: 20_000,
         });
@@ -429,6 +428,134 @@ test(
       await context.close().catch(() => undefined);
       if (restarted) await restarted.close();
       else await host.close().catch(() => undefined);
+    }
+  },
+);
+
+test(
+  "#1179 a browser that wants a gesture shows Start sound, and one click starts it",
+  { tag: "@desktop-only" },
+  async ({ browserName: _browserName }, testInfo) => {
+    test.setTimeout(90_000);
+    const { baseURL, host } = await startAcceptanceHost(testInfo);
+    const strict = await chromium.launch({
+      args: ["--autoplay-policy=document-user-activation-required"],
+    });
+    try {
+      const context = await strict.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
+      await context.addInitScript(spyAudioContexts);
+      const page = await context.newPage();
+      // The page reads its own switch: an evaluate or a locator from here is a user activation, and
+      // would start the sound this test waits for.
+      await context.addInitScript(() => {
+        let frames = 0;
+        const look = () => {
+          const button = document.querySelector('[data-action="sound-toggle"]');
+          frames = button ? frames + 1 : 0;
+          if (!button || frames < 60) return void requestAnimationFrame(look);
+          const box = button.getBoundingClientRect();
+          const at = `${box.x + box.width / 2}|${box.y + box.height / 2}`;
+          console.debug(`bt:switch|${button.textContent}|${at}`);
+        };
+        requestAnimationFrame(look);
+      });
+      const problems: string[] = [];
+      page.on("console", (message) => {
+        if (message.type() === "error") problems.push(message.text());
+      });
+      const seen = page.waitForEvent("console", {
+        predicate: (message) => message.text().startsWith("bt:switch|"),
+        timeout: 30_000,
+      });
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+      const [, label, x, y] = (await seen).text().split("|");
+      expect(label).toBe("Start sound");
+      await page.mouse.click(Number(x), Number(y));
+      const toggle = page.locator('[data-action="sound-toggle"]');
+      await expect(toggle).toHaveText("Sound on");
+      await expect(page).toHaveURL(/\/$/);
+      await expectBed(page);
+      expect((await readBed(page)).count).toBe(1);
+      expect(problems).toEqual([]);
+    } finally {
+      await strict.close().catch(() => undefined);
+      await host.close();
+    }
+  },
+);
+
+test(
+  "#1179 a browser that allows it plays on a fresh load, and Sound off survives a return",
+  { tag: "@desktop-only" },
+  async ({ browserName: _browserName }, testInfo) => {
+    test.setTimeout(90_000);
+    const { baseURL, host } = await startAcceptanceHost(testInfo);
+    const open = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
+    try {
+      const context = await open.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
+      await context.addInitScript(spyAudioContexts);
+      const page = await context.newPage();
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+      const toggle = page.locator('[data-action="sound-toggle"]');
+      await expect(toggle).toHaveText("Sound on");
+      await expectBed(page);
+
+      await toggle.click();
+      await expect(toggle).toHaveText("Sound off");
+      expect(await page.evaluate(() => window.__btAudio?.muted)).toBe(true);
+
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await expect(toggle).toHaveText("Sound off");
+      // Off is quiet from the first moment: this page has not made a player.
+      expect((await readBed(page)).count).toBe(0);
+      await page.locator("[data-banner]").click({ position: { x: 8, y: 8 } });
+      await expect(page).toHaveURL(/\/board$/);
+      expect(await page.evaluate(() => window.__btAudio?.muted)).toBe(true);
+
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+      await toggle.click();
+      await expect(toggle).toHaveText("Sound on");
+      await expectBed(page);
+    } finally {
+      await open.close().catch(() => undefined);
+      await host.close();
+    }
+  },
+);
+
+test(
+  "#1179 the landing steps back for the intro and returns once, on the same player",
+  { tag: "@desktop-only" },
+  async ({ browserName: _browserName }, testInfo) => {
+    test.setTimeout(90_000);
+    const { baseURL, host } = await startAcceptanceHost(testInfo);
+    const open = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
+    try {
+      const context = await open.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
+      await context.addInitScript(spyAudioContexts);
+      // Headless Chromium has no H.264: the movie's own play is stubbed, its events are real.
+      await context.addInitScript(() => {
+        HTMLMediaElement.prototype.play = function play() {
+          this.dispatchEvent(new Event("play"));
+          return Promise.resolve();
+        };
+      });
+      const page = await context.newPage();
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+      await expectBed(page);
+      await page.locator('[data-action="intro-play"]').click();
+      await expect.poll(() => page.evaluate(() => window.__btAudio?.duck)).toBeLessThan(0.02);
+      await page.locator("[data-intro-popover] video").evaluate((el) => {
+        el.dispatchEvent(new Event("ended"));
+      });
+      await expect(page.locator("[data-intro-popover]")).toHaveCount(0);
+      await expect.poll(() => page.evaluate(() => window.__btAudio?.duck)).toBeGreaterThan(0.98);
+      const bed = await readBed(page);
+      expect(bed.count).toBe(1);
+      expect(bed.ambientPlaying).toBe(true);
+    } finally {
+      await open.close().catch(() => undefined);
+      await host.close();
     }
   },
 );

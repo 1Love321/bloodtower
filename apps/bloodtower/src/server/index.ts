@@ -97,8 +97,13 @@ console.log(
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
-    server
-      .close()
+    // Ctrl-C ends the night: the next start is a new one. Any other end resumes (#1195).
+    (signal === "SIGINT" ? server.endNight() : Promise.resolve())
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        log.error("night-end", message.trim() === "" ? "The night could not be ended." : message);
+      })
+      .then(() => server.close())
       .catch((error: unknown) => {
         const message = error instanceof Error ? error.message : String(error);
         log.error("host-close", message.trim() === "" ? "The host failed to close." : message);

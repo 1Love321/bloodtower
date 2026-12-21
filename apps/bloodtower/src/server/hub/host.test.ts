@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { PROTOCOL_VERSION, type ServerMessage, serverMessageSchema } from "bloodtower-protocols";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
-import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import { openDatabase } from "../db/client.ts";
 import { autosave } from "../db/schema.ts";
 import { createSessionStore } from "../db/store.ts";
@@ -414,7 +414,6 @@ const playToBegin = async (device: Device) => {
     if (!next) break;
     await press(device, next.promptId, "continue");
   }
-  await press(device, "continue-begin", "continue");
 };
 
 const waitForNewAutosave = async (databasePath: string) => {
@@ -709,10 +708,7 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
       if (!next) break;
       await pressAck(next.promptId, "continue");
     }
-    await pressAck("continue-begin", "continue");
-    for (const moment of OPENING_MOMENTS) {
-      await pressAck(openingPromptId(moment), "continue");
-    }
+    await pressAck(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
     while (waitFires.length > 0) waitFires.shift()?.();
     await until(device.inbox, device.log, () =>
       offered(device).some((action) => action.open && action.promptId.endsWith("-roll-done")),
@@ -899,10 +895,7 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
       if (!next) break;
       await pressAck(pad1, next.promptId, "continue");
     }
-    await pressAck(pad1, "continue-begin", "continue");
-    for (const moment of OPENING_MOMENTS) {
-      await pressAck(pad1, openingPromptId(moment), "continue");
-    }
+    await pressAck(pad1, OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
     // Dismiss chapter 1's auto-advancing card wait so the day 1 move roll is offered immediately.
     while (waitFires.length > 0) waitFires.shift()?.();
     await until(pad1.inbox, pad1.log, () =>

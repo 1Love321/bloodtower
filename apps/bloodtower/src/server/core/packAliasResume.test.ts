@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import { openDatabase } from "../db/client.ts";
 import { createSessionStore } from "../db/store.ts";
 import { createEventStore } from "../events/store.ts";
@@ -94,10 +94,7 @@ describe("test -> ruined-keep pack-id alias (#957)", () => {
       }
       await act(first, joined.deviceId, `continue-setup-${step.id}`, "continue");
     }
-    await act(first, joined.deviceId, "continue-begin", "continue");
-    for (const moment of OPENING_MOMENTS) {
-      await act(first, joined.deviceId, openingPromptId(moment), "continue");
-    }
+    await act(first, joined.deviceId, OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
 
     const autosave = store.getAutosave();
     expect(autosave?.packId).toBe("test");

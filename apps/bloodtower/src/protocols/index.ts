@@ -64,12 +64,15 @@ export {
 export { KEEPER_MOMENT_ID } from "./keeper.ts";
 export {
   isOpeningMomentId,
+  OPENING_HOLD_MS,
   OPENING_MOMENTS,
   OPENING_PLACEHOLDER,
+  OPENING_SKIP_ACTION,
+  OPENING_SKIP_PROMPT,
   type OpeningMomentId,
   openingActiveIndex,
   openingFinishedIndex,
-  openingPromptId,
+  openingWaitId,
 } from "./opening.ts";
 export {
   activeMillis,

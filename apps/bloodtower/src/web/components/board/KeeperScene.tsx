@@ -2,7 +2,7 @@
 
 import { type AvatarManifest, avatarManifestSchema } from "@asset-studio/formats";
 import { mouthFiles, TalkingAvatar } from "@asset-studio/player";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   readBoardCaptionsEnabled,
   shouldToggleBoardCaptionsFromKeyboard,
@@ -44,9 +44,12 @@ const FallbackCaption = ({ lineId, enabled }: { lineId: KeeperLineId; enabled: b
  */
 export function KeeperScene({
   keeperLine,
+  volume = 1,
   onLineEnded,
 }: {
   keeperLine: number;
+  /** The board's voice level, 0 with the sound off. */
+  volume?: number;
   onLineEnded?: (line: number) => void;
 }) {
   const [manifest, setManifest] = useState<AvatarManifest | null>(null);
@@ -74,6 +77,12 @@ export function KeeperScene({
       cancelled = true;
     };
   }, []);
+
+  // The avatar player makes its own audio element and has no level of its own.
+  useLayoutEffect(() => {
+    const element = plateRef.current?.querySelector("audio");
+    if (element) element.volume = Math.min(1, Math.max(0, volume));
+  });
 
   const toggleCaptions = useCallback(() => {
     setCaptionsEnabled((previous) => {

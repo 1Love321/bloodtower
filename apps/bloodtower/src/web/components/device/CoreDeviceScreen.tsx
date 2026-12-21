@@ -1,6 +1,12 @@
 "use client";
 
-import type { DeviceView, GearView, OfferedAction, PieceCheckView } from "bloodtower-protocols";
+import {
+  type DeviceView,
+  type GearView,
+  type OfferedAction,
+  OPENING_SKIP_PROMPT,
+  type PieceCheckView,
+} from "bloodtower-protocols";
 import { Fragment, useState } from "react";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { VOLUME_LINE } from "../../lib/volumeTest.ts";
@@ -32,7 +38,6 @@ export const DEVICE_VISUAL_STATES = [
   "game-settings",
   "claim-heroes",
   "setup",
-  "begin",
   "splash",
   "table-join",
   "base-board",
@@ -69,9 +74,8 @@ const SCREEN_TITLE: Record<string, string> = {
   "base-board": "Base board",
   "tower-choice": "The tower",
   "tower-wake": "The tower",
-  "claim-heroes": "Party Join",
+  "claim-heroes": "Who will you play?",
   setup: "Board setup",
-  begin: "Begin",
   "piece-check": "Piece check",
   play: "The move",
   pause: "Paused",
@@ -91,7 +95,6 @@ const STEP_CONTEXT: Record<string, string> = {
   "game-settings": "Game settings",
   "claim-heroes": "Party Join",
   setup: "Setup",
-  begin: "Begin",
   "piece-check": "Piece check",
   play: "Play",
   pause: "Paused",
@@ -947,6 +950,59 @@ const SLOT_POINT: Record<(typeof COMPASS_SLOTS)[number], { x: number; y: number 
   NW: { x: 17, y: 22 },
 };
 
+/** What this iPad may still do about the party: how many are missing, or how to change a pick. */
+const pickHelp = (left: number, party: number, mine: number): string => {
+  if (left > 0) {
+    if (party === 1) return "Choose the one hero who plays.";
+    return left === 1 ? "1 more hero to choose." : `${left} more heroes to choose.`;
+  }
+  if (mine === 1) return "The party is ready. Tap another hero to change yours.";
+  if (mine > 1) return "The party is ready. Put a hero back to change it.";
+  return "The party is ready.";
+};
+
+/** One hero's pick button. A button that can do nothing says why instead of only greying out. */
+function HeroPick({
+  hero,
+  live,
+  partyFull,
+  canSwap,
+  onHold,
+}: {
+  hero: DeviceView["heroes"][number];
+  live: boolean;
+  partyFull: boolean;
+  canSwap: boolean;
+  onHold: (heroId: string, action: "take" | "release" | "swap") => void;
+}) {
+  const yours = hero.claim === "yours";
+  const taken = hero.claim === "taken";
+  const swap = !yours && !taken && partyFull && canSwap;
+  const action = yours ? "release" : swap ? "swap" : "take";
+  const label = yours
+    ? `Put back ${hero.name}`
+    : taken
+      ? `${hero.name} is taken`
+      : swap
+        ? `Switch to ${hero.name}`
+        : `Pick ${hero.name}`;
+  return (
+    <button
+      type="button"
+      className={taken ? "bt-ghost bt-claim-taken mt-2" : "bt-secondary mt-2"}
+      data-hunter={hero.id}
+      data-action="take"
+      data-hold={action}
+      data-claim={hero.claim ?? "open"}
+      aria-pressed={yours}
+      disabled={!live || taken || (partyFull && !yours && !swap)}
+      onClick={() => onHold(hero.id, action)}
+    >
+      {label}
+    </button>
+  );
+}
+
 /** v2 device UI: text and icon controls. Place stills stay on the Story board. */
 export function CoreDeviceScreen({
   live: connected,
@@ -962,7 +1018,7 @@ export function CoreDeviceScreen({
   /** This page's keep-awake request (DEC-712), for the Menu's status row. */
   wake?: WakeStatus | undefined;
   onAct: (promptId: string, actionId: string, args?: Record<string, unknown>) => void;
-  onHold?: (heroId: string, action: "take" | "release") => void;
+  onHold?: (heroId: string, action: "take" | "release" | "swap") => void;
 }) {
   // A hint is on the Story board: this iPad keeps its prior screen, every control greyed (CU/09).
   const live = connected && !view.held;
@@ -1039,7 +1095,9 @@ export function CoreDeviceScreen({
   const renderAction = (action: OfferedAction) => {
     const icon = action.actionId === "walk" ? "" : iconFor(action.actionId);
     const connectChoice = body.some((row) => row.actionId === "play-without-tower");
-    const primary = !connectChoice || action.actionId === "tower-connect";
+    const primary = connectChoice
+      ? action.actionId === "tower-connect"
+      : action.promptId !== OPENING_SKIP_PROMPT;
     return (
       <button
         key={`${action.promptId}:${action.actionId}`}
@@ -1061,7 +1119,11 @@ export function CoreDeviceScreen({
       </button>
     );
   };
-  const showHold = picking || view.screen === "begin";
+  // The opening plays on the TV by itself (#1186): the iPad sends the eyes there, and can end it.
+  const opening =
+    view.screen === "play" && body.some((action) => action.promptId === OPENING_SKIP_PROMPT);
+  const pickParty = view.screen === "claim-heroes";
+  const mine = view.heroes.filter((hero) => hero.claim === "yours").length;
   // The starting-purse step offers Spin first, then Continue (CU/15): either names the step.
   const setupPrompt = view.actions.find(
     (action) =>
@@ -1226,7 +1288,11 @@ export function CoreDeviceScreen({
           className="text-2xl font-semibold text-[var(--bt-accent)]"
           hidden={ownHead || Boolean(outcome)}
         >
-          {onStats ? view.shows : (SCREEN_TITLE[view.screen] ?? view.screen)}
+          {onStats
+            ? view.shows
+            : opening
+              ? "The story begins"
+              : (SCREEN_TITLE[view.screen] ?? view.screen)}
         </h1>
         {/* @bt-visual-ignore: the error banner is an overlay on any look; it has its own code */}
         {errorBanner ? <DeviceErrorBanner {...errorBanner} /> : null}
@@ -1394,8 +1460,9 @@ export function CoreDeviceScreen({
               data-building={acting?.building ?? ""}
               data-inside={acting?.inside ? "true" : "false"}
               data-pick-status={picking ? view.shows : undefined}
+              data-opening={opening ? "true" : undefined}
             >
-              {view.shows}
+              {opening ? "Look up. The story is on the TV." : view.shows}
             </p>
             {view.table?.phase === "skull" ? (
               <p className="mt-2 text-lg" data-day-step="skull">
@@ -1404,9 +1471,9 @@ export function CoreDeviceScreen({
                   : "A skull falls. Where does it land?"}
               </p>
             ) : null}
-            {picking && view.screen === "claim-heroes" ? (
+            {pickParty ? (
               <p className="mt-2 text-[var(--bt-muted)]" data-pick-help="">
-                Who this iPad speaks for at the table
+                {pickHelp(party - seated, party, mine)}
               </p>
             ) : null}
             {savedContinue ? (
@@ -1480,29 +1547,15 @@ export function CoreDeviceScreen({
                     {line.text}
                   </p>
                 ))}
-                {onHold && showHold ? (
-                  <button
-                    type="button"
-                    className={
-                      hero.claim === "taken" ? "bt-ghost bt-claim-taken mt-2" : "bt-secondary mt-2"
-                    }
-                    data-hunter={hero.id}
-                    data-action="take"
-                    data-claim={hero.claim ?? "open"}
-                    aria-pressed={picking ? hero.claim === "yours" : undefined}
-                    disabled={
-                      !live ||
-                      hero.claim === "taken" ||
-                      (picking && partyFull && hero.claim !== "yours")
-                    }
-                    onClick={() => onHold(hero.id, hero.claim === "yours" ? "release" : "take")}
-                  >
-                    {picking
-                      ? `Pick ${hero.name}`
-                      : hero.claim === "taken"
-                        ? `${hero.name} claimed`
-                        : `Hold ${hero.name}`}
-                  </button>
+                {onHold && picking ? (
+                  <HeroPick
+                    hero={hero}
+                    live={live}
+                    partyFull={partyFull}
+                    // With one hero here and the party full, another hero takes its place.
+                    canSwap={pickParty && mine === 1}
+                    onHold={onHold}
+                  />
                 ) : null}
               </section>
             ))}
@@ -1619,19 +1672,6 @@ export function CoreDeviceScreen({
             ) : null}
             {scrolling.length > 0 ? (
               <div className="mt-6 flex flex-col gap-3">{scrolling.map(renderAction)}</div>
-            ) : null}
-            {view.screen === "setup" ? (
-              <div className="mt-6 flex flex-col gap-3">
-                <p data-begin-lock="">The setup steps are not done.</p>
-                <button
-                  type="button"
-                  className="bt-primary"
-                  data-prompt-id="continue-begin"
-                  disabled
-                >
-                  Begin
-                </button>
-              </div>
             ) : null}
           </>
         )}

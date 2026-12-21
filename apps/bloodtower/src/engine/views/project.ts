@@ -98,11 +98,7 @@ export function project(state: ViewState, audience: Audience): ProjectedView {
   const heroesOnDevice =
     state.screen === "claim-heroes" || rePick
       ? state.heroes
-      : state.screen === "begin"
-        ? state.heroes.filter(
-            (hero) => hero.deviceId === audience.deviceId || hero.deviceId === null,
-          )
-        : state.heroes.filter((hero) => hero.deviceId === audience.deviceId);
+      : state.heroes.filter((hero) => hero.deviceId === audience.deviceId);
 
   const claimFor = (deviceId: string | null): "open" | "yours" | "taken" => {
     if (deviceId === null) return "open";

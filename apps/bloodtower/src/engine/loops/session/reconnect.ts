@@ -20,12 +20,7 @@ export const TOWER_PICK_WITHOUT = "Go on without";
 
 /** The screen a tower-lost pause came from, or null when a game is not in a state that pauses. */
 export const pauseReturnOf = (state: ShellState): PauseReturn | null => {
-  if (
-    state.screen === "play" ||
-    state.screen === "setup" ||
-    state.screen === "begin" ||
-    state.screen === "piece-check"
-  ) {
+  if (state.screen === "play" || state.screen === "setup" || state.screen === "piece-check") {
     return state.screen;
   }
   return null;

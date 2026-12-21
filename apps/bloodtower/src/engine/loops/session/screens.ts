@@ -26,5 +26,4 @@ export const isSetupScreen = (screen: ShellScreen): screen is SetupScreen =>
   screen === "pick-story" ||
   screen === "game-settings" ||
   screen === "claim-heroes" ||
-  screen === "setup" ||
-  screen === "begin";
+  screen === "setup";

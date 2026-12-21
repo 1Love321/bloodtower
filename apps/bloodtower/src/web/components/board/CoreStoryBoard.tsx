@@ -433,7 +433,12 @@ export function CoreStoryBoard({
           <VirtuePanel table={table} />
         ) : null}
         {momentId && layer !== "place" ? (
-          <OpeningMoment key={momentId} momentId={momentId} village={Boolean(prologue)} />
+          <OpeningMoment
+            key={momentId}
+            momentId={momentId}
+            village={Boolean(prologue)}
+            voiceVolume={voiceVolume ?? 1}
+          />
         ) : null}
         {layer === "place" && place && !quest ? (
           <figure className="bt-place-still" data-place={place.building} data-still={place.stillId}>

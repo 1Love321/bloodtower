@@ -3122,8 +3122,19 @@
   text-align: center;
 }
 
-.bt-hero-card[data-held="true"] {
-  opacity: 0.45;
+/* The heroes who play are the lit ones; the rest step back once nobody is missing (#1182). */
+.bt-hero-card {
+  transition:
+    opacity 0.5s ease-out,
+    filter 0.5s ease-out;
+}
+.bt-hero-card[data-held="true"] [data-portrait-frame] {
+  outline: 3px solid #b8862f;
+  outline-offset: 3px;
+  box-shadow: 0 0 22px 4px rgb(184 134 47 / 0.75);
+}
+[data-party-full="true"] .bt-hero-card[data-held="false"] {
+  opacity: 0.4;
   filter: grayscale(1);
 }
 

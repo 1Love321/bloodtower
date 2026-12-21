@@ -27,7 +27,6 @@ const IPAD = { width: 768, height: 1024 } as const;
 const STORY_ID = "test";
 const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
-const OPENING_IDS = ["grey-stair-01", "grey-stair-02", "grey-stair-03", "grey-stair-04"] as const;
 const REPLACE_LINE = "This replaces the saved game. Are you sure?";
 
 // The board and the iPads do not depend on the project's viewport, so one project runs this.
@@ -136,8 +135,6 @@ const setupToBegin = async (pad: Page) => {
     if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
     await act(pad, `continue-setup-${id}`, "continue");
   }
-  await expect(deviceMain(pad)).toHaveAttribute("data-screen", "begin", { timeout: 20_000 });
-  await act(pad, "continue-begin", "continue");
 };
 
 /**
@@ -146,9 +143,7 @@ const setupToBegin = async (pad: Page) => {
  * play loop below never picks up the last opening Continue and clicks a button about to vanish.
  */
 const playThroughOpening = async (pad: Page) => {
-  for (const id of OPENING_IDS) {
-    await act(pad, `continue-opening-${id}`, "continue");
-  }
+  await act(pad, "skip-opening", "skip");
   await untilScreen(pad, "play");
 };
 

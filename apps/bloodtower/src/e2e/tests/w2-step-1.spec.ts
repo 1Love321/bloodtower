@@ -61,7 +61,7 @@ test("W2 landing shows an open Blood Tower banner and a Sound control", async ({
 
   const sound = page.locator('[data-action="sound"]');
   await expect(sound).toBeVisible();
-  await expect(sound).toHaveAccessibleName("Sound");
+  await expect(sound).toHaveAccessibleName("Levels");
   await expect(page.locator("[data-sound-dialog]")).toHaveCount(0);
   const quiet = await page.evaluate(() => {
     const made = (window as Window & { btContexts?: AudioContext[] }).btContexts ?? [];
@@ -71,7 +71,8 @@ test("W2 landing shows an open Blood Tower banner and a Sound control", async ({
     return { playing, running: made.some((context) => context.state === "running") };
   });
   expect(quiet.playing).toBe(false);
-  expect(quiet.running).toBe(false);
+  // The Mac at the TV may start its sound as the page opens (#1179); a touch screen never does.
+  if (project !== "desktop") expect(quiet.running).toBe(false);
 
   if (project === "desktop") {
     await page.keyboard.press("Tab");

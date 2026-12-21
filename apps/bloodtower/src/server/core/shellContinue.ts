@@ -55,6 +55,17 @@ const endsSittingReplay = (event: ShellEvent): boolean =>
   (event.actionId === "quit-story" ||
     (event.promptId === "session-done-confirm" && event.actionId === "done-for-tonight"));
 
+/** A save from when the opening waited for a press per moment: that press reads as the clock's end. */
+export const openingPressAsWait = (event: ShellEvent): ShellEvent =>
+  event.kind === "press" && event.promptId.startsWith("continue-opening-")
+    ? {
+        kind: "wait-end",
+        v: 1,
+        waitId: event.promptId.slice("continue-".length),
+        cause: "timeout",
+      }
+    : event;
+
 const applyShellEvents = (start: ShellState, events: readonly ShellEvent[]): ShellState => {
   let state = start;
   for (let i = 0; i < events.length; i += 1) {
@@ -140,7 +151,7 @@ const applyShellEvents = (start: ShellState, events: readonly ShellEvent[]): She
       if (state.screen === "piece-check") ensurePieceCheckOffers(state);
       continue;
     }
-    state = stepShell(state, event).state;
+    state = stepShell(state, openingPressAsWait(event)).state;
   }
   return state;
 };
@@ -212,7 +223,7 @@ export const continueShellFromCheckpoint = (
   return { state, versionChangedLogged };
 };
 
-export const LOBBY_RESUME = new Set(["game-settings", "claim-heroes", "setup", "begin"]);
+export const LOBBY_RESUME = new Set(["game-settings", "claim-heroes", "setup"]);
 
 /**
  * The state the last session left, when its Enter had finished and the evening had not ended.

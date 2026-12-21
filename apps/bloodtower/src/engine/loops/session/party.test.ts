@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OPENING_MOMENTS, openingPromptId } from "../../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../../protocols/opening.ts";
 import type { PressEvent } from "../../events.ts";
 import { project } from "../../views/project.ts";
 import { enterWithoutEvents } from "./enterKit.ts";
@@ -172,12 +172,9 @@ describe("party size and pick heroes", () => {
       if (step.id === "starting-purse") run([press(`spin-setup-${step.id}`, "spin")]);
       run([press(`continue-setup-${step.id}`, "continue")]);
     }
-    run([press("continue-begin", "continue")]);
     expect(current.screen).toBe("play");
     expect(current.play).toBeNull();
-    for (const momentId of OPENING_MOMENTS) {
-      run([press(openingPromptId(momentId), "continue")]);
-    }
+    run([press(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION)]);
     expect(current.play?.content.start.assignments).toEqual([
       { hero: "hero-a", kingdom: "N" },
       { hero: "hero-e", kingdom: "E" },

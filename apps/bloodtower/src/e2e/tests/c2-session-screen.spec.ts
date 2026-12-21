@@ -29,7 +29,6 @@ const IPAD = { width: 768, height: 1024 } as const;
 const STORY_ID = "test";
 const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
-const OPENING_IDS = ["grey-stair-01", "grey-stair-02", "grey-stair-03", "grey-stair-04"] as const;
 const REPLACE_LINE = "This replaces the saved game. Are you sure?";
 const JOIN_LINE = "Scan with each iPad. Then pick who this iPad speaks for at the table";
 
@@ -106,8 +105,8 @@ const joinedDevices = (databasePath: string): number =>
         .filter((row) => row.connected).length,
   );
 
-/** Pick story to Begin, the opening, then the first play screen. The iPad is past the sound step. */
-const playToBegin = async (pad: Page) => {
+/** Pick story, setup, the opening, then the first play screen. The iPad is past the sound step. */
+const playToStart = async (pad: Page) => {
   await act(pad, `continue-pick-story-${STORY_ID}`, "continue");
   await act(pad, "continue-game-settings", "continue");
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "claim-heroes");
@@ -118,14 +117,10 @@ const playToBegin = async (pad: Page) => {
     if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
     await act(pad, `continue-setup-${id}`, "continue");
   }
-  await expect(deviceMain(pad)).toHaveAttribute("data-screen", "begin", { timeout: 20_000 });
-  await act(pad, "continue-begin", "continue");
 };
 
 const playThroughOpening = async (pad: Page) => {
-  for (const id of OPENING_IDS) {
-    await act(pad, `continue-opening-${id}`, "continue");
-  }
+  await act(pad, "skip-opening", "skip");
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
 };
 
@@ -142,7 +137,7 @@ const playOneGame = async (pad: Page, track: "connect" | "without") => {
   if (track === "connect") await enterWithTowerKeepSound(pad);
   else await enterWithoutTowerKeepSound(pad);
   await setSoundAndKeep(pad);
-  await playToBegin(pad);
+  await playToStart(pad);
   await playThroughOpening(pad);
   await quitGame(pad);
 };
@@ -176,7 +171,7 @@ test("connect track: the session screen, its confirms, Done for tonight, and a n
     contexts.push(pad.context);
     await enterWithTowerKeepSound(pad.page);
     await setSoundAndKeep(pad.page);
-    await playToBegin(pad.page);
+    await playToStart(pad.page);
     await playThroughOpening(pad.page);
     await expect(deviceMain(pad.page).locator("[data-roster]")).toBeVisible({ timeout: 20_000 });
     before = await readStatus(pad.page);
@@ -324,7 +319,7 @@ test("connect track: the session screen, its confirms, Done for tonight, and a n
   }
 });
 
-test("without the tower: two games newest first, New game replaces the save only at Begin, all iPads dropped (EV-01, 04, 07, 09, 12, 15)", async ({
+test("without the tower: two games newest first, New game replaces the save only when the story starts, all iPads dropped (EV-01, 04, 07, 09, 12, 15)", async ({
   browser,
 }, testInfo) => {
   test.setTimeout(300_000);
@@ -353,7 +348,7 @@ test("without the tower: two games newest first, New game replaces the save only
     ]);
     await expect(deviceMain(padB.page)).toHaveAttribute("data-screen", "session");
 
-    // EV-04: Yes goes to Pick story, Continue is gone, the old row stays until Begin.
+    // EV-04: Yes goes to Pick story, Continue is gone, the old row stays until the story starts.
     await act(padA.page, "session-new-game", "new-game");
     await act(padA.page, "session-new-confirm", "new-game");
     await expect(deviceMain(padA.page)).toHaveAttribute("data-screen", "pick-story");
@@ -368,11 +363,10 @@ test("without the tower: two games newest first, New game replaces the save only
         timeout: 20_000,
       });
       if (id === "starting-purse") await act(padA.page, "spin-setup-starting-purse", "spin");
+      // The last Done starts the story, and the new game's save with it.
+      expect(autosaveGameId(databasePath)).toBe(firstGame);
       await act(padA.page, `continue-setup-${id}`, "continue");
     }
-    await expect(deviceMain(padA.page)).toHaveAttribute("data-screen", "begin");
-    expect(autosaveGameId(databasePath)).toBe(firstGame);
-    await act(padA.page, "continue-begin", "continue");
     await expect.poll(() => autosaveGameId(databasePath)).not.toBe(firstGame);
     await playThroughOpening(padA.page);
     await quitGame(padA.page);
@@ -477,7 +471,7 @@ test("a restart during play: Pick story with Continue above the stories, no Ente
     contexts.push(pad.context);
     await enterWithoutTowerKeepSound(pad.page);
     await setSoundAndKeep(pad.page);
-    await playToBegin(pad.page);
+    await playToStart(pad.page);
     await playThroughOpening(pad.page);
     await expect(deviceMain(pad.page).locator("[data-roster]")).toBeVisible({ timeout: 20_000 });
     before = await readStatus(pad.page);
@@ -576,7 +570,7 @@ test("Tower lost: New game runs the tower block before Pick story (EV-08, EV-13,
     await act(pad.page, "play-without-tower", "play-without-tower");
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "pick-story");
     // Choosing to play without the tower clears the link: after the next game the line says so.
-    await playToBegin(pad.page);
+    await playToStart(pad.page);
     await playThroughOpening(pad.page);
     await quitGame(pad.page);
     await expect(boardMain(board.page).locator("[data-session-row='tower']")).toHaveText(

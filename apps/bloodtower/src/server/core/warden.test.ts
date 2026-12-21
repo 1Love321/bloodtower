@@ -10,7 +10,7 @@ import { initialShellState, type ShellState } from "../../engine/loops/session/s
 import { refreshOffersAfterRestore, stepShell } from "../../engine/loops/session/stepShell.ts";
 import { projectShellView } from "../../engine/loops/session/view.ts";
 import { project } from "../../engine/views/project.ts";
-import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
+import { OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import { FIXTURE_PACKS_DIR } from "../pack/fixture.ts";
 import { loadStoryCatalog } from "./loadStories.ts";
 import { deserializeShellState, serializeShellState } from "./serialize.ts";
@@ -89,8 +89,7 @@ const toDayOne = (markers: string): ShellState => {
     if (setup.id === "starting-purse") state = press(state, `spin-setup-${setup.id}`);
     state = press(state, `continue-setup-${setup.id}`);
   }
-  state = press(state, "continue-begin");
-  for (const moment of OPENING_MOMENTS) state = press(state, openingPromptId(moment));
+  state = press(state, OPENING_SKIP_PROMPT);
   return endWaits(press(endWaits(state), "day-1-roll-done"));
 };
 

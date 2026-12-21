@@ -12,7 +12,7 @@ import {
 import { ensureQuests } from "../../engine/loops/quest/store.ts";
 import { TEST_STORY } from "../../engine/loops/session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
-import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import { openDatabase } from "../db/client.ts";
 import { createSessionStore } from "../db/store.ts";
 import {
@@ -174,9 +174,8 @@ const startGame = async (
     await pad.act(`continue-setup-${step.id}`, "continue");
   }
   await hooks.beforeBegin?.(pad);
-  await pad.act("continue-begin", "continue");
   await hooks.afterBegin?.(pad);
-  for (const moment of OPENING_MOMENTS) await pad.act(openingPromptId(moment), "continue");
+  await pad.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
   return pad;
 };
 
@@ -429,8 +428,7 @@ describe("the game's record, written once per outcome (C3/10)", () => {
       if (step.id === "starting-purse") await pad.act(`spin-setup-${step.id}`, "spin");
       await pad.act(`continue-setup-${step.id}`, "continue");
     }
-    await pad.act("continue-begin", "continue");
-    for (const moment of OPENING_MOMENTS) await pad.act(openingPromptId(moment), "continue");
+    await pad.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
     armChapters(session, "win");
     await playOn(session, pad, () => session.state().games.length === 2 && ended(session));
     const records = projectGameRecords(store);
@@ -544,8 +542,7 @@ const startGame2 = async (session: CoreSession, pad: Pad): Promise<Pad> => {
     if (step.id === "starting-purse") await pad.act(`spin-setup-${step.id}`, "spin");
     await pad.act(`continue-setup-${step.id}`, "continue");
   }
-  await pad.act("continue-begin", "continue");
-  for (const moment of OPENING_MOMENTS) await pad.act(openingPromptId(moment), "continue");
+  await pad.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
   return pad;
 };
 
@@ -719,8 +716,7 @@ describe("the finished game's record and screens (C3/10 EV-15, EV-20)", () => {
         if (step.id === "starting-purse") await pad.act(`spin-setup-${step.id}`, "spin");
         await pad.act(`continue-setup-${step.id}`, "continue");
       }
-      await pad.act("continue-begin", "continue");
-      for (const moment of OPENING_MOMENTS) await pad.act(openingPromptId(moment), "continue");
+      await pad.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
       expect(session.state().screen).toBe("play");
       capture();
       armChapters(session, "win");

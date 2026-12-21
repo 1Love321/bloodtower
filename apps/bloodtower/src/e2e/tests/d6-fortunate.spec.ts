@@ -23,7 +23,6 @@ const FOUR = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
 const PORTRAIT = { viewport: { width: 768, height: 1024 }, hasTouch: true as const };
 const BOARD_SIZE = { width: 1920, height: 1080 };
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
-const OPENING_IDS = ["grey-stair.01", "grey-stair.02", "grey-stair.03", "grey-stair.04"] as const;
 const CITADEL = "N-radiant-mountains";
 const SEED = `d6~test-event:none~test-virtue-ids:hero-a=fortunate~test-skulls:${CITADEL}=1~test-hp:hero-a=4/12,hero-b=4/12,hero-c=4/12,hero-d=4/12~test-gold:hero-a=40,hero-b=0,hero-c=0,hero-d=0~test-at:${CITADEL}~test-seat-together`;
 
@@ -66,10 +65,7 @@ test.describe("D6 Fortunate's free pick", { tag: "@ipad-only" }, () => {
         if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
         await act(pad, `continue-setup-${id}`, "continue");
       }
-      await act(pad, "continue-begin", "continue");
-      for (const id of OPENING_IDS) {
-        await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
-      }
+      await act(pad, "skip-opening", "skip");
       await passChapterCard(pad, session.waitClock);
       await actByAction(pad, "continue");
       await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });

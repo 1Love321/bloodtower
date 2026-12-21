@@ -32,7 +32,7 @@ export const heroHoldEventV1 = z.object({
   v: z.literal(1),
   deviceId: z.string().min(1),
   heroId: z.string().min(1),
-  action: z.enum(["take", "release"]),
+  action: z.enum(["take", "release", "swap"]),
 });
 
 export const focusStoryEventV1 = z.object({

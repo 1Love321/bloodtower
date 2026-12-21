@@ -29,7 +29,7 @@ export const SUPPORTED_CHECKPOINT_VERSIONS: readonly string[] = [SHELL_ENGINE_VE
 export type PauseCause = "disconnect" | "tower-lost";
 
 /** The screen a tower-lost pause came from: Reconnect and Go on without return to it (DEC-711). */
-export type PauseReturn = "play" | "setup" | "begin" | "piece-check";
+export type PauseReturn = "play" | "setup" | "piece-check";
 
 /**
  * A Reconnect running after a tower was lost mid-game (DEC-301): the connect, then the tower check
@@ -171,7 +171,7 @@ export type ShellState = {
    */
   purseCue: number;
   /**
-   * Opening moment index after Begin. `-1` before Begin, `OPENING_MOMENTS.length` once
+   * Opening moment index. `-1` before the story starts, `OPENING_MOMENTS.length` once
    * Continue has left the last moment. A checkpoint keeps this so Continue can resume it.
    */
   openingIndex: number;

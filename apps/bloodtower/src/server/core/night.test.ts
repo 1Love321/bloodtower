@@ -1,0 +1,203 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { TEST_STORY } from "../../engine/loops/session/pack.ts";
+import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
+import { openDatabase } from "../db/client.ts";
+import { createSessionStore } from "../db/store.ts";
+import { createEventStore } from "../events/store.ts";
+import { createHostLogger } from "../log/hostLog.ts";
+import { stepClock } from "../timing/clock.ts";
+import { createMockTower } from "../tower/mock.ts";
+import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
+import { type CoreSession, createCoreSession } from "./session.ts";
+
+// #1195, the clean stop: a night someone ended on purpose is over, and the next start asks
+// everything again. A night that crashed carries on.
+
+const dirs: string[] = [];
+const closers: Array<() => void> = [];
+afterEach(() => {
+  for (const close of closers.splice(0)) close();
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+const HEROES = ["hero-a", "hero-b", "hero-c", "hero-d"];
+
+/** One database, and one host process on it for each `boot`. */
+const table = () => {
+  const dir = mkdtempSync(join(tmpdir(), "bloodtower-night-"));
+  dirs.push(dir);
+  const opened = openDatabase(join(dir, "session.sqlite"));
+  closers.push(() => opened.close());
+  const store = createEventStore(opened.db);
+  const sessions = createSessionStore(opened.db);
+  const log = createHostLogger({ dataDir: dir, mirror: false });
+  let count = 0;
+  const boot = async () => {
+    count += 1;
+    const sessionId = `session-${count}`;
+    sessions.saveRoster({
+      sessionId,
+      packId: "test",
+      packVersion: "0.1.0",
+      startedWall: "2026-12-21T00:00:00.000Z",
+      joinCode: "000000",
+      devices: [],
+      holdings: [],
+    });
+    const session = createCoreSession({
+      sessionId,
+      seed: `seed-${count}`,
+      stories: [TEST_STORY],
+      playContent: PROVING_GROUNDS_PLAY,
+      packVersion: "0.1.0",
+      store,
+      tower: bloodtowerTowerFromMock(createMockTower({ log })),
+      clock: stepClock(),
+      log,
+      onChange: () => {},
+      graceMs: 10,
+    });
+    await session.whenIdle();
+    // As the host does on every start.
+    const saved = store.getAutosave();
+    if (saved) session.rememberAutosave({ gameId: saved.gameId, packId: saved.packId, day: 1 });
+    const resumed = await session.resumeSession();
+    await session.whenIdle();
+    return { session, resumed };
+  };
+  return { boot, store };
+};
+
+const sit = async (session: CoreSession) => {
+  const joined = session.join({ joinCode: "000000", formFactor: "ipad" });
+  await session.whenIdle();
+  if (!joined.ok) throw new Error("join refused");
+  const act = async (promptId: string, actionId: string, args: Record<string, unknown> = {}) => {
+    session.act(joined.deviceId, promptId, actionId, args);
+    await session.whenIdle();
+  };
+  const pressOpen = async (match: (promptId: string) => boolean) => {
+    const offer = session.state().offered.find((row) => row.open && match(row.promptId));
+    if (!offer) throw new Error("no such offer");
+    await act(offer.promptId, offer.actionId);
+  };
+  return { act, pressOpen };
+};
+type Seat = Awaited<ReturnType<typeof sit>>;
+
+const enter = async ({ act }: Seat) => {
+  await act("base-board-done", "board-set-up");
+  await act("play-without-tower", "play-without-tower");
+};
+
+const toDayOne = async (session: CoreSession, { act }: Seat) => {
+  await act("continue-pick-story-test", "continue");
+  await act("continue-game-settings", "continue");
+  for (const heroId of HEROES) await act("hero-hold", "take", { heroId });
+  await act("continue-claim-heroes", "continue");
+  for (const step of session.state().setupSteps) {
+    if (step.id === "starting-purse") await act(`spin-setup-${step.id}`, "spin");
+    await act(`continue-setup-${step.id}`, "continue");
+  }
+};
+
+const places = (session: CoreSession) =>
+  session.state().play?.groups.map((group) => [group.heroIds.join("+"), group.spaceId]);
+
+/** Night one: a game under way, one hero out of the citadel. */
+const nightOne = async (session: CoreSession) => {
+  const seat = await sit(session);
+  await enter(seat);
+  await toDayOne(session, seat);
+  await seat.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
+  await seat.pressOpen((id) => id.endsWith("-roll-done"));
+  const walk = session.state().offered.find((row) => row.open && row.actionId === "walk");
+  if (!walk) throw new Error("no walk offered");
+  await seat.act(walk.promptId, "walk");
+  return seat;
+};
+
+describe("the end of a night (#1195)", () => {
+  it("after a clean stop the next start begins at the join with nothing chosen", async () => {
+    const { boot } = table();
+    const first = await boot();
+    await nightOne(first.session);
+    await first.session.endNight();
+
+    const second = await boot();
+    expect(second.resumed).toBe(false);
+    const state = second.session.state();
+    expect(state.screen).toBe("table-join");
+    expect(state.towerChoice).toBe("undecided");
+    expect(state.settingValues).toEqual({});
+    expect(Object.values(state.holdings).every((pad) => pad === null)).toBe(true);
+    // The unfinished game is still there to go on with.
+    expect(state.autosave).not.toBeNull();
+  });
+
+  it("a crash carries on where the table was", async () => {
+    const { boot } = table();
+    const first = await boot();
+    await nightOne(first.session);
+
+    const second = await boot();
+    expect(second.resumed).toBe(true);
+    expect(second.session.state().towerChoice).toBe("without");
+    expect(second.session.state().screen).not.toBe("table-join");
+  });
+
+  it("the next night's Continue brings the game back as it was left", async () => {
+    const { boot } = table();
+    const first = await boot();
+    await nightOne(first.session);
+    const left = places(first.session);
+    const day = first.session.state().play?.dayNumber;
+    await first.session.endNight();
+
+    const second = await boot();
+    const seat = await sit(second.session);
+    await enter(seat);
+    await seat.act("continue-saved-game", "continue");
+    expect(places(second.session)).toEqual(left);
+    expect(second.session.state().play?.dayNumber).toBe(day);
+  });
+
+  it("a new game on the next night is its own game, with its own log", async () => {
+    const { boot, store } = table();
+    const first = await boot();
+    await nightOne(first.session);
+    const old = first.session.state().autosave?.gameId;
+    await first.session.endNight();
+    const oldRows = store.listEvents(old ?? "").length;
+
+    const second = await boot();
+    const seat = await sit(second.session);
+    await enter(seat);
+    await toDayOne(second.session, seat);
+    expect(second.session.state().autosave?.gameId).not.toBe(old);
+    expect(store.listEvents(old ?? "")).toHaveLength(oldRows);
+  });
+
+  it("a stop during the opening is a stop, and a crash during it goes on from the same moment", async () => {
+    for (const clean of [true, false]) {
+      const { boot } = table();
+      const first = await boot();
+      const seat = await sit(first.session);
+      await enter(seat);
+      await toDayOne(first.session, seat);
+      expect(first.session.state().openingIndex).toBe(0);
+      if (clean) await first.session.endNight();
+      const second = await boot();
+      expect(second.resumed).toBe(!clean);
+      if (clean) continue;
+      const again = await sit(second.session);
+      await again.act("continue-saved-game", "continue");
+      expect(second.session.state().openingIndex).toBe(0);
+      expect(second.session.state().play).toBeNull();
+    }
+  });
+});

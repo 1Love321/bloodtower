@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { TEST_STORY } from "../../engine/loops/session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
-import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import { openDatabase } from "../db/client.ts";
 import { createSessionStore } from "../db/store.ts";
 import { createEventStore, type EventStore } from "../events/store.ts";
@@ -151,8 +151,7 @@ describe("CU17 CoreSession acked tracking", () => {
       if (step.id === "starting-purse") await act1(`spin-setup-${step.id}`, "spin");
       await act1(`continue-setup-${step.id}`, "continue");
     }
-    await act1("continue-begin", "continue");
-    for (const moment of OPENING_MOMENTS) await act1(openingPromptId(moment), "continue");
+    await act1(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
     const roll = session
       .projectDevice(pad1.deviceId)
       .actions.find((action) => action.open && action.promptId.endsWith("-roll-done"));

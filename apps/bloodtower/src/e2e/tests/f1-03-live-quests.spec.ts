@@ -32,7 +32,6 @@ const HERO = "hero-a";
 const PORTRAIT = { viewport: { width: 768, height: 1024 }, hasTouch: true as const };
 const BOARD_SIZE = { width: 1920, height: 1080 };
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
-const OPENING_IDS = ["grey-stair.01", "grey-stair.02", "grey-stair.03", "grey-stair.04"] as const;
 const START = "N-radiant-mountains";
 const VILLAGE = "N-egans-end";
 // The Herald's options, found by option id (DEC-949), so pack copy edits don't break this spec.
@@ -97,10 +96,7 @@ const startGame = async (pad: Page, board: Page) => {
     if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
     await act(pad, `continue-setup-${id}`, "continue");
   }
-  await act(pad, "continue-begin", "continue");
-  for (const id of OPENING_IDS) {
-    await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
-  }
+  await act(pad, "skip-opening", "skip");
   await actByAction(pad, "continue");
   await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
 };

@@ -8,6 +8,8 @@ import { type AudioFile, SIGNATURE } from "./tracks.ts";
 
 /** The bed gives way to the tower in about half a second. */
 const DUCK_TIME_CONSTANT = 0.12;
+/** The sound switch answers at once, with no click in the speakers. */
+const MUTE_TIME_CONSTANT = 0.03;
 
 /** Test clip per slider: the bed for ambient, motif-soft for music, motif-sting for voice (R3-UI-03). */
 export const TEST_CLIPS: Record<Channel, { file: AudioFile; seconds: number }> = {
@@ -20,6 +22,10 @@ export interface BtAudioHook {
   readonly contextState: AudioContextState | null;
   readonly ambientPlaying: boolean;
   readonly gains: Levels;
+  /** The landing's sound switch is off. */
+  readonly muted: boolean;
+  /** How much of the mix gets through, 0 to 1. The intro movie takes it to 0. */
+  readonly duck: number;
 }
 
 declare global {
@@ -29,9 +35,10 @@ declare global {
 }
 
 /**
- * The Mac board's audio (R3-UI-03, R3-UI-60, R3-UI-64). The context is made on the first
- * click or keypress, because browsers only allow audio after a gesture. One instance lives
- * from the landing page onto the Story board. Devices never create one.
+ * The Mac board's audio (R3-UI-03, R3-UI-60, R3-UI-64). The page tries to start it as it opens
+ * (#1179); a browser that wants a gesture first leaves the context suspended, and the next click
+ * or key resumes it. One instance lives from the landing page onto the Story board. Devices
+ * never create one.
  */
 export class BoardAudio {
   private context: AudioContext | null = null;
@@ -41,6 +48,10 @@ export class BoardAudio {
   /** Every channel feeds this one gain, so the tower's sound can duck all of them (R3-UI-60). */
   private duck: GainNode | null = null;
   private duckTarget = 1;
+  /** The landing's sound switch, after everything else, so off is silence for every channel. */
+  private master: GainNode | null = null;
+  private muted = false;
+  private stateListener: (() => void) | null = null;
   private buffers = new Map<string, Promise<AudioBuffer>>();
   private mixer: LayerMixer | null = null;
   private pending: Layers | null = null;
@@ -59,6 +70,14 @@ export class BoardAudio {
   /** True once the context exists and is playing. */
   get running(): boolean {
     return this.context?.state === "running";
+  }
+
+  get duckValue(): number {
+    return this.duck?.gain.value ?? this.duckTarget;
+  }
+
+  get isMuted(): boolean {
+    return this.muted;
   }
 
   /** The live context state, or null before the first gesture creates one. */
@@ -91,8 +110,23 @@ export class BoardAudio {
    * activation, so the context can start suspended; a later call resumes it.
    */
   unlock(): void {
+    this.start(reportAudioStartRefused);
+  }
+
+  /**
+   * Starts without a gesture, as a page opens. A browser may refuse, which is expected and not an
+   * error: the context waits suspended, the landing offers "Start sound", and {@link unlock} resumes
+   * it.
+   */
+  tryStart(): void {
+    this.start((error) => {
+      console.debug("[bloodtower] audio waits for a click or key", error);
+    });
+  }
+
+  private start(refused: (error: unknown) => void): void {
     if (this.context) {
-      this.resume();
+      this.resume(refused);
       return;
     }
     const Context =
@@ -103,15 +137,20 @@ export class BoardAudio {
     this.context = context;
     const duck = context.createGain();
     duck.gain.value = this.duckTarget;
-    duck.connect(context.destination);
+    const master = context.createGain();
+    master.gain.value = this.muted ? 0 : 1;
+    master.connect(context.destination);
+    this.master = master;
+    duck.connect(master);
     this.duck = duck;
+    context.onstatechange = () => this.stateListener?.();
     for (const channel of CHANNELS) {
       const gain = context.createGain();
       gain.gain.value = levelToGain(this.levels[channel]);
       gain.connect(duck);
       this.gains.set(channel, gain);
     }
-    this.resume();
+    this.resume(refused);
     this.mixer = new LayerMixer(this.backend(context));
     if (!this.pending) {
       this.pending = pickLayers({ screen: "splash", packId: null, visual: false });
@@ -133,12 +172,22 @@ export class BoardAudio {
     return true;
   }
 
-  private resume(): void {
+  private resume(refused: (error: unknown) => void = reportAudioStartRefused): void {
     const context = this.context;
     if (!context || context.state === "running") return;
-    context.resume().catch((error: unknown) => {
-      reportAudioStartRefused(error);
-    });
+    context.resume().catch(refused);
+  }
+
+  /** Turns everything off or on. The levels keep their values. Held until the context exists. */
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (!this.context || !this.master) return;
+    this.master.gain.setTargetAtTime(muted ? 0 : 1, this.context.currentTime, MUTE_TIME_CONSTANT);
+  }
+
+  /** Told each time the context starts, stops or is made. One listener: the page's provider. */
+  onState(listener: (() => void) | null): void {
+    this.stateListener = listener;
   }
 
   setLevels(levels: Levels): void {
@@ -282,6 +331,12 @@ export const installBtAudioHook = (audio: BoardAudio): void => {
     },
     get gains() {
       return audio.gainValues();
+    },
+    get muted() {
+      return audio.isMuted;
+    },
+    get duck() {
+      return audio.duckValue;
     },
   };
 };

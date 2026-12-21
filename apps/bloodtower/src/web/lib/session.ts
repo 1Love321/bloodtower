@@ -74,7 +74,7 @@ type HelloPayload = ReturnType<typeof storyboardHello> | ReturnType<typeof devic
 
 export interface SessionClient {
   sendAct: (promptId: string, actionId: string, args?: Record<string, unknown>) => boolean;
-  sendHold: (heroId: string, action: "take" | "release") => boolean;
+  sendHold: (heroId: string, action: "take" | "release" | "swap") => boolean;
   sendFocusStory: (storyId: string) => boolean;
   sendSetting: (settingId: string, optionId: string) => boolean;
   sendNarrationEnded: (lineId: string) => boolean;

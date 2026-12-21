@@ -83,6 +83,8 @@ export interface SessionHost {
   port: number;
   joinCode: string;
   close: () => Promise<void>;
+  /** Someone stopped the server on purpose: the next start is a new night, not a resume (#1195). */
+  endNight: () => Promise<void>;
   /** The session rows. Not an HTTP route. */
   loadRun: () => StoredRun;
   /** Publish the tower snapshot when it has changed since the last broadcast. */
@@ -861,6 +863,7 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
     },
     syncTower,
     applyTestSeed: (markers) => engine.applyTestSeed(markers),
+    endNight: () => engine.endNight(),
     close: () => {
       if (closingPromise) return closingPromise;
       closing = true;

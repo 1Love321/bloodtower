@@ -6,7 +6,7 @@ import { openChapterWait, tryChapters } from "../../engine/loops/chapter/chapter
 import { type PlayState, TEST_SEAT_TOGETHER } from "../../engine/loops/chapter/playState.ts";
 import { ensureQuests } from "../../engine/loops/quest/store.ts";
 import { projectShellView } from "../../engine/loops/session/view.ts";
-import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import { openDatabase } from "../db/client.ts";
 import { createSessionStore } from "../db/store.ts";
 import { createEventStore } from "../events/store.ts";
@@ -112,8 +112,7 @@ const hostGame = async (name: string): Promise<Game> => {
     if (step.id === "starting-purse") await act(`spin-setup-${step.id}`, "spin");
     await act(`continue-setup-${step.id}`, "continue");
   }
-  await act("continue-begin", "continue");
-  for (const moment of OPENING_MOMENTS) await act(openingPromptId(moment), "continue");
+  await act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
 
   const restart = async () => {
     const autosave = store.getAutosave();

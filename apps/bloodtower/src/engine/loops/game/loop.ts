@@ -1,7 +1,10 @@
 import {
+  OPENING_HOLD_MS,
   OPENING_MOMENTS,
+  OPENING_SKIP_ACTION,
+  OPENING_SKIP_PROMPT,
   openingActiveIndex,
-  openingPromptId,
+  openingWaitId,
 } from "../../../protocols/opening.ts";
 import { AUTO_ADVANCE_MS } from "../../../protocols/v2/views.ts";
 import type { LoopDefinition } from "../../loop/types.ts";
@@ -31,6 +34,7 @@ import {
   requestTowerCommand,
   shellState,
 } from "../session/shellRef.ts";
+import type { ShellState } from "../session/state.ts";
 import { type GameEnd, gameEndFrom } from "./end.ts";
 import { outcomeLineId } from "./outcomeLine.ts";
 import {
@@ -88,7 +92,6 @@ export type GameLocal = {
     | "game-settings"
     | "claim-heroes"
     | "setup"
-    | "begin"
     | "play"
     | "outcome"
     | "done";
@@ -275,23 +278,8 @@ const offerContinueOrBack = (
     local.awaitingPress = true;
     return;
   }
-  if (shell.screen === "begin") {
-    if (!allHeroesHeld(shell)) {
-      local.awaitingPress = false;
-      return;
-    }
-    offer("continue-begin", "continue");
-    offer("back-begin", "back");
-    local.awaitingPress = true;
-    return;
-  }
   if (shell.screen === "play" && openingActiveIndex(shell.openingIndex)) {
-    const momentId = OPENING_MOMENTS[shell.openingIndex];
-    if (!momentId) {
-      local.awaitingPress = false;
-      return;
-    }
-    offer(openingPromptId(momentId), "continue");
+    offer(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
     local.awaitingPress = true;
   }
 };
@@ -319,8 +307,7 @@ export const gameLoop: LoopDefinition<GameLocal, GameResult> = {
       local.phase === "not-playable" ||
       local.phase === "game-settings" ||
       local.phase === "claim-heroes" ||
-      local.phase === "setup" ||
-      local.phase === "begin"
+      local.phase === "setup"
     ) {
       syncScreen(local);
       if (!local.awaitingPress) {
@@ -460,6 +447,35 @@ export const gameLoop: LoopDefinition<GameLocal, GameResult> = {
   },
 };
 
+/** Setup is done and every hero has an iPad: the story starts on the same press. */
+const startStory = (shell: ShellState): GameLocal => {
+  shell.screen = "play";
+  shell.stage = "playing";
+  shell.openingIndex = 0;
+  if (!shell.activeGameId) shell.activeGameId = `game-${shell.eventSeq}`;
+  return { phase: "play", awaitingPress: false, playStarted: false };
+};
+
+export type OpeningWait = { id: string; maxMs: number; lineId: null };
+
+/** The opening moment on the TV and how long it stays, or null. The host runs the clock. */
+export const openOpeningWait = (shell: ShellState): OpeningWait | null => {
+  if (shell.screen !== "play" || shell.pause) return null;
+  const momentId = OPENING_MOMENTS[shell.openingIndex];
+  if (!momentId) return null;
+  return { id: openingWaitId(momentId), maxMs: OPENING_HOLD_MS[momentId], lineId: null };
+};
+
+/** Moves the opening on when `waitId` names its open moment. False means it did not. */
+export const endOpeningWait = (shell: ShellState, waitId: string): boolean => {
+  if (openOpeningWait(shell)?.id !== waitId) return false;
+  const frame = shell.loops.stack.find((row) => row.loopId === "game");
+  if (!frame) return false;
+  shell.openingIndex += 1;
+  frame.local = { ...(frame.local as GameLocal), awaitingPress: false, playStarted: false };
+  return true;
+};
+
 export const handleGamePress = (
   local: GameLocal,
   promptId: string,
@@ -508,8 +524,8 @@ export const handleGamePress = (
       if (!allHeroesHeld(shell)) return { ...local, awaitingPress: false };
       const next = screenAfterContinue(shell, "claim-heroes");
       if (!next) return local;
+      if (next === "play") return startStory(shell);
       shell.screen = next;
-      if (next === "setup") shell.setupAt = 0;
       return { phase: next as GameLocal["phase"], awaitingPress: false, playStarted: false };
     }
     if (local.phase === "setup") {
@@ -522,24 +538,16 @@ export const handleGamePress = (
       shell.setupAt += 1;
       const next = screenAfterContinue(shell, "setup");
       if (!next) return local;
+      if (next === "play") return startStory(shell);
       shell.screen = next;
       return { phase: next as GameLocal["phase"], awaitingPress: false, playStarted: false };
     }
-    if (local.phase === "begin" && promptId === "continue-begin" && allHeroesHeld(shell)) {
-      shell.screen = "play";
-      shell.stage = "playing";
-      shell.openingIndex = 0;
-      if (!shell.activeGameId) shell.activeGameId = `game-${shell.eventSeq}`;
-      return { phase: "play", awaitingPress: false, playStarted: false };
-    }
-    if (
-      local.phase === "play" &&
-      openingActiveIndex(shell.openingIndex) &&
-      promptId === openingPromptId(OPENING_MOMENTS[shell.openingIndex] ?? "")
-    ) {
-      shell.openingIndex += 1;
-      return { ...local, awaitingPress: false, playStarted: false };
-    }
+  }
+
+  if (actionId === OPENING_SKIP_ACTION && promptId === OPENING_SKIP_PROMPT) {
+    if (local.phase !== "play" || !openingActiveIndex(shell.openingIndex)) return local;
+    shell.openingIndex = OPENING_MOMENTS.length;
+    return { ...local, awaitingPress: false, playStarted: false };
   }
 
   if (actionId === "back") {

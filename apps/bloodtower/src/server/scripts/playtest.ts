@@ -259,8 +259,8 @@ export const CHECKS: readonly Check[] = [
     id: "H3",
     section: "H",
     who: "iPad",
-    do: "Press Done on every step, then Begin the story.",
-    expect: "Play starts on the board.",
+    do: "Press Done on every step. The last one reads “Begin the story”.",
+    expect: "The opening plays on the board by itself.",
   },
   {
     id: "I1",
