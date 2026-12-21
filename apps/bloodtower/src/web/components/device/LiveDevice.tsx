@@ -10,7 +10,7 @@ import {
   setPageLogContext,
   setPageLogSocket,
 } from "../../lib/pageLog.ts";
-import { WAKE_LOCK_REFUSED } from "../../lib/pageLogCodes.ts";
+import { WAKE_LOCK_REFUSED, WAKE_LOCK_UNAVAILABLE } from "../../lib/pageLogCodes.ts";
 import { ScreenMarkBadge } from "../../lib/ScreenMarkBadge.tsx";
 import {
   DEVICE_TOKEN_KEY,
@@ -25,12 +25,9 @@ import {
   type ScreenWakeSentinel,
   WAKE_LOCK_NOTICE,
   type WakeLockHost,
+  type WakeStatus,
 } from "../../lib/wakeLock.ts";
-import {
-  DeviceErrorBanner,
-  type DeviceErrorBannerModel,
-  liveDeviceBanner,
-} from "../errors/DeviceErrorBanner.tsx";
+import { type DeviceErrorBannerModel, liveDeviceBanner } from "../errors/DeviceErrorBanner.tsx";
 import { CoreDeviceScreen } from "./CoreDeviceScreen";
 import { detectFormFactor } from "./formFactor";
 
@@ -40,22 +37,16 @@ const WAKE_NOTICE_CSS = `
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin: 0 var(--bt-ipad-corner) 0.5rem;
+  margin: 0 var(--bt-ipad-corner) 0.25rem;
+  padding: 0 0 0 0.75rem;
+  border: 1px solid var(--bt-vellum-shadow);
+  font-size: 1rem;
+  line-height: 1.25;
   position: relative;
   z-index: 21;
 }
-.bt-wake-notice .bt-device-banner { flex: 1 1 auto; min-width: 0; }
-.bt-wake-notice .bt-kicker {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
-}
+.bt-device:has([data-menu], [data-help]) .bt-wake-notice { visibility: hidden; }
+.bt-wake-notice p { flex: 1 1 auto; min-width: 0; margin: 0; }
 .bt-wake-notice [data-action="dismiss-wake-notice"] {
   flex: 0 0 2.75rem;
   width: 2.75rem;
@@ -88,16 +79,11 @@ const logWakeFailure = (code: string, message: string) => {
   });
 };
 
-/** The refused keep-awake notice, in the column above the bottom bar. */
-function WakeNotice({
-  code,
-  message,
-  onDismiss,
-}: {
-  code: string;
-  message: string;
-  onDismiss: () => void;
-}) {
+/**
+ * The keep-awake notice: one line in the column above the bottom bar, so it covers no control. The
+ * game goes on without the lock, so it is a status and not an error; the page still logs the code.
+ */
+function WakeNotice({ code, onDismiss }: { code: string; onDismiss: () => void }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
     const main = document.querySelector("main.bt-device");
@@ -114,8 +100,8 @@ function WakeNotice({
   }, []);
   if (!slot) return null;
   return createPortal(
-    <div className="bt-wake-notice" data-wake-notice="">
-      <DeviceErrorBanner code={code} message={message} />
+    <div className="bt-wake-notice" data-wake-notice="" data-error-code={code} role="status">
+      <p>{WAKE_LOCK_NOTICE}</p>
       <button
         type="button"
         className="bt-ghost"
@@ -136,7 +122,9 @@ export function LiveDevice() {
   const [deviceId, setDeviceId] = useState<string | null>(null);
   const [state, setState] = useState<DeviceView>(waiting);
   const [banner, setBanner] = useState<DeviceErrorBannerModel | null>(null);
-  const [wakeNotice, setWakeNotice] = useState<{ code: string; message: string } | null>(null);
+  const [wake, setWake] = useState<WakeStatus>("asking");
+  /** The notice was read: it stays away for as long as this page does. The Menu keeps the status. */
+  const [wakeRead, setWakeRead] = useState(false);
   const client = useRef<SessionClient | null>(null);
   const deviceIdRef = useRef<string | null>(null);
   const screenRef = useRef(state.screen);
@@ -185,15 +173,18 @@ export function LiveDevice() {
       }
       if (!outcome.ok) {
         logWakeFailure(outcome.code, WAKE_LOCK_NOTICE);
-        setWakeNotice({ code: outcome.code, message: WAKE_LOCK_NOTICE });
+        setWake(outcome.code === WAKE_LOCK_UNAVAILABLE ? "unavailable" : "refused");
         return;
       }
       const previous = hold.current;
       const acquired = outcome.sentinel;
       hold.current = acquired;
       acquired.addEventListener?.("release", () => {
-        if (hold.current === acquired) hold.current = null;
+        if (hold.current !== acquired) return;
+        hold.current = null;
+        if (mounted.current) setWake("released");
       });
+      setWake(acquired.released ? "released" : "held");
       if (previous && previous !== acquired) {
         try {
           await releaseScreenWakeLock(previous);
@@ -319,6 +310,7 @@ export function LiveDevice() {
         live={live}
         view={state}
         errorBanner={banner}
+        wake={wake}
         onAct={(promptId, actionId, args) => {
           client.current?.sendAct(promptId, actionId, args);
         }}
@@ -326,11 +318,10 @@ export function LiveDevice() {
           client.current?.sendHold(heroId, action);
         }}
       />
-      {wakeNotice ? (
+      {!wakeRead && (wake === "refused" || wake === "unavailable") ? (
         <WakeNotice
-          code={wakeNotice.code}
-          message={wakeNotice.message}
-          onDismiss={() => setWakeNotice(null)}
+          code={wake === "refused" ? WAKE_LOCK_REFUSED : WAKE_LOCK_UNAVAILABLE}
+          onDismiss={() => setWakeRead(true)}
         />
       ) : null}
       <ScreenMarkBadge />

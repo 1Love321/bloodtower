@@ -96,9 +96,9 @@ const costLine = (result: Result | null): string | null =>
   result?.kind === "hit-points" ? EVENT_COPY.hitPointsEach(Math.abs(result.amount)) : null;
 
 /**
- * UI-041 on the Story board: the painting, the event's words on a Scroll (UI-035), Quiet, the
- * windfall Reveal, the saved line and the cost line. Display only; the choices are on the iPad.
- * No art exists for events yet, so the painting is a framed placeholder.
+ * UI-041 on the Story board: the event's words on a Scroll (UI-035), Quiet, the windfall Reveal, the
+ * saved line and the cost line. Display only; the choices are on the iPad.
+ * No art exists for events yet: they happen on the road the TV already shows (`TravelScene`).
  */
 export function EventScene({ scene }: { scene: Scene }) {
   const words = eventWords(scene);
@@ -117,7 +117,6 @@ export function EventScene({ scene }: { scene: Scene }) {
       data-event-result={result?.kind ?? undefined}
       data-event-hazard={scene.hazard ?? undefined}
     >
-      <figure className="bt-event-painting" data-event-painting="" aria-hidden="true" />
       <DialogFrame
         size="compact"
         className="bt-ink-in"

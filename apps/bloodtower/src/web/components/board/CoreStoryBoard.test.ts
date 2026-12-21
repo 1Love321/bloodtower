@@ -402,7 +402,11 @@ describe("story board startup chrome", () => {
     expect(markup).not.toContain("data-hero-place");
     expect(markup).not.toContain("data-kingdom");
     expect(markup).not.toContain("data-space-name");
-    expect(markup).not.toContain("Arisilon (N)");
+    // #1187: the acting party's place, kingdom and moves are on the TV for the whole move.
+    expect(markup).toContain('data-travel="n-citadel"');
+    expect(markup).toMatch(/data-travel-kingdom="">Arisilon \(N\) · Citadel</);
+    expect(markup).toMatch(/data-travel-place="">Radiant Mountains</);
+    expect(markup).toMatch(/data-group-place="e-citadel">Inner Kinghills, Brynthia \(E\)</);
     expect(markup).not.toContain("modifier");
     expect(markup).not.toContain(">0<");
     expect(markup).not.toContain("data-waiting-dialog");
@@ -452,7 +456,7 @@ describe("story board startup chrome", () => {
     expect(markup).toContain("data-chapter");
     expect(markup).not.toContain("data-waiting");
     expect(markup).not.toContain("data-waiting-dialog");
-    expect(markup).not.toContain("<img");
+    expect(markup).toMatch(/data-travel-moves="4"><b>4<\/b> <span>moves left</);
     expect(markup).not.toContain("data-still");
     expect(markup).not.toContain("data-place");
     expect(markup).not.toContain("data-roster");

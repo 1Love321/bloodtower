@@ -162,6 +162,15 @@ export function TombPicker({
           {TOMB_COPY.listenLine}
         </p>
       ) : null}
+      <ul className="bt-tomb-notes" data-tomb-notes="">
+        {/* @bt-visual-ignore: a note per kind of press on offer; the cards show the same presses */}
+        {cards.some((corridor) => corridor.listen) ? <li>{TOMB_COPY.listenNote}</li> : null}
+        {/* @bt-visual-ignore: as above, for Bold */}
+        {cards.some((corridor) => corridor.bold && (threshold || !corridor.listened)) ? (
+          <li>{TOMB_COPY.boldNote}</li>
+        ) : null}
+        <li>{TOMB_COPY.guardNote}</li>
+      </ul>
       {cards.map((corridor) => {
         const name = TOMB_COPY.direction[corridor.direction];
         if (!corridor.open) {
@@ -203,7 +212,10 @@ export function TombPicker({
       })}
       {/* @bt-visual-ignore: Leave shows once a room can be left; the same look otherwise */}
       {tomb.leave ? (
-        <div className="bt-tomb-leave">{press(tomb.leave, TOMB_COPY.leave, "leave")}</div>
+        <div className="bt-tomb-leave">
+          {press(tomb.leave, TOMB_COPY.leave, "leave")}
+          <p className="bt-fight-note">{TOMB_COPY.leaveNote}</p>
+        </div>
       ) : null}
     </section>
   );

@@ -86,14 +86,14 @@ const layoutFaults = (board: Page, ending: boolean) =>
 
     const content = artNode.querySelector(".bt-v4-art-content");
     for (const el of content?.querySelectorAll("*") ?? []) {
-      // The corridor painting pans inside its own clipped box, wider than it by design.
-      if (el.closest(".bt-tomb-pan__strip") || el.closest("audio") || !shown(el)) continue;
+      // A scene's painting drifts inside its own clipped box, wider than it by design.
+      if (el.closest(".bt-scene-painting") || el.closest("audio") || !shown(el)) continue;
       if (el.parentElement?.closest("svg")) continue;
       if (!inside(el.getBoundingClientRect(), art)) faults.push(`leaves the art: ${name(el)}`);
       checkText(el);
       const box = el as HTMLElement;
       const clips = getComputedStyle(el).overflowY !== "visible";
-      if (clips && !el.matches(".bt-tomb-pan") && box.scrollHeight > box.clientHeight + 1) {
+      if (clips && box.scrollHeight > box.clientHeight + 1) {
         faults.push(`clipped by ${box.scrollHeight - box.clientHeight}px: ${name(el)}`);
       }
     }
@@ -303,6 +303,86 @@ test.describe("Story board v4.1 scene layout (#1057)", { tag: "@desktop-only" },
       await attackAll(game);
       await expect(game.board.locator("[data-battle-result]")).toBeVisible({ timeout: WAIT_MS });
       await expectFits(game, "battle-beat");
+    } finally {
+      await closeAll(game);
+    }
+  });
+
+  test("each way a battle can go fits the art: a win's reward and a retreat (#1190)", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(300_000);
+    const [win, retreat] = await Promise.all([
+      playToBattle(browser, testInfo, {
+        seed: battleSeed("v4-win", "~test-battle:wounds=1+rolls=w"),
+        databasePath: testInfo.outputPath("win.sqlite"),
+      }),
+      playToBattle(browser, testInfo, {
+        seed: battleSeed("v4-retreat", "~test-battle:level=2+step=up"),
+        databasePath: testInfo.outputPath("retreat.sqlite"),
+      }),
+    ]);
+    const beat = (game: Game, kind: string) =>
+      game.board.locator(`[data-battle-scene][data-battle-beat="${kind}"]`);
+    try {
+      await actOn(win.pad, chooseButton(win.pad, "fight"));
+      await attackAll(win);
+      await expect(beat(win, "round-won")).toBeVisible({ timeout: WAIT_MS });
+      await expectFits(win, "battle-won");
+      await expect
+        .poll(
+          async () => {
+            if ((await beat(win, "reward").count()) > 0) return true;
+            tick(win, 4_100);
+            return false;
+          },
+          { timeout: WAIT_MS, intervals: [500] },
+        )
+        .toBe(true);
+      await expectFits(win, "battle-reward");
+
+      await actOn(retreat.pad, chooseButton(retreat.pad, "retreat"));
+      await expect(beat(retreat, "retreat")).toBeVisible({ timeout: WAIT_MS });
+      await expectFits(retreat, "battle-retreat");
+    } finally {
+      await closeAll(win);
+      await closeAll(retreat);
+    }
+  });
+
+  test("the road names the place and the moves, holds still for reduced motion, and stands without its art (#1187)", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(300_000);
+    const game = await startGame(browser, testInfo, { seed: "v4-road~test-event:none" });
+    const { board } = game;
+    const plate = board.locator("[data-travel-plate]");
+    try {
+      await expect(plate).toBeVisible({ timeout: WAIT_MS });
+      await expectFits(game, "travel");
+      const place = await plate.locator("[data-travel-place]").textContent();
+      const moves = await plate.locator("[data-travel-moves]").getAttribute("data-travel-moves");
+      expect(Number(moves)).toBeGreaterThan(0);
+
+      // A board that loads again (a Continue) shows the same place and count, with no picture to load.
+      await board.emulateMedia({ reducedMotion: "reduce" });
+      await board.route(/\/packs\/[^/]+\/assets\//, (route) => route.abort());
+      await board.reload();
+      await expect(plate.locator("[data-travel-place]")).toHaveText(place ?? "", {
+        timeout: WAIT_MS,
+      });
+      await expect(plate.locator("[data-travel-moves]")).toHaveAttribute(
+        "data-travel-moves",
+        moves ?? "",
+      );
+      const stand = board.locator(".bt-travel img[data-stand-in]");
+      await expect(stand).toHaveCount(1);
+      await expect
+        .poll(() => stand.evaluate((img) => (img as HTMLImageElement).naturalWidth))
+        .toBeGreaterThan(0);
+      await expect(board.locator('[data-error-code="travel-painting"]')).toHaveCount(1);
+      expect(await stand.evaluate((img) => getComputedStyle(img).animationName)).toBe("none");
+      await expectFits(game, "travel-no-art");
     } finally {
       await closeAll(game);
     }

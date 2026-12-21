@@ -29,6 +29,7 @@ import { SealBreak } from "./SealBreak";
 import { StartupBoard } from "./StartupBoard";
 import { TombBoard } from "./TombBoard";
 import { TowerBoard } from "./TowerBoard.tsx";
+import { TravelScene } from "./TravelScene.tsx";
 import { VirtuePanel } from "./VirtuePanel";
 
 type DayPhase = NonNullable<NonNullable<BoardView["table"]>["phase"]>;
@@ -155,6 +156,15 @@ export function CoreStoryBoard({
   const ending = outcome !== null || lastChoice !== null;
   const showHud = Boolean(table && !ending && (showMove || layer === "place"));
   const lanternLit = outcome?.outcome !== "lost";
+
+  // The road (#1187): the acting party's country stands behind every play scene that brings no
+  // painting of its own, and names the place while a party travels.
+  const onRoad = showMove && table !== null && !ending && !battle && !tomb && !tower && !quest;
+  // Off the road, a panel is up, and the line that says who the table waits for stands under it.
+  const waiting =
+    onRoad && !event && !beat && !table.virtue && !table.skullsNote && !paused && !holding;
+  const travelling =
+    waiting && (table.phase == null || table.phase === "turn" || table.phase === "regroup");
 
   const captionHint = hint?.caption && !paused ? { id: hint.id, holdMs: hint.holdMs } : null;
   const visibleQuest = !battle && !outcome && !paused ? quest : null;
@@ -306,20 +316,25 @@ export function CoreStoryBoard({
               </span>
             ) : null}
           </span>
-          <DayBandExtras table={table} />
+          <DayBandExtras table={table} foes={!battle} />
           {table.actingGroup ? (
             <span className="bt-v4-strip-meta" data-acting="">
               {table.actingGroup}
             </span>
           ) : null}
-          <span className="bt-v4-strip-meta" data-moves={table.movesLeft ?? "unavailable"}>
-            {table.movesLeft == null ? "unavailable" : table.movesLeft}
+          <span
+            className={table.movesLeft == null ? "bt-visually-hidden" : "bt-v4-strip-meta"}
+            data-moves={table.movesLeft ?? "unavailable"}
+          >
+            {table.movesLeft == null ? "Moves unavailable" : `Moves ${table.movesLeft}`}
           </span>
           <BoardLedger table={table} present={present} bandHero={bandHero} foePanel={foePanel} />
         </header>
       ) : null}
 
       <BoardFrame lanternLit={lanternLit} captions={captions} captionHint={captionHint}>
+        {/* @bt-visual-ignore: the painting is part of the "move" look */}
+        {onRoad ? <TravelScene table={table} plate={travelling} waiting={waiting} /> : null}
         {paused ? (
           <DialogFrame size="compact" className="bt-ink-in" data-tower-quiet="" role="status">
             <TowerMark />
@@ -416,24 +431,6 @@ export function CoreStoryBoard({
         ) : null}
         {momentId && layer !== "place" ? (
           <OpeningMoment key={momentId} momentId={momentId} village={Boolean(prologue)} />
-        ) : null}
-        {showMove &&
-        table?.waitingFor &&
-        !ending &&
-        !table.virtue &&
-        !event &&
-        !battle &&
-        !tomb &&
-        !tower &&
-        !quest &&
-        !table.skullsNote &&
-        !paused &&
-        !holding ? (
-          <DialogFrame size="compact" className="bt-ink-in" data-play-waiting="" role="status">
-            <p className="bt-waiting-pulse" data-waiting role="status">
-              {table.waitingFor}
-            </p>
-          </DialogFrame>
         ) : null}
         {layer === "place" && place && !quest ? (
           <figure className="bt-place-still" data-place={place.building} data-still={place.stillId}>

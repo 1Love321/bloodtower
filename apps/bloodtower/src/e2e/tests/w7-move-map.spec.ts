@@ -298,7 +298,7 @@ test("W7 acting iPad move map spends one space and loses leftover moves", async 
     await expect(waiting).toHaveText(new RegExp(`${heroName(now.hero)} is choosing`));
     await expect(
       board.locator(
-        "main.bt-board img:not([data-board-art-stage] img):not([data-board-lantern] img)",
+        "main.bt-board img:not([data-board-art-stage] img):not([data-board-lantern] img):not(.bt-scene-painting img)",
       ),
     ).toHaveCount(0);
     await expect(board.locator("[data-still]")).toHaveCount(0);
@@ -503,7 +503,7 @@ test("W7 Enter shows the place still on the story board and Leave is always a pl
           await expect(board.locator("[data-place]")).toHaveCount(0);
           await expect(
             board.locator(
-              "main.bt-board img:not([data-board-art-stage] img):not([data-board-lantern] img)",
+              "main.bt-board img:not([data-board-art-stage] img):not([data-board-lantern] img):not(.bt-scene-painting img)",
             ),
           ).toHaveCount(0);
         } else {

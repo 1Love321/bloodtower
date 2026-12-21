@@ -19,7 +19,7 @@ const WEB_ROOT = resolve(import.meta.dirname, "../../web/out");
 const STORY_ID = "test";
 const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
-const NOTICE = "This iPad may dim and sleep. Keep it awake in Settings to stay in the game.";
+const NOTICE = "This iPad may go to sleep. The Menu shows how to keep it awake.";
 const IPAD = { width: 768, height: 1024 } as const;
 
 // Acceptance hosts share one logs folder (the database directory). These tests
@@ -192,6 +192,18 @@ const expectNoticeLayout = async (page: Page) => {
   );
 };
 
+/** Opens the Menu, reads its keep-awake row, and closes it again (#1181). */
+const expectMenuStatus = async (page: Page, status: string, words: RegExp) => {
+  await page.locator('[data-action="menu"]').click();
+  const row = page.locator("[data-menu] [data-wake-status]");
+  await expect(row).toHaveAttribute("data-wake-status", status);
+  await expect(row).toContainText(words);
+  const close = page.locator("[data-menu] > .bt-menu-close");
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await close.click();
+  await expect(page.locator("[data-menu]")).toHaveCount(0);
+};
+
 test(
   "a joined iPad holds a screen wake lock",
   { tag: "@ipad-only" },
@@ -214,6 +226,17 @@ test(
         return sentinels.some((sentinel) => sentinel.released);
       });
       expect(released).toBe(false);
+      await expectMenuStatus(page, "held", /This iPad stays awake/);
+      // The browser may take the lock back while the page shows (a low battery): it says so.
+      await page.evaluate(async () => {
+        const sentinels =
+          (window as unknown as { __btWakeSentinels?: { release: () => Promise<void> }[] })
+            .__btWakeSentinels ?? [];
+        for (const sentinel of sentinels) await sentinel.release();
+      });
+      await expectMenuStatus(page, "released", /may go to sleep[\s\S]*Auto-Lock/);
+      await setVisibility(page, "visible");
+      await expectMenuStatus(page, "held", /This iPad stays awake/);
     } finally {
       await context.close().catch(() => undefined);
       await session.host.close();
@@ -291,6 +314,7 @@ test(
       await joinDevice(page, session.host.joinCode);
       const banner = page.locator("[data-error-code='wake-lock-unavailable']");
       await expect(banner).toBeVisible();
+      await expectMenuStatus(page, "unavailable", /cannot keep the screen on[\s\S]*Auto-Lock/);
       await expect
         .poll(() => errorLines(session.databasePath, "wake-lock-unavailable") - loggedBefore)
         .toBe(1);
@@ -405,6 +429,11 @@ test(
       await refused.locator("[data-action='dismiss-wake-notice']").click();
       await expect(refused.locator("[data-error-code='wake-lock-refused']")).toHaveCount(0);
       await expect(granted.locator("[data-wake-notice]")).toHaveCount(0);
+      // Read once is read: coming back asks again and is refused again, and says so in the Menu only.
+      await setVisibility(refused, "visible");
+      await expect.poll(async () => screenCalls(await wakeCalls(refused)).length).toBe(2);
+      await expectMenuStatus(refused, "refused", /refused[\s\S]*Auto-Lock/);
+      await expect(refused.locator("[data-wake-notice]")).toHaveCount(0);
     } finally {
       await refusedContext.close().catch(() => undefined);
       await grantedContext.close().catch(() => undefined);

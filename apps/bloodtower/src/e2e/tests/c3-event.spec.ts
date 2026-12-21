@@ -339,7 +339,7 @@ test.describe("C3/12 the event scene: the painting, the words and the choice", {
     const { pad, board } = game;
     try {
       // The board: the painting, then the words on a Scroll.
-      await expect(board.locator("[data-event-painting]")).toBeVisible();
+      await expect(board.locator("[data-travel] [data-scene-painting]")).toBeVisible();
       await expect(board.locator("[data-event-words][data-scroll]")).toBeVisible();
       await expect(words(board)).toHaveText("Trouble on the road. Lose 2 hit points.");
       // The iPad: two cost buttons.
@@ -513,12 +513,13 @@ test.describe("C3/12 the event scene: the painting, the words and the choice", {
     const game = await play(browser, testInfo, seedFor("hazard-storm"));
     const { pad, board } = game;
     try {
-      // Board: painting, then Scroll. iPad: the two costs, in the engine's order, above the toolbar.
+      // Board: the road's painting (#1187), then the Scroll over it. iPad: the two costs, in the
+      // engine's order, above the toolbar.
       const order = await board
-        .locator("[data-event-scene] > *")
+        .locator("[data-travel] [data-scene-painting], [data-event-scene] > *")
         .evaluateAll((nodes) =>
           nodes.map((node) =>
-            node.getAttribute("data-event-painting") !== null ? "painting" : "scroll",
+            node.getAttribute("data-scene-painting") !== null ? "painting" : "scroll",
           ),
         );
       expect(order).toEqual(["painting", "scroll"]);
@@ -709,7 +710,7 @@ test.describe("C3/12 the event scene: the painting, the words and the choice", {
     try {
       await expect(options(again.pad)).toHaveCount(2, { timeout: 30_000 });
       expect(await options(again.pad).allInnerTexts()).toEqual(before);
-      await expect(again.board.locator("[data-event-painting]")).toBeVisible();
+      await expect(again.board.locator("[data-travel] [data-scene-painting]")).toBeVisible();
       await expect(words(again.board)).toHaveText("Trouble on the road. Lose 2 hit points.");
       await expect(scene(again.board)).toHaveAttribute("data-event-stage", "choose");
     } finally {

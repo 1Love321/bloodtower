@@ -99,7 +99,7 @@ const expectBeat = async (game: Pick<Game, "board">, kind: string, phase: number
 
 const expectPainting = async (game: Pick<Game, "board">, phase: number) => {
   await expect(panel(game)).toHaveAttribute("data-foe-phase", String(phase), { timeout: WAIT_MS });
-  const image = panel(game).locator(`[data-foe-painting="warden-phase-${phase}"] img`);
+  const image = panel(game).locator(`[data-foe-painting="warden-phase-${phase}"] img`).last();
   await expect(image).toHaveAttribute("src", new RegExp(`foe\\.warden~phase-${phase}\\.webp$`));
   await expect
     .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))

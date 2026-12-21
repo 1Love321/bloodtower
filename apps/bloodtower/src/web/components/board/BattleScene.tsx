@@ -1,14 +1,13 @@
 "use client";
 
 import type { BattleScene as Scene } from "bloodtower-protocols";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { packedFileUrl } from "../../lib/audio/packedLine.ts";
 import { BATTLE_TICK_COPY, isEndBeat } from "../../lib/battleEnd.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { BattleReward } from "./BattleReward";
 import { BOSS_COPY, BossPhaseCue, bossShakes } from "./BossPhase";
-import { DialogFrame } from "./DialogFrame";
 import { FOE_COPY, FoePanel, joinNames } from "./FoePanel";
 import { OutcomeVoice } from "./OutcomeVoice.tsx";
 import { RetreatResult } from "./RetreatResult";
@@ -252,9 +251,25 @@ export function BattleHorn({ battleId, origin }: { battleId: string | null; orig
 }
 
 /**
- * UI-026 on the Story board (C4/09): the foe panel, the present heroes and the line for the step
- * the battle is on. Display only; the choices are on the iPads (C4/10). A result beat has no Next:
- * it moves on by itself (Q-C4-17).
+ * The last round's result, kept for the choice that follows it (#1190): the table decides Fight or
+ * Retreat with the blow it just took still in front of it. It is what this page saw, so a board that
+ * loads between rounds shows none.
+ */
+const useLastRound = (scene: Scene): { kind: string; text: string } | null => {
+  const [last, setLast] = useState<{ battleId: string; kind: string; text: string } | null>(null);
+  const kind = scene.beat?.kind;
+  const text = kind === "round-won" || kind === "round-lost" ? beatLine(scene) : null;
+  useEffect(() => {
+    if (kind && text) setLast({ battleId: scene.battleId, kind, text });
+  }, [scene.battleId, kind, text]);
+  return last && last.battleId === scene.battleId ? last : null;
+};
+
+/**
+ * UI-026 on the TV (C4/09, #1190): the foe fills the scene, with the party at its feet and the line
+ * for the step the battle is on between them. Display only; the choices are on the iPads (C4/10).
+ * Each result beat has a look of its own (`scenes.css`, by `data-battle-beat`) and no Next: it moves
+ * on by itself (Q-C4-17).
  */
 export function BattleScene({
   scene,
@@ -263,16 +278,15 @@ export function BattleScene({
   onLineEnd,
 }: {
   scene: Scene;
+  /** False in the Tower's view half, where the scene has the half and not the frame (C5/07). */
   framed?: boolean;
   /** The board's voice level, 0 to 1. */
   volume?: number;
   /** Sends a narration line's end to the host. False means it did not go. */
   onLineEnd?: ((lineId: string) => boolean) | undefined;
 }) {
-  // The Tower's view half draws a battle on the page that already holds both halves (C5/07 mockup
-  // "Guard battle"): one parchment card, so the panel brings no frame of its own there.
-  const Frame = framed ? DialogFrame : "div";
   const lines = stepLines(scene);
+  const lastRound = useLastRound(scene);
   const cursed = scene.heroes.filter((hero) => hero.cursed && !hero.out);
   const endBeat = scene.beat !== null && isEndBeat(scene.beat.kind);
   const won = scene.beat?.kind === "reward" || scene.beat?.kind === "taken";
@@ -282,7 +296,7 @@ export function BattleScene({
       {line.text}
     </p>
   ));
-  // The mockup draws a result, and Fight or Retreat? with its warning, where the foe line stands.
+  // A result, and Fight or Retreat? with its warning, are the scene's heading.
   const onTop =
     lines.length > 0 &&
     (scene.beat !== null || (scene.stage === "choice" && scene.warn.length > 0));
@@ -299,26 +313,32 @@ export function BattleScene({
       data-battle-scene={scene.stage}
       data-battle-round={scene.round}
       data-battle-beat={scene.beat?.kind ?? undefined}
+      data-battle-size={framed ? "full" : "half"}
       data-boss={scene.foe.boss ? "" : undefined}
       data-boss-shake={bossShakes(scene) ? "" : undefined}
     >
-      <Frame {...(framed ? { size: "default" as const } : {})} className="bt-ink-in" role="status">
-        <FoePanel scene={scene} heading={onTop ? drawn : undefined} />
-        <div className="bt-battle-lines" data-battle-lines="">
-          {onTop ? null : drawn}
-          {cursed.map((hero) => (
-            <p key={hero.heroId} data-cursed-line={hero.heroId}>
-              {FOE_COPY.cursedLine(hero.name, hero.cursed?.total ?? 0)}
-            </p>
-          ))}
-          {/* @bt-visual-ignore: the tick shows on the round beats, named by their variant */}
-          {scene.beat && !endBeat ? <p data-battle-tick="">{BATTLE_COPY.tick}</p> : null}
-        </div>
-        {/* @bt-visual-ignore: the reward is the "reward" and "taken" variants */}
-        {endBeat && won ? <BattleReward scene={scene} /> : null}
-        {/* @bt-visual-ignore: the result is the "retreat", "fall" and "game-lost" variants */}
-        {endBeat && !won ? <RetreatResult scene={scene} /> : null}
-      </Frame>
+      <div className="bt-battle-stage" role="status">
+        <FoePanel scene={scene} heading={onTop ? drawn : undefined}>
+          <div className="bt-battle-lines" data-battle-lines="">
+            {/* @bt-visual-ignore: the last round's line is optional copy over the choice */}
+            {scene.stage === "choice" && !scene.beat && lastRound ? (
+              <p data-last-round={lastRound.kind}>{lastRound.text}</p>
+            ) : null}
+            {onTop ? null : drawn}
+            {cursed.map((hero) => (
+              <p key={hero.heroId} data-cursed-line={hero.heroId}>
+                {FOE_COPY.cursedLine(hero.name, hero.cursed?.total ?? 0)}
+              </p>
+            ))}
+            {/* @bt-visual-ignore: the tick shows on the round beats, named by their variant */}
+            {scene.beat && !endBeat ? <p data-battle-tick="">{BATTLE_COPY.tick}</p> : null}
+          </div>
+          {/* @bt-visual-ignore: the reward is the "reward" and "taken" variants */}
+          {endBeat && won ? <BattleReward scene={scene} /> : null}
+          {/* @bt-visual-ignore: the result is the "retreat", "fall" and "game-lost" variants */}
+          {endBeat && !won ? <RetreatResult scene={scene} /> : null}
+        </FoePanel>
+      </div>
       {/* @bt-visual-ignore: the phase sound has no picture; the shake is the "boss-phase" variant */}
       {scene.foe.boss ? <BossPhaseCue scene={scene} /> : null}
       {/* @bt-visual-ignore: the voice draws nothing; it only plays the clip */}

@@ -789,7 +789,12 @@ test(
       await reach(page, session.host.joinCode, "connect", "play");
       await openMenu(page);
       expect(await gearLabels(page)).toEqual([...GEAR_LIST]);
-      await expect(page.locator("[data-menu] h2")).toHaveText(["Look up", "Table", "Leave"]);
+      await expect(page.locator("[data-menu] h2")).toHaveText([
+        "Look up",
+        "Table",
+        "Keep awake",
+        "Leave",
+      ]);
       await greyReason(page, "tower", "The tower is connected.");
       // CU/04: Split party is live; with no hero in a group of 2 or more it has nothing to pick.
       await greyReason(page, "split-party", "[COPY: split-party-none]");

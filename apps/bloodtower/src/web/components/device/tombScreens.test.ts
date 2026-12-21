@@ -2,7 +2,7 @@ import { type DeviceView, type TombScene, tombSceneSchema } from "bloodtower-pro
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { TombBoard } from "../board/TombBoard.tsx";
+import { TOMB_COPY, TombBoard } from "../board/TombBoard.tsx";
 import { TombPicker } from "./TombPicker.tsx";
 
 /** C4/12 EV-05: the screens are laid out as the approved mockup draws them. */
@@ -84,18 +84,20 @@ describe("the Tomb's iPad head (shared with the fight screens)", () => {
 });
 
 describe("the Tomb's board page", () => {
-  it("is the board's framed page with the tower and the two headed halves", () => {
+  it("fills the frame with the room, names the open ways and keeps the plan beside it (#1191)", () => {
     const markup = board(tomb());
-    expect(markup).toContain('data-illusionist-asset="dialog-frame"');
-    expect(markup).toContain('aria-label="The Tower"');
-    expect(markup).toContain(">Map, 4×4<");
-    expect(markup).toContain(">View<");
+    expect(markup).not.toContain("Map, 4×4");
+    expect(markup).not.toContain(">View<");
+    expect(markup).toContain("data-tomb-map");
+    const named = [...markup.matchAll(/bt-tomb-bay__name">([^<]*)</g)].map((row) => row[1]);
+    const open = tomb().corridors.filter((corridor) => corridor.open);
+    expect(named).toEqual(open.map(({ direction }) => TOMB_COPY.direction[direction]));
   });
 
-  it("states the rooms, the Advantage and the corridor in one line under the halves", () => {
-    const line = /<p class="bt-caption bt-tomb-state">(.*?)<\/p>/.exec(board(tomb()))?.[1] ?? "";
+  it("states the rooms, the Advantage and the corridor in one line along the foot", () => {
+    const line = /<p class="bt-tomb-state">(.*?)<\/p>/.exec(board(tomb()))?.[1] ?? "";
     expect(line.replace(/<[^>]*>/g, "")).toBe(
-      "The Tomb. Rooms found: 3. Undead Advantage: 2. A cold corridor. Three doors wait.",
+      "The Tomb. Rooms found: 3. Undead Advantage: 2. A cold corridor. Two doors wait.",
     );
   });
 });

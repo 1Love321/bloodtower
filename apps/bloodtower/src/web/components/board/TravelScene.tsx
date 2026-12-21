@@ -1,0 +1,97 @@
+import type { BoardView } from "bloodtower-protocols";
+import { followedGroup, movesText, terrainOf, travelPainting } from "../../lib/travelScene.ts";
+import { joinNames } from "./FoePanel.tsx";
+import { ScenePainting } from "./ScenePainting.tsx";
+
+type Table = NonNullable<BoardView["table"]>;
+
+/** A place's painting could not be loaded. Logged and toasted on the Story board (decision 0003). */
+export const TRAVEL_PAINTING = "travel-painting";
+
+/** The hour a day phase plays in, for the light on the painting. */
+const LIGHT: Partial<Record<NonNullable<Table["phase"]>, string>> = {
+  roll: "dawn",
+  skull: "dusk",
+  "skull-sim": "dusk",
+  effects: "night",
+};
+
+const capital = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
+
+/**
+ * The road on the TV (#1187): the country the acting party stands in fills the frame, and while a
+ * party travels a plate names the place and counts the moves left. Without the plate it is the
+ * backdrop of the day's panels and of an event. Display only.
+ */
+export function TravelScene({
+  table,
+  plate,
+  waiting,
+}: {
+  table: Table;
+  plate: boolean;
+  /** Say who the table waits for: on the plate, or along the foot under a day panel. */
+  waiting: boolean;
+}) {
+  const group = followedGroup(table);
+  if (!group) return null;
+  const { file, grade } = travelPainting(group);
+  const terrain = terrainOf(group.spaceId);
+  const light = table.phase ? LIGHT[table.phase] : undefined;
+  const moves = movesText(table.movesLeft);
+  const names = joinNames(group.heroes?.map((hero) => hero.heroName) ?? [group.heroName]);
+  const where = [
+    group.kingdomLabel,
+    ...(group.building
+      ? [`${group.fallen ? "Fallen " : ""}${group.building}`]
+      : terrain
+        ? [terrain]
+        : []),
+  ].map(capital);
+  return (
+    <div
+      className="bt-travel"
+      data-travel={group.spaceId}
+      data-terrain={terrain ?? "unavailable"}
+      data-light={light}
+      data-plate={plate ? "" : undefined}
+    >
+      <ScenePainting file={file} code={TRAVEL_PAINTING} grade={grade} />
+      {plate ? (
+        <div className="bt-travel-plate" data-travel-plate="">
+          <div className="bt-travel-where">
+            <p className="bt-travel-kicker" data-travel-kingdom="">
+              {where.join(" · ")}
+            </p>
+            <p className="bt-travel-name" data-travel-place="">
+              {group.spaceName}
+            </p>
+            {table.waitingFor ? (
+              <WaitingLine text={table.waitingFor} />
+            ) : (
+              <p data-travel-party="">{names}</p>
+            )}
+          </div>
+          <p className="bt-travel-moves" data-travel-moves={table.movesLeft ?? "unavailable"}>
+            <b aria-hidden={table.movesLeft == null ? "true" : undefined}>{moves.count}</b>{" "}
+            <span>{moves.words}</span>
+          </p>
+        </div>
+      ) : waiting && table.waitingFor ? (
+        <div className="bt-travel-foot">
+          <WaitingLine text={table.waitingFor} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function WaitingLine({ text }: { text: string }) {
+  return (
+    <div data-play-waiting="">
+      <p className="bt-waiting-pulse" data-waiting="" role="status">
+        {text}
+      </p>
+    </div>
+  );
+}

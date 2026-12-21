@@ -1,8 +1,37 @@
 import { WAKE_LOCK_REFUSED, WAKE_LOCK_UNAVAILABLE } from "./pageLogCodes.ts";
 
-/** The refused-notice copy (DEC-712, approved mockup). */
-export const WAKE_LOCK_NOTICE =
-  "This iPad may dim and sleep. Keep it awake in Settings to stay in the game.";
+/** The notice over the bottom bar (DEC-712, #1181): one line, and where the answer is. */
+export const WAKE_LOCK_NOTICE = "This iPad may go to sleep. The Menu shows how to keep it awake.";
+
+/**
+ * What this page knows about its own keep-awake request. `held` is said only while the browser
+ * holds the lock: a refusal, a missing API and a lock the browser took back are each their own.
+ */
+export type WakeStatus = "asking" | "held" | "released" | "refused" | "unavailable";
+
+const AUTO_LOCK =
+  "To stop it, open the iPad's own Settings app, then Display & Brightness, Auto-Lock, Never.";
+
+/** The Menu's keep-awake row, by status. Auto-Lock is the iPad's own setting: no page can read it. */
+export const WAKE_STATUS_COPY: Record<WakeStatus, { title: string; detail: string }> = {
+  asking: { title: "Asking to stay awake", detail: "The browser has not answered yet." },
+  held: {
+    title: "This iPad stays awake",
+    detail: "The browser keeps the screen on while this page is open.",
+  },
+  released: {
+    title: "This iPad may go to sleep",
+    detail: `The browser stopped keeping the screen on. This page asks again when you come back to it. ${AUTO_LOCK}`,
+  },
+  refused: {
+    title: "This iPad may go to sleep",
+    detail: `The browser refused to keep the screen on. Low Power Mode can cause that. ${AUTO_LOCK}`,
+  },
+  unavailable: {
+    title: "This iPad may go to sleep",
+    detail: `This browser cannot keep the screen on for this page. ${AUTO_LOCK}`,
+  },
+};
 
 export interface ScreenWakeSentinel {
   readonly released: boolean;

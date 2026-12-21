@@ -113,55 +113,73 @@ export function BoardLantern({ lit }: { lit: boolean }) {
         </div>
       ) : (
         <svg className="bt-v4-lantern-svg" viewBox="0 0 60 129" aria-hidden="true">
+          {/* A hexagonal storm lantern: ring, vented dome, three leaded panes, a weighted foot. The
+              light is widest at the flame and is gone before the frame and the captions. */}
           <defs>
             <radialGradient id="bt-v4-lantern-halo">
-              <stop offset="0" stopColor="#f5c451" stopOpacity=".75" />
-              <stop offset=".45" stopColor="#e8892b" stopOpacity=".35" />
+              <stop offset="0" stopColor="#ffd98a" stopOpacity=".7" />
+              <stop offset=".3" stopColor="#f0a03c" stopOpacity=".32" />
+              <stop offset=".65" stopColor="#e8892b" stopOpacity=".1" />
               <stop offset="1" stopColor="#e8892b" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id="bt-v4-lantern-iron" x1="0" x2="1">
+              <stop offset="0" stopColor="#1c130b" />
+              <stop offset=".45" stopColor="#8a6537" />
+              <stop offset=".6" stopColor="#5a3f22" />
+              <stop offset="1" stopColor="#140d07" />
+            </linearGradient>
+            <radialGradient id="bt-v4-lantern-pane" cx=".5" cy=".62" r=".62">
+              <stop offset="0" stopColor="#ffcf73" stopOpacity=".75" />
+              <stop offset=".55" stopColor="#a8571a" stopOpacity=".5" />
+              <stop offset="1" stopColor="#1a0f08" stopOpacity=".85" />
             </radialGradient>
           </defs>
           <circle
             className="bt-v4-lantern-glow"
             cx="30"
-            cy="78"
-            r="62"
+            cy="80"
+            r="72"
             fill="url(#bt-v4-lantern-halo)"
           />
-          <g fill="none" stroke="#a9814a" strokeWidth="3">
-            <circle cx="30" cy="10" r="8" />
-            <path d="M30 18 V26" />
-          </g>
           <path
-            d="M14 42 L30 26 L46 42 Z M8 42 H52 V50 H8 Z M8 112 H52 V121 H8 Z M16 121 H44 V127 H16 Z"
-            fill="#6b4a26"
+            d="M30 3 a8 8 0 1 1 -.01 0 Z M30 19 v7"
+            fill="none"
+            stroke="#8a6537"
+            strokeWidth="2.6"
+          />
+          <path
+            d="M27 26 h6 l2 5 q12 5 15 15 h-40 q3 -10 15 -15 Z"
+            fill="url(#bt-v4-lantern-iron)"
             stroke="#a9814a"
-            strokeWidth="1.5"
+            strokeWidth=".8"
           />
-          <rect
-            x="13"
-            y="50"
-            width="34"
-            height="62"
-            fill="#1a1310"
-            fillOpacity=".7"
-            stroke="#6b4a26"
-            strokeWidth="3"
-          />
+          <path d="M19 40 h5 M27.5 38 h5 M36 40 h5" stroke="#0b0806" strokeWidth="2" />
+          <path d="M6 46 h48 l-3 6 h-42 Z" fill="url(#bt-v4-lantern-iron)" />
+          <path d="M11 52 h38 l-4 56 h-30 Z" fill="#120b06" />
+          <g className="bt-v4-lantern-glow">
+            <path d="M11 52 h38 l-4 56 h-30 Z" fill="url(#bt-v4-lantern-pane)" />
+          </g>
           <g className="bt-v4-lantern-flame">
             <path
-              d="M30 62 C 41 78 43 88 38 96 C 34 103 26 103 22 96 C 17 88 21 80 30 62 Z"
+              d="M30 64 C 39 78 41 87 37 95 C 34 101 26 101 23 95 C 19 87 24 79 30 64 Z"
               fill="#e8892b"
             />
             <path
-              d="M30 78 C 36 87 36 93 33 97 C 31 100 28 100 26 97 C 23 92 25 87 30 78 Z"
-              fill="#f5c451"
+              d="M30 77 C 35 86 35 92 32.5 96 C 31 98 29 98 27.5 96 C 25 92 26 86 30 77 Z"
+              fill="#fff0c0"
             />
           </g>
           <path
-            d="M30 100 V112 M13 50 L47 112 M47 50 L13 112"
-            stroke="#6b4a26"
-            strokeWidth="1"
-            opacity=".5"
+            d="M11 52 l4 56 M49 52 l-4 56 M22 52 l1.5 56 M38 52 l-1.5 56 M27 108 v-8 h6 v8"
+            fill="none"
+            stroke="#4a3218"
+            strokeWidth="2.2"
+          />
+          <path
+            d="M12 108 h36 l5 8 h-46 Z M7 116 h46 v5 h-46 Z M14 121 h32 l2 6 h-36 Z"
+            fill="url(#bt-v4-lantern-iron)"
+            stroke="#a9814a"
+            strokeWidth=".6"
           />
         </svg>
       )}

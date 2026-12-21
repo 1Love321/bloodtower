@@ -27,6 +27,11 @@ export const ROUND_COPY = {
   changePick: "Change pick",
   back: "Back",
   summary: (hero: string, action: string) => `${hero}: ${action}`,
+  /** #1190: the stakes over the choice, and what each way costs (DEC-703, DEC-313). */
+  stakes: (foe: string, left: number) => `${foe}: strength ${left}`,
+  heroStakes: (hero: string, hp: number, max: number) => `${hero}: ${hp} of ${max} hit points`,
+  fightNote: "Win the round to cut its strength. Lose it and the foe hits back.",
+  retreatNote: "The foe strikes once more as you go, and may be stronger when you meet again.",
   sittingOut: "You are sitting out this battle. Watch the board.",
   groupChoseRetreat: "The group chose Retreat.",
   seeBoard: "See the Story board.",
@@ -271,12 +276,22 @@ export function RoundPicker({
           </>
         ) : (
           <>
+            <ul className="bt-fight-stakes" data-fight-stakes="">
+              <li>{ROUND_COPY.stakes(scene.foe.name, scene.foe.wounds)}</li>
+              {mine.map((hero) => (
+                <li key={hero.heroId}>
+                  {ROUND_COPY.heroStakes(hero.name, hero.hp.hp, hero.hp.max)}
+                </li>
+              ))}
+            </ul>
             {fight ? press(fight, true) : dead(ROUND_COPY.fight, "fight")}
-            {scene.canRetreat
-              ? retreat
-                ? press(retreat)
-                : dead(ROUND_COPY.retreat, "retreat")
-              : null}
+            <p className="bt-fight-note">{ROUND_COPY.fightNote}</p>
+            {scene.canRetreat ? (
+              <>
+                {retreat ? press(retreat) : dead(ROUND_COPY.retreat, "retreat")}
+                <p className="bt-fight-note">{ROUND_COPY.retreatNote}</p>
+              </>
+            ) : null}
           </>
         )}
       </section>

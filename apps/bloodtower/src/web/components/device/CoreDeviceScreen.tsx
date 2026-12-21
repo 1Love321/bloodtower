@@ -4,6 +4,7 @@ import type { DeviceView, GearView, OfferedAction, PieceCheckView } from "bloodt
 import { Fragment, useState } from "react";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { VOLUME_LINE } from "../../lib/volumeTest.ts";
+import type { WakeStatus } from "../../lib/wakeLock.ts";
 import { VOTE_COPY } from "../board/OutcomeVote.tsx";
 import { ITEMS_EMPTY } from "../board/PartyItemsPanel.tsx";
 import { SetTheTableDevice } from "../board/SetTheTable.tsx";
@@ -951,12 +952,15 @@ export function CoreDeviceScreen({
   live: connected,
   view,
   errorBanner,
+  wake,
   onAct,
   onHold,
 }: {
   live: boolean;
   view: DeviceView;
   errorBanner?: DeviceErrorBannerModel | null;
+  /** This page's keep-awake request (DEC-712), for the Menu's status row. */
+  wake?: WakeStatus | undefined;
   onAct: (promptId: string, actionId: string, args?: Record<string, unknown>) => void;
   onHold?: (heroId: string, action: "take" | "release") => void;
 }) {
@@ -1141,6 +1145,7 @@ export function CoreDeviceScreen({
           </>
         </div>
         <ChromeBar
+          wake={wake}
           live={live}
           back={back}
           quit={quit}
@@ -1636,6 +1641,7 @@ export function CoreDeviceScreen({
         <div className="bt-pinned flex flex-col gap-3">{pinned.map(renderAction)}</div>
       )}
       <ChromeBar
+        wake={wake}
         live={live}
         back={back}
         quit={quit}

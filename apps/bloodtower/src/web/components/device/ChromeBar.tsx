@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { WAKE_STATUS_COPY, type WakeStatus } from "../../lib/wakeLock.ts";
 import {
   gearRows,
   HELP_LINES,
@@ -24,6 +25,7 @@ export function ChromeBar({
   onAct,
   helpScreen = "join",
   menu,
+  wake,
   initialMenuOpen = false,
 }: {
   live: boolean;
@@ -32,6 +34,8 @@ export function ChromeBar({
   onAct?: (promptId: string, actionId: string, args?: Record<string, unknown>) => void;
   helpScreen?: string;
   menu?: MenuContext;
+  /** This page's keep-awake request (DEC-712). Absent: no row. */
+  wake?: WakeStatus | undefined;
   /** Tests open the dialog without a click. */
   initialMenuOpen?: boolean;
 }) {
@@ -169,6 +173,16 @@ export function ChromeBar({
             <>
               {group("Look up")}
               {group("Table")}
+              {/* After Done for tonight the page lets the iPad sleep, so there is nothing to say. */}
+              {wake && !context.sessionOver ? (
+                <section aria-label="Keep awake" data-wake-status={wake}>
+                  <h2>Keep awake</h2>
+                  <p data-wake-title="">
+                    <b>{WAKE_STATUS_COPY[wake].title}</b>
+                  </p>
+                  <p data-wake-detail="">{WAKE_STATUS_COPY[wake].detail}</p>
+                </section>
+              ) : null}
               {group("Leave")}
               <p data-version>{MENU_VERSION}</p>
               <button type="button" className="bt-secondary bt-menu-close" onClick={closeMenu}>

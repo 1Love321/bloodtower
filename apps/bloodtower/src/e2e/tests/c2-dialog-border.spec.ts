@@ -149,7 +149,7 @@ test(
             geo.scrollHeight,
             `${screen} ${viewport.label}: the page does not scroll`,
           ).toBeLessThanOrEqual(geo.innerHeight + 1);
-          const isPlayScreen = screen === "play-waiting" || screen === "tower-quiet";
+          const isPlayScreen = screen === "tower-quiet";
           if (isPlayScreen) {
             await expect(
               board.locator(".bt-v4-backdrop"),
@@ -258,14 +258,13 @@ test(
       // Wait for each opening moment on the board before pressing it. A one-shot read of
       // `data-moment` straight after `continue-begin` could still see the begin screen (the
       // device acks before the board renders), end the loop early and leave the opening
-      // unpressed, so the waiting dialog never came (#791).
+      // unpressed, so the waiting line never came (#791).
       for (const id of OPENING_IDS) {
         await expect(board.locator("main")).toHaveAttribute("data-moment", id, { timeout: 20_000 });
         await act(device, `continue-opening-${id.replace(".", "-")}`, "continue");
       }
       await expect(board.locator("main")).not.toHaveAttribute("data-moment", /.+/);
       await expect(board.locator("[data-play-waiting]")).toBeVisible({ timeout: 20_000 });
-      await measure("play-waiting");
 
       await device.close();
       await expect(board.locator("main")).toHaveAttribute("data-screen", "pause", {
@@ -361,7 +360,6 @@ test(
           "setup:seals-and-skulls",
           "setup:place-heroes",
           "begin",
-          "play-waiting",
           "tower-quiet",
           "session",
         ]) {
