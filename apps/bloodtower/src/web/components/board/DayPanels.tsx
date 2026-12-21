@@ -65,7 +65,7 @@ function GroupsCardPanel({ card }: { card: GroupsCard }) {
           </li>
         ))}
       </ul>
-      {card.day === 1 ? <p data-copy="day-start-groups">{GROUPS_CARD_COPY}</p> : null}
+      <p data-copy="day-start-groups">{GROUPS_CARD_COPY}</p>
     </DialogFrame>
   );
 }
