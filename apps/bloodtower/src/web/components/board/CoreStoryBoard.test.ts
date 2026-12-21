@@ -827,6 +827,42 @@ describe("Story board v4.1 shell (#1056)", () => {
       place: null,
     }) as BoardView;
 
+  it("steps the road aside for a chapter's own painting, and keeps it behind other beats", () => {
+    const chapterBeat = {
+      stage: "card",
+      chapter: 1,
+      chapterId: "the-roads",
+      label: "Chapter 1",
+      name: "The Roads",
+      goal: "Hear the herald.",
+      stamp: null,
+      close: null,
+      note: null,
+      cue: null,
+      tick: "Moves on by itself.",
+      holdMs: 4000,
+      lineId: null,
+      seal: null,
+      table: null,
+    } as NonNullable<NonNullable<BoardView["table"]>["chapterBeat"]>;
+    const staged = (beat: string) =>
+      html({
+        ...playView({ chapterBeat }),
+        stage: { beat, stage: { captions: [] } } as unknown as BoardView["stage"],
+      });
+    expect(staged("chapter.start")).not.toContain("data-travel=");
+    expect(staged("day.dawn")).toContain("data-travel=");
+  });
+
+  it("says who the table waits for on the road, under a day panel and with no group known", () => {
+    const waitingFor = "Brutal Warlord is choosing";
+    for (const over of [{}, { phase: "roll" as const }, { groups: [] }]) {
+      const markup = html(playView({ waitingFor, ...over }));
+      expect(markup.match(/data-waiting=""/g)).toHaveLength(1);
+      expect(markup).toContain(waitingFor);
+    }
+  });
+
   it("withdraws the Herald's bargain with the scene during a pause", () => {
     const view = playView({
       building: {

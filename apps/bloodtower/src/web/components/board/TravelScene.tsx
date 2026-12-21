@@ -34,7 +34,15 @@ export function TravelScene({
   waiting: boolean;
 }) {
   const group = followedGroup(table);
-  if (!group) return null;
+  if (!group) {
+    return waiting && table.waitingFor ? (
+      <div className="bt-travel">
+        <div className="bt-travel-foot">
+          <WaitingLine text={table.waitingFor} />
+        </div>
+      </div>
+    ) : null;
+  }
   const { file, grade } = travelPainting(group);
   const terrain = terrainOf(group.spaceId);
   const light = table.phase ? LIGHT[table.phase] : undefined;

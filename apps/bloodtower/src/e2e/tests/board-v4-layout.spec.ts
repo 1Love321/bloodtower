@@ -228,6 +228,15 @@ test.describe("Story board v4.1 scene layout (#1057)", { tag: "@desktop-only" },
     try {
       await enterBarrow(game);
       await expectFits(game, "tomb-corridors");
+      // Reduced motion stills the torchlight in every bay, the open ones too (#1191).
+      const torches = () =>
+        game.board
+          .locator("[data-bay-open]")
+          .evaluateAll((bays) => bays.map((bay) => getComputedStyle(bay, "::after").animationName));
+      expect(new Set(await torches())).toEqual(new Set(["bt-torch"]));
+      await game.board.emulateMedia({ reducedMotion: "reduce" });
+      expect(new Set(await torches())).toEqual(new Set(["none"]));
+      await game.board.emulateMedia({ reducedMotion: "no-preference" });
 
       await goBold(game, way);
       await expect(game.board.locator('[data-tomb-state="trap"]')).toBeVisible({
@@ -303,6 +312,18 @@ test.describe("Story board v4.1 scene layout (#1057)", { tag: "@desktop-only" },
       await attackAll(game);
       await expect(game.board.locator("[data-battle-result]")).toBeVisible({ timeout: WAIT_MS });
       await expectFits(game, "battle-beat");
+      // The next choice still says what the last round did (#1190).
+      const last = game.board.locator('[data-last-round="round-lost"]');
+      await expect
+        .poll(
+          async () => {
+            if ((await last.count()) > 0) return true;
+            tick(game, 4_100);
+            return false;
+          },
+          { timeout: WAIT_MS, intervals: [500] },
+        )
+        .toBe(true);
     } finally {
       await closeAll(game);
     }

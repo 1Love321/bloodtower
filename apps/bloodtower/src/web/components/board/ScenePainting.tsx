@@ -9,14 +9,37 @@ export const FALLBACK_PAINTING = "/landing/hero.webp";
 
 const urlOf = (file: string): string => (file.startsWith("/") ? file : packStillImageUrl(file));
 
-/** Logs a painting the page could not load, with the scene's own code (decision 0003). */
-export const reportMissingPainting = (code: string, file: string, src: string): void => {
-  void reportPageLog({
-    level: "error",
-    code,
-    message: `The painting ${file} could not be loaded from ${src}. A stand-in shows.`,
-    source: "board",
-  });
+/** The image to show for a painting, or null when it and the stand-in both failed. */
+export const paintingSrc = (failed: readonly string[], file: string): string | null => {
+  if (!failed.includes(file)) return urlOf(file);
+  return failed.includes(FALLBACK_PAINTING) ? null : FALLBACK_PAINTING;
+};
+
+/** What this page has already logged: a scene that comes back does not say it again. */
+const reported = new Set<string>();
+
+/**
+ * Records the image that just failed for `file`, and logs it once with the scene's own code
+ * (decision 0003). The stand-in can fail too: that is a second error, and nothing shows.
+ */
+export const failPainting = (
+  code: string,
+  failed: readonly string[],
+  file: string,
+): readonly string[] => {
+  const lost = failed.includes(file) ? FALLBACK_PAINTING : file;
+  if (failed.includes(lost)) return failed;
+  if (!reported.has(`${code} ${lost}`)) {
+    reported.add(`${code} ${lost}`);
+    const then = lost === FALLBACK_PAINTING ? "No picture shows." : "A stand-in shows.";
+    void reportPageLog({
+      level: "error",
+      code,
+      message: `The painting ${lost} could not be loaded from ${urlOf(lost)}. ${then}`,
+      source: "board",
+    });
+  }
+  return [...failed, lost];
 };
 
 /**
@@ -53,20 +76,17 @@ export function ScenePainting({
       aria-hidden="true"
     >
       {stack.map((shown) => {
-        const missing = failed.includes(shown);
-        if (missing && shown === FALLBACK_PAINTING) return null;
-        const src = missing ? FALLBACK_PAINTING : urlOf(shown);
-        return (
+        const src = paintingSrc(failed, shown);
+        return src === null ? null : (
           // biome-ignore lint/performance/noImgElement: pack art is a static file on the session host
           <img
             key={shown}
             src={src}
             alt=""
-            data-stand-in={missing ? "" : undefined}
+            data-stand-in={failed.includes(shown) ? "" : undefined}
             onError={() => {
-              if (missing) return;
-              setFailed((now) => [...now, shown]);
-              reportMissingPainting(code, shown, src);
+              const lost = failPainting(code, failed, shown);
+              setFailed((now) => [...new Set([...now, ...lost])]);
             }}
           />
         );

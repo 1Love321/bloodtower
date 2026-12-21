@@ -169,7 +169,8 @@ export function TombPicker({
         {cards.some((corridor) => corridor.bold && (threshold || !corridor.listened)) ? (
           <li>{TOMB_COPY.boldNote}</li>
         ) : null}
-        <li>{TOMB_COPY.guardNote}</li>
+        {/* @bt-visual-ignore: as above, for On guard */}
+        {cards.some((corridor) => corridor.guard) ? <li>{TOMB_COPY.guardNote}</li> : null}
       </ul>
       {cards.map((corridor) => {
         const name = TOMB_COPY.direction[corridor.direction];

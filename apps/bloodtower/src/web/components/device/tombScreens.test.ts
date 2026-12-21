@@ -76,6 +76,19 @@ describe("the Tomb's iPad head (shared with the fight screens)", () => {
     });
   });
 
+  it("explains only the presses on offer, and Leave (#1191)", () => {
+    const notes = [TOMB_COPY.listenNote, TOMB_COPY.boldNote, TOMB_COPY.guardNote];
+    const shown = (scene: TombScene) => notes.filter((note) => pad(scene).includes(note));
+    expect(shown(tomb())).toEqual([]);
+    const offered = tomb();
+    const ahead = offered.corridors.find((corridor) => corridor.direction === "ahead");
+    if (!ahead) throw new Error("Expected a corridor ahead.");
+    Object.assign(ahead, { listen: "p-listen", bold: "p-bold", guard: "p-guard" });
+    expect(shown(offered)).toEqual(notes);
+    Object.assign(ahead, { listen: null, bold: null, listened: true });
+    expect(shown(offered)).toEqual([TOMB_COPY.guardNote]);
+  });
+
   it("draws a wall as a greyed row with its side and the word", () => {
     expect(pad(tomb())).toMatch(
       /class="bt-tomb-wall"[^>]*data-corridor="right"[^>]*><p class="bt-tomb-wall__side">Right<\/p><p[^>]*data-tomb-wall="">wall</,

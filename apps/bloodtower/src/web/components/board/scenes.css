@@ -968,6 +968,7 @@
   .bt-scene-painting img,
   .bt-scene-painting img:not(:only-child):last-child,
   .bt-tomb-bay::after,
+  .bt-tomb-bay[data-bay-open]::after,
   .bt-foe-hero[data-hit],
   .bt-foe-painting::before,
   .bt-battle[data-battle-beat] .bt-scene-painting,

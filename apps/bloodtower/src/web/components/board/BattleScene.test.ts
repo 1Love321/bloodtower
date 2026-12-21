@@ -14,8 +14,8 @@ import { pushErrorToast } from "../../lib/errorToasts.ts";
 import { setPageLogSocket } from "../../lib/pageLog.ts";
 import { BattleScene, beatLine } from "./BattleScene.tsx";
 import { CoreStoryBoard } from "./CoreStoryBoard.tsx";
-import { FOE_PAINTING, foePaintingFile } from "./FoePanel.tsx";
-import { reportMissingPainting } from "./ScenePainting.tsx";
+import { FOE_PAINTING, FoePanel, foePaintingFile } from "./FoePanel.tsx";
+import { FALLBACK_PAINTING, failPainting, paintingSrc, ScenePainting } from "./ScenePainting.tsx";
 import { StoryToasts } from "./StoryToasts.tsx";
 
 /** C4/09: the battle on the Story board, drawn from the structured scene the host sends. */
@@ -582,6 +582,16 @@ const findImages = (
   return out;
 };
 
+const findElements = (node: ReactNode, type: unknown): ReactElement<Record<string, unknown>>[] => {
+  if (Array.isArray(node)) return node.flatMap((child) => findElements(child, type));
+  if (!node || typeof node !== "object" || !("props" in node)) return [];
+  const element = node as ReactElement<Record<string, unknown>>;
+  return [
+    ...(element.type === type ? [element] : []),
+    ...findElements(element.props.children as ReactNode, type),
+  ];
+};
+
 describe("#827 decision 0003: failed board images log an error and toast with their code", () => {
   let clearSocket: (() => void) | null = null;
 
@@ -597,7 +607,14 @@ describe("#827 decision 0003: failed board images log an error and toast with th
       return true;
     });
 
-    reportMissingPainting(FOE_PAINTING, "foe.level-2.webp", "/packs/test/assets/foe.level-2.webp");
+    // The panel hands its painting to ScenePainting with its own file and code.
+    const paintings = findElements(FoePanel({ scene: scene() }), ScenePainting);
+    const [painting] = paintings;
+    if (!painting || paintings.length > 1) throw new Error("Expected one foe painting.");
+    const { file, code } = painting.props as { file: string; code: string };
+    const failed = failPainting(code, [], file);
+    expect(paintingSrc(failed, file)).toBe(FALLBACK_PAINTING);
+    expect(code).toBe(FOE_PAINTING);
 
     expect(logged).toHaveLength(1);
     const entry = logged[0];
@@ -612,6 +629,24 @@ describe("#827 decision 0003: failed board images log an error and toast with th
     const toastHtml = renderToStaticMarkup(createElement(StoryToasts, { toasts }));
     expect(toastHtml).toContain('data-error-code="foe-painting"');
     expect(toastHtml).toContain("foe-painting");
+  });
+
+  it("logs a stand-in that fails too, shows nothing then, and says each only once", () => {
+    const logged: LogPayload[] = [];
+    clearSocket = setPageLogSocket((entry) => {
+      logged.push(entry);
+      return true;
+    });
+    const once = failPainting("travel-painting", [], "painting.lost.webp");
+    const twice = failPainting("travel-painting", once, "painting.lost.webp");
+    expect(paintingSrc(twice, "painting.lost.webp")).toBeNull();
+    expect(logged.map((entry) => entry.message)).toEqual([
+      expect.stringContaining("painting.lost.webp"),
+      expect.stringMatching(/hero\.webp.*No picture shows/),
+    ]);
+    // The scene comes back with the same picture still missing.
+    failPainting("travel-painting", [], "painting.lost.webp");
+    expect(logged).toHaveLength(2);
   });
 
   it("logs an error and shows a toast when a place still fails to load", () => {

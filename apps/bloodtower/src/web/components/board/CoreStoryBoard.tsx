@@ -159,7 +159,10 @@ export function CoreStoryBoard({
 
   // The road (#1187): the acting party's country stands behind every play scene that brings no
   // painting of its own, and names the place while a party travels.
-  const onRoad = showMove && table !== null && !ending && !battle && !tomb && !tower && !quest;
+  // A chapter's or a seal's own painting is on the stage behind its card, so the road steps aside.
+  const stagedBeat = beat !== null && /^(chapter|seal)\./.test(view.stage?.beat ?? "");
+  const onRoad =
+    showMove && table !== null && !ending && !battle && !tomb && !tower && !quest && !stagedBeat;
   // Off the road, a panel is up, and the line that says who the table waits for stands under it.
   const waiting =
     onRoad && !event && !beat && !table.virtue && !table.skullsNote && !paused && !holding;

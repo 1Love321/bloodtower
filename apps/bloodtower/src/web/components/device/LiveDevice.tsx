@@ -143,6 +143,7 @@ export function LiveDevice() {
     left.current = true;
     const current = hold.current;
     hold.current = null;
+    if (current && mounted.current) setWake("released");
     void releaseScreenWakeLock(current).catch((error: unknown) => {
       const detail = error instanceof Error ? error.message : String(error);
       logWakeFailure(
@@ -173,6 +174,8 @@ export function LiveDevice() {
       }
       if (!outcome.ok) {
         logWakeFailure(outcome.code, WAKE_LOCK_NOTICE);
+        // A second ask was refused while the first lock still holds: the iPad stays awake.
+        if (hold.current && !hold.current.released) return;
         setWake(outcome.code === WAKE_LOCK_UNAVAILABLE ? "unavailable" : "refused");
         return;
       }
