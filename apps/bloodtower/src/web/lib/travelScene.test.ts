@@ -1,0 +1,65 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import boardJson from "../../engine/board/spaces.json" with { type: "json" };
+import { followedGroup, movesText, type TravelGroup, travelPainting } from "./travelScene.ts";
+
+const FIXTURE_ART = resolve(import.meta.dirname, "../../../../../packs/fixture/story/assets");
+const PUBLIC = resolve(import.meta.dirname, "../public");
+
+const group = (heroId: string, over: Partial<TravelGroup> = {}): TravelGroup => ({
+  heroId,
+  heroName: heroId,
+  kingdom: "N",
+  kingdomLabel: "Arisilon (N)",
+  spaceId: "N-egans-end",
+  spaceName: "Egan’s End",
+  building: null,
+  inside: false,
+  alone: true,
+  ...over,
+});
+type Table = Parameters<typeof followedGroup>[0];
+
+describe("the road on the TV (#1187)", () => {
+  it("has a painting on disk for every space of the Board", () => {
+    for (const space of boardJson.spaces) {
+      const building = "building" in space ? (space.building ?? null) : null;
+      const { file } = travelPainting({ spaceId: space.id, building });
+      const path = file.startsWith("/") ? resolve(PUBLIC, `.${file}`) : resolve(FIXTURE_ART, file);
+      expect(existsSync(path), `${space.id}: ${file}`).toBe(true);
+    }
+  });
+
+  it("shows a space the Board does not have as open road, and a fallen building as fallen", () => {
+    expect(travelPainting({ spaceId: "nowhere", building: null }).file).toMatch(/\.webp$/);
+    const fallen = travelPainting({ spaceId: "x", building: "village", fallen: true });
+    expect(fallen).toEqual({ file: "place-village.jpg", grade: "fallen" });
+  });
+
+  it("follows the acting group, by its lead or by any hero in it, else the first", () => {
+    const second = group("hero-c", {
+      heroes: ["hero-c", "hero-d"].map((heroId) => ({
+        heroId,
+        heroName: heroId,
+        hp: null,
+        out: false,
+        corruptions: 0,
+      })),
+    });
+    const at = (actingHeroId: string | null) =>
+      followedGroup({ groups: [group("hero-a"), second], actingHeroId } as unknown as Table)
+        ?.heroId;
+    expect(at("hero-c")).toBe("hero-c");
+    expect(at("hero-d")).toBe("hero-c");
+    expect(at(null)).toBe("hero-a");
+    expect(followedGroup({ groups: [], actingHeroId: null } as unknown as Table)).toBeNull();
+  });
+
+  it("counts zero, one and many, and never shows an unknown count as zero", () => {
+    expect(movesText(0)).toEqual({ count: "0", words: "moves left" });
+    expect(movesText(1)).toEqual({ count: "1", words: "move left" });
+    expect(movesText(5)).toEqual({ count: "5", words: "moves left" });
+    expect(movesText(null)).toEqual({ count: "–", words: "Moves unavailable" });
+  });
+});

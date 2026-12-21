@@ -530,11 +530,14 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
     const { pad, board } = game;
     try {
       await enterTomb(game);
-      // EV-01: the map left and the view right, under the pack's own line.
+      // EV-01, #1191: the room fills the frame, with the plan in its upper right corner.
       await expect(tombLine(board, "title")).toHaveText("The barrow. Rooms found: 1.");
       const map = await board.locator("[data-tomb-map]").boundingBox();
       const view = await board.locator("[data-tomb] [data-view]").boundingBox();
-      expect(map && view && map.x + map.width <= view.x).toBe(true);
+      if (!map || !view) throw new Error("The room or its plan is not drawn.");
+      expect(map.x).toBeGreaterThan(view.x + view.width / 2);
+      expect(map.x + map.width).toBeLessThanOrEqual(view.x + view.width);
+      expect(map.y + map.height).toBeLessThan(view.y + view.height * 0.6);
       await expect(tombLine(board, "corridor")).toHaveText("A cold corridor. Three doors wait.");
       // EV-02: three corridor cards, each with its own presses, and Leave.
       await expect(deviceMain(pad).locator("[data-corridor]")).toHaveCount(3);

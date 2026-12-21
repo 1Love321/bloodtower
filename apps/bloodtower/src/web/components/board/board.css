@@ -3146,7 +3146,7 @@
   color: var(--bt-vellum-shadow);
 }
 
-/* C3/12 (UI-041): the event scene is a painting over a Scroll, centred in the move layer. */
+/* C3/12 (UI-041): the event's Scroll, centred in the move layer. */
 .bt-board[data-board-layer="move"] > .bt-event {
   position: absolute;
   top: 54%;
@@ -3160,17 +3160,9 @@
   transform: translate(-50%, -50%);
 }
 
-.bt-event-painting {
-  width: 100%;
-  height: 340px;
-  margin: 0;
-  border: 2px solid var(--bt-candle, #c9a85a);
-  background: linear-gradient(180deg, #2a2420, #14100d);
-}
-
 .bt-event-reveal {
   margin: 0.6rem 0 0;
-  color: var(--bt-candle, #c9a85a);
+  color: var(--bt-blood);
   font-size: 2.4rem;
   font-weight: 700;
 }
@@ -3205,7 +3197,7 @@
 
 .bt-quest-reveal {
   margin: 0.6rem 0 0;
-  color: var(--bt-candle, #c9a85a);
+  color: var(--bt-blood);
   font-size: 2.4rem;
   font-weight: 700;
 }
@@ -3372,252 +3364,6 @@
   border: 0;
 }
 
-.bt-foe-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  width: 100%;
-  text-align: center;
-}
-
-.bt-foe-halves {
-  display: flex;
-  gap: 1.2rem;
-  align-items: center;
-  text-align: left;
-}
-
-/* Q-C4-15: one placeholder painting per foe level until the A1 art run (C5). */
-.bt-foe-painting {
-  flex: 0 0 38%;
-  height: 220px;
-  margin: 0;
-  border: 2px solid #8a6828;
-  background: repeating-linear-gradient(135deg, #5a4a30 0 8px, #4a3c26 8px 16px);
-}
-
-.bt-foe-painting[data-foe-painting="level-2"] {
-  background: repeating-linear-gradient(135deg, #4a3c3c 0 8px, #3c2e2e 8px 16px);
-}
-
-.bt-foe-painting[data-foe-painting="level-3"] {
-  background: repeating-linear-gradient(135deg, #3c4a4a 0 8px, #2e3c3c 8px 16px);
-}
-
-.bt-foe-painting[data-foe-painting="level-4"] {
-  background: repeating-linear-gradient(135deg, #3c3c4a 0 8px, #2e2e3c 8px 16px);
-}
-
-.bt-foe-painting img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.bt-foe-facts {
-  flex: 1;
-}
-
-.bt-foe-traits {
-  display: flex;
-  gap: 0.4rem;
-  margin: 0.4rem 0;
-}
-
-.bt-foe-panel .bt-chip {
-  display: inline-block;
-  padding: 1px 8px;
-  border: 1px solid #8a6828;
-  font-size: 0.95rem;
-}
-
-/* C4/09 mockup `#round-lost` and `#battle-warn`: the hit and the mark are lines under the name. */
-.bt-board .bt-foe-panel .bt-foe-sub {
-  flex-basis: 100%;
-  /* The mockup's `.bt-row__sub` colour (`--bt-ink-muted`), not red (verifier, round 2, item 4). */
-  color: #4a3f32;
-  font-size: 1.05rem;
-  font-style: italic;
-  text-align: center;
-}
-
-.bt-foe-bar {
-  height: 12px;
-  background: #3b2a1e;
-}
-
-.bt-foe-bar-fill {
-  height: 100%;
-  background: #8a1e14;
-}
-
-.bt-board .bt-foe-panel .bt-foe-strength {
-  margin: 0 0 0.3rem;
-  color: var(--bt-iron-gall);
-  font-size: 1.1rem;
-}
-
-.bt-foe-heroes {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* #673: one row per hero, the icon and name centred, as the mockup draws them. */
-.bt-foe-hero {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.9rem;
-  padding: 0.3rem 0;
-  border-bottom: 1px solid var(--bt-vellum-shadow);
-  font-size: 1.3rem;
-}
-
-.bt-foe-hero .bt-row__main {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: baseline;
-  column-gap: 0.9rem;
-}
-
-/* The heading reads dark on the parchment (#673). */
-.bt-board .bt-foe-panel [data-foe-caption],
-.bt-board .bt-foe-panel .bt-foe-heading p {
-  margin: 0;
-  color: var(--bt-iron-gall);
-  font-size: 1.6rem;
-  font-weight: 700;
-  text-align: center;
-}
-
-.bt-foe-hero[data-out="true"] {
-  opacity: 0.45;
-}
-
-/* C5/08 mockup: his strength line and its bar sit on one row. */
-/* His paintings are 16:9; the box takes their shape, so the wide card cuts nothing off them. */
-.bt-foe-panel[data-foe-phase] .bt-foe-painting {
-  flex: 0 0 auto;
-  aspect-ratio: 16 / 9;
-}
-
-.bt-foe-panel[data-foe-phase] .bt-foe-strength-row {
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-}
-
-.bt-board .bt-foe-panel[data-foe-phase] .bt-foe-strength {
-  margin: 0;
-}
-
-.bt-foe-panel[data-foe-phase] .bt-foe-bar {
-  flex: 1;
-  min-width: 12rem;
-}
-
-/* C5/08 Q-C5-08: with no tower the board shows the phase change itself, one shake of the panel. */
-.bt-battle[data-boss-shake] .bt-foe-panel {
-  animation: bt-boss-shake 0.7s ease-in-out 1;
-}
-
-@keyframes bt-boss-shake {
-  0%,
-  100% {
-    transform: translate(0, 0) rotate(0);
-  }
-  15% {
-    transform: translate(-10px, 3px) rotate(-0.8deg);
-  }
-  35% {
-    transform: translate(9px, -3px) rotate(0.7deg);
-  }
-  55% {
-    transform: translate(-6px, 2px) rotate(-0.4deg);
-  }
-  75% {
-    transform: translate(4px, -1px) rotate(0.3deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bt-battle[data-boss-shake] .bt-foe-panel {
-    animation: none;
-  }
-}
-
-.bt-foe-hero[data-picked="true"] .bt-row__title::after {
-  content: " ✓";
-}
-
-.bt-foe-hero-facts {
-  display: flex;
-  gap: 0.6rem;
-  align-items: center;
-}
-
-.bt-battle-lines {
-  margin-top: 0.6rem;
-  text-align: center;
-}
-
-.bt-battle-lines p {
-  margin: 0.2rem 0;
-}
-
-.bt-battle-lines [data-cursed-line] {
-  opacity: 0.85;
-}
-
-[data-battle-tick] {
-  opacity: 0.7;
-  font-style: italic;
-}
-
-/* C4/11 (UI-039, UI-040): the close's lines, the Reveal and each hero's gold, under the foe panel. */
-.bt-battle-end {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.4rem;
-  margin-top: 0.6rem;
-  text-align: center;
-}
-
-.bt-battle-end .bt-caption {
-  margin: 0;
-}
-
-.bt-battle-end .bt-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.bt-battle-end .bt-chip {
-  display: inline-block;
-  padding: 1px 8px;
-  border: 1px solid #8a6828;
-  font-weight: 700;
-}
-
-.bt-battle-purse {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.4rem 1.2rem;
-}
-
-.bt-battle-purse .bt-row {
-  display: flex;
-  gap: 0.4rem;
-  align-items: baseline;
-  padding: 0;
-}
-
 .bt-tomb p {
   margin: 0.3rem 0;
 }
@@ -3673,14 +3419,6 @@
   min-height: 0;
 }
 
-.bt-tomb-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  grid-template-rows: repeat(4, 3.25rem);
-  gap: 0.375rem;
-  width: 100%;
-}
-
 .bt-tomb-cell {
   display: flex;
   align-items: center;
@@ -3729,55 +3467,6 @@
   border-color: #1a1410;
 }
 
-/* DEC-585: one wide room that the view drifts across, left to right and back. */
-.bt-tomb-pan {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  max-height: 55vh;
-  overflow: hidden;
-}
-
-.bt-tomb-pan__strip {
-  display: flex;
-  width: 180%;
-  height: 100%;
-  animation: bt-tomb-pan 24s ease-in-out infinite alternate;
-}
-
-.bt-tomb-pan__strip > * {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  object-fit: cover;
-}
-
-@keyframes bt-tomb-pan {
-  from {
-    transform: translateX(0);
-  }
-
-  to {
-    transform: translateX(-44.4%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bt-tomb-pan__strip {
-    animation: none;
-  }
-}
-
-.bt-tomb-still {
-  width: min(100%, 70vh);
-  max-height: 30vh;
-  object-fit: cover;
-}
-
-/* A trap's page also carries its two lines and every hero's hit points. */
-.bt-tomb-view[data-view="trap"] .bt-tomb-still {
-  max-height: 16vh;
-}
-
 .bt-tomb-view .bt-list {
   width: 100%;
   margin: 0;
@@ -3792,19 +3481,6 @@
   align-items: baseline;
   border-top: 1px solid var(--bt-vellum-shadow);
   font-size: 1.5rem;
-}
-
-.bt-tomb-item {
-  display: block;
-  margin-inline: auto;
-  width: min(100%, 28vh);
-  aspect-ratio: 1 / 1;
-  object-fit: cover;
-}
-
-.bt-tomb-view .bt-battle {
-  width: 100%;
-  min-height: 0;
 }
 
 /* C5/07 (UI-066): the Tower reuses the Tomb's halves; its map is one row of three rooms. */
@@ -3989,6 +3665,32 @@
   opacity: 0.45;
 }
 
+/* #1190, #1191: what is at stake, and what each press costs, under the presses they belong to. */
+.bt-fight-stakes,
+.bt-tomb-notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+}
+
+.bt-fight-stakes {
+  font-size: 1.35rem;
+  line-height: 1.35;
+}
+
+.bt-tomb-notes {
+  font-size: 1.2rem;
+  line-height: 1.35;
+}
+
+.bt-device .bt-fight-note {
+  margin: 0;
+  font-size: 1.2rem;
+  font-style: italic;
+  text-align: center;
+}
+
 /* C4/10 (UI-027): the round picker is the iPad body's own column of buttons. */
 .bt-round-picker {
   display: flex;
@@ -4058,6 +3760,11 @@
 .bt-round-tick i.bt-round-tick__next {
   border: 2px solid #c9a85a;
   background: none;
+}
+
+[data-battle-tick] {
+  opacity: 0.7;
+  font-style: italic;
 }
 
 .bt-round-tick [data-battle-tick] {
@@ -4369,6 +4076,19 @@
   display: none;
 }
 
+.bt-v4-group[data-group-acting] {
+  border-color: var(--bt-candle);
+}
+
+/* #1187: where each party stands, through every scene. */
+.bt-v4-group-place {
+  margin: 0;
+  color: var(--bt-bone);
+  line-height: 1.05;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
 /* Dark-bronze ornate frame: 1340x766 outside with 14u rule -> exact 1312x738 (16:9) art inside. */
 .bt-v4-frame {
   position: absolute;
@@ -4611,7 +4331,7 @@
    ========================================================================== */
 
 /* The threat bar keeps the top of the art: the cards sit under it. */
-.bt-board .bt-v4-art-content:has(> .bt-threat):has(> :is(.bt-tomb, .bt-battle, .bt-dialog-frame)) {
+.bt-board .bt-v4-art-content:has(> .bt-threat):has(> :is(.bt-tomb, .bt-dialog-frame)) {
   box-sizing: border-box;
   padding-top: calc(var(--bt-v4-type) * 1.3 + 8px);
 }
@@ -4621,7 +4341,7 @@
   white-space: nowrap;
 }
 
-.bt-board .bt-v4-art-content > :is(.bt-tomb, .bt-battle) {
+.bt-board .bt-v4-art-content > .bt-tomb {
   display: flex;
   flex: 0 1 auto;
   flex-direction: column;
@@ -4649,7 +4369,7 @@
 
 .bt-board
   .bt-v4-art-content
-  :is(.bt-tomb, .bt-battle, .bt-dialog-frame)
+  :is(.bt-tomb, .bt-dialog-frame)
   :is(p, .bt-label, .bt-caption, .bt-chip, .bt-row, .bt-tomb-cell) {
   margin-block: 0;
   font-size: var(--bt-v4-type);
@@ -4693,18 +4413,18 @@
 }
 
 /* The Tower mark hangs in the card's corner, so it costs no height. */
-.bt-board .bt-v4-art-content :is(.bt-tomb-page, .bt-foe-panel) {
+.bt-board .bt-v4-art-content .bt-tomb-page {
   position: relative;
 }
 
-.bt-board .bt-v4-art-content :is(.bt-tomb-page, .bt-foe-panel) > .bt-tower-band {
+.bt-board .bt-v4-art-content .bt-tomb-page > .bt-tower-band {
   position: absolute;
   top: 0;
   right: 0;
   margin: 0;
 }
 
-.bt-board .bt-v4-art-content :is(.bt-tomb-page, .bt-foe-panel) > .bt-tower-band svg {
+.bt-board .bt-v4-art-content .bt-tomb-page > .bt-tower-band svg {
   width: calc(30 * var(--u));
   height: calc(40 * var(--u));
 }
@@ -4722,21 +4442,6 @@
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
 }
 
-.bt-board .bt-v4-art-content .bt-tomb-map {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 0;
-}
-
-.bt-board .bt-v4-art-content .bt-tomb-map .bt-tomb-grid {
-  flex: 0 1 calc(400 * var(--u));
-  grid-template-rows: repeat(4, minmax(0, 1fr));
-  gap: calc(4 * var(--u));
-  min-height: 0;
-}
-
 .bt-board .bt-v4-art-content .bt-tomb-view {
   justify-content: center;
   gap: calc(4 * var(--u));
@@ -4747,12 +4452,7 @@
   min-height: 0;
 }
 
-.bt-board .bt-v4-art-content .bt-tomb-pan {
-  flex: 0 1 auto;
-  max-height: 100%;
-}
-
-.bt-board .bt-v4-art-content .bt-tomb-view :is(.bt-tomb-still, .bt-tower-room-art) {
+.bt-board .bt-v4-art-content .bt-tomb-view .bt-tower-room-art {
   flex: 1 1 0;
   width: 100%;
   height: auto;
@@ -4763,20 +4463,6 @@
 .bt-board .bt-v4-art-content .bt-tower-painting {
   flex: 1 1 0;
   height: auto;
-}
-
-.bt-board .bt-v4-art-content [data-signet-reveal] {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  align-items: center;
-}
-
-.bt-board .bt-v4-art-content [data-signet-reveal] .bt-tomb-item {
-  flex: 1 1 0;
-  width: auto;
-  max-width: 100%;
-  min-height: 0;
 }
 
 /* A trap lists every hero: two to a row, name and hit points on one line. */
@@ -4827,99 +4513,6 @@
 
 .bt-board .bt-v4-art-content .bt-tower-group {
   margin-top: calc(4 * var(--u));
-}
-
-/* Battle: the painting beside the facts, the heroes two to a row. */
-.bt-board .bt-v4-art-content > .bt-battle > .bt-dialog-frame {
-  width: 100%;
-  min-height: 0;
-  max-height: 100%;
-}
-
-.bt-board .bt-v4-art-content .bt-foe-panel {
-  gap: calc(4 * var(--u));
-}
-
-.bt-board .bt-v4-art-content .bt-foe-halves {
-  gap: calc(16 * var(--u));
-}
-
-.bt-board .bt-v4-art-content .bt-foe-panel .bt-foe-painting {
-  flex: 0 0 auto;
-  height: calc(170 * var(--u));
-  aspect-ratio: 16 / 9;
-}
-
-.bt-board .bt-v4-art-content .bt-foe-panel .bt-foe-traits {
-  flex-wrap: wrap;
-  margin: 0;
-}
-
-.bt-board .bt-v4-art-content .bt-foe-panel .bt-foe-strength-row {
-  display: flex;
-  align-items: center;
-  gap: calc(12 * var(--u));
-}
-
-.bt-board .bt-v4-art-content .bt-foe-panel .bt-foe-bar {
-  flex: 1;
-  min-width: calc(80 * var(--u));
-}
-
-.bt-board .bt-v4-art-content .bt-foe-panel :is(.bt-foe-strength, .bt-foe-sub, .bt-foe-heading p) {
-  margin: 0;
-  font-size: var(--bt-v4-type);
-  line-height: 1.25;
-}
-
-.bt-board .bt-v4-art-content .bt-foe-panel [data-foe-caption] {
-  font-size: var(--bt-v4-type);
-}
-
-.bt-board .bt-v4-art-content .bt-foe-heroes {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: calc(16 * var(--u));
-}
-
-.bt-board .bt-v4-art-content .bt-foe-panel .bt-foe-hero {
-  gap: calc(8 * var(--u));
-  padding: 0;
-  font-size: var(--bt-v4-type);
-}
-
-.bt-board .bt-v4-art-content :is(.bt-battle-lines, .bt-battle-end) {
-  gap: 0;
-  margin-top: calc(4 * var(--u));
-}
-
-/* A battle in the view half: a small painting, and the lines run together. */
-.bt-board .bt-v4-art-content .bt-tomb-view .bt-battle {
-  min-height: 0;
-}
-
-.bt-board .bt-v4-art-content .bt-tomb-view .bt-foe-panel .bt-foe-painting {
-  height: calc(90 * var(--u));
-}
-
-/* The strength line takes the panel's full width, under the painting and the foe's name. */
-.bt-board .bt-v4-art-content .bt-tomb-view .bt-foe-halves {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  row-gap: 0;
-}
-
-.bt-board .bt-v4-art-content .bt-tomb-view .bt-foe-facts {
-  display: contents;
-}
-
-.bt-board .bt-v4-art-content .bt-tomb-view .bt-foe-painting {
-  grid-area: 1 / 1 / span 2;
-}
-
-.bt-board .bt-v4-art-content .bt-tomb-view .bt-foe-strength-row {
-  grid-column: 1 / -1;
 }
 
 /* In the Tomb's battle the line "Something wakes" heads the view, so the label steps aside. */

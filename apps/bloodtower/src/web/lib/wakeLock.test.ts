@@ -4,6 +4,7 @@ import {
   releaseScreenWakeLock,
   requestScreenWakeLock,
   type ScreenWakeSentinel,
+  WAKE_STATUS_COPY,
 } from "./wakeLock.ts";
 
 describe("screen wake lock", () => {
@@ -45,5 +46,16 @@ describe("screen wake lock", () => {
       },
     });
     expect(outcome).toEqual({ ok: false, code: WAKE_LOCK_REFUSED });
+  });
+
+  it("says the iPad stays awake only while the lock is held, and points at Auto-Lock otherwise", () => {
+    const { held, asking, ...lost } = WAKE_STATUS_COPY;
+    expect(held.title).toBe("This iPad stays awake");
+    expect(asking.title).not.toContain("stays awake");
+    for (const copy of Object.values(lost)) {
+      expect(copy.title).toBe("This iPad may go to sleep");
+      expect(copy.detail).toContain("Auto-Lock");
+    }
+    expect(new Set(Object.values(lost).map((copy) => copy.detail)).size).toBe(3);
   });
 });

@@ -402,7 +402,11 @@ describe("story board startup chrome", () => {
     expect(markup).not.toContain("data-hero-place");
     expect(markup).not.toContain("data-kingdom");
     expect(markup).not.toContain("data-space-name");
-    expect(markup).not.toContain("Arisilon (N)");
+    // #1187: the acting party's place, kingdom and moves are on the TV for the whole move.
+    expect(markup).toContain('data-travel="n-citadel"');
+    expect(markup).toMatch(/data-travel-kingdom="">Arisilon \(N\) · Citadel</);
+    expect(markup).toMatch(/data-travel-place="">Radiant Mountains</);
+    expect(markup).toMatch(/data-group-place="e-citadel">Inner Kinghills, Brynthia \(E\)</);
     expect(markup).not.toContain("modifier");
     expect(markup).not.toContain(">0<");
     expect(markup).not.toContain("data-waiting-dialog");
@@ -452,7 +456,7 @@ describe("story board startup chrome", () => {
     expect(markup).toContain("data-chapter");
     expect(markup).not.toContain("data-waiting");
     expect(markup).not.toContain("data-waiting-dialog");
-    expect(markup).not.toContain("<img");
+    expect(markup).toMatch(/data-travel-moves="4"><b>4<\/b> <span>moves left</);
     expect(markup).not.toContain("data-still");
     expect(markup).not.toContain("data-place");
     expect(markup).not.toContain("data-roster");
@@ -822,6 +826,42 @@ describe("Story board v4.1 shell (#1056)", () => {
       },
       place: null,
     }) as BoardView;
+
+  it("steps the road aside for a chapter's own painting, and keeps it behind other beats", () => {
+    const chapterBeat = {
+      stage: "card",
+      chapter: 1,
+      chapterId: "the-roads",
+      label: "Chapter 1",
+      name: "The Roads",
+      goal: "Hear the herald.",
+      stamp: null,
+      close: null,
+      note: null,
+      cue: null,
+      tick: "Moves on by itself.",
+      holdMs: 4000,
+      lineId: null,
+      seal: null,
+      table: null,
+    } as NonNullable<NonNullable<BoardView["table"]>["chapterBeat"]>;
+    const staged = (beat: string) =>
+      html({
+        ...playView({ chapterBeat }),
+        stage: { beat, stage: { captions: [] } } as unknown as BoardView["stage"],
+      });
+    expect(staged("chapter.start")).not.toContain("data-travel=");
+    expect(staged("day.dawn")).toContain("data-travel=");
+  });
+
+  it("says who the table waits for on the road, under a day panel and with no group known", () => {
+    const waitingFor = "Brutal Warlord is choosing";
+    for (const over of [{}, { phase: "roll" as const }, { groups: [] }]) {
+      const markup = html(playView({ waitingFor, ...over }));
+      expect(markup.match(/data-waiting=""/g)).toHaveLength(1);
+      expect(markup).toContain(waitingFor);
+    }
+  });
 
   it("withdraws the Herald's bargain with the scene during a pause", () => {
     const view = playView({

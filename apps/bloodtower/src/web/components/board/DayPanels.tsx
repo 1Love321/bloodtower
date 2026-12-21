@@ -71,14 +71,15 @@ function GroupsCardPanel({ card }: { card: GroupsCard }) {
 }
 
 /** Edge band extras (UI-028, DEC-686) and the threat bar (UI-047). Display only. */
-export function DayBandExtras({ table }: { table: Table }) {
+/** `foes` is false in a battle: the foe on the TV is the one that counts, and the strip is short. */
+export function DayBandExtras({ table, foes = true }: { table: Table; foes?: boolean }) {
   const left = table.daysLeft;
   return (
     <>
       <span data-days-left={left ?? "unavailable"}>
         {left == null ? "days left unavailable" : `${left} days left`}
       </span>
-      {(table.standingFoes ?? []).map((foe) => (
+      {(foes ? (table.standingFoes ?? []) : []).map((foe) => (
         <span
           // The foe, and where it stands: one foe may be left on two spaces, and two on one space,
           // one per level (a disaster's beside an earlier one).

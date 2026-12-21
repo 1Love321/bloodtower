@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import "../styles/game-tokens.css";
 import "@dark-tower/stage-player/styles/stage-player.css";
 import "../components/board/board.css";
+import "../components/board/scenes.css";
 import { PageCapture } from "../components/errors/PageCapture.tsx";
 import { StoryAudioShell } from "../components/title/StoryAudioShell.tsx";
 import { boardFonts } from "./fonts";

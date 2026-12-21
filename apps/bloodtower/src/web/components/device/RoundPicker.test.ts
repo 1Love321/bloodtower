@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CoreDeviceScreen } from "./CoreDeviceScreen.tsx";
 import { HELP_LINES, helpScreenFor } from "./gearMenu.ts";
-import { battleHelpFor, battleSceneFor, showsRoundPicker } from "./RoundPicker.tsx";
+import { battleHelpFor, battleSceneFor, ROUND_COPY, showsRoundPicker } from "./RoundPicker.tsx";
 
 /** C4/10: the round picker on the iPad, drawn from the structured scene and the host's offers. */
 
@@ -119,6 +119,24 @@ describe("C4/10 EV-01, EV-22 Fight or Retreat first", () => {
   });
   it("no Pick for at Fight or Retreat, whatever the clock (EV-21)", () => {
     expect(html(view(["a"], scene({ stage: "choice" }), choose()))).not.toContain("data-pick-for");
+  });
+});
+
+describe("#1190 the choice says what is at stake", () => {
+  it("names the foe's strength and this iPad's heroes, and what each press costs", () => {
+    const markup = html(view(["a"], scene({ stage: "choice", round: 0 }), choose()));
+    const stakes = /data-fight-stakes="">(.*?)<\/ul>/.exec(markup)?.[1] ?? "";
+    expect(stakes).toContain("Road Raiders");
+    expect(stakes).toContain("7");
+    expect(stakes).toContain("10");
+    expect(markup).toContain(ROUND_COPY.fightNote);
+    expect(markup).toContain(ROUND_COPY.retreatNote);
+  });
+  it("says nothing about a Retreat that is not offered", () => {
+    const markup = html(
+      view(["a"], scene({ stage: "choice", canRetreat: false }), choose().slice(0, 1)),
+    );
+    expect(markup).not.toContain(ROUND_COPY.retreatNote);
   });
 });
 

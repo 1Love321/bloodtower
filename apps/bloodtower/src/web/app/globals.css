@@ -665,6 +665,12 @@ body {
   line-height: 1.2;
 }
 
+/* The list may be longer than the box: Close stays in reach. */
+.bt-menu-dialog > .bt-menu-close:last-child {
+  position: sticky;
+  bottom: -0.5rem;
+}
+
 .bt-menu-dialog .bt-gear-item {
   display: flex;
   flex-direction: column;

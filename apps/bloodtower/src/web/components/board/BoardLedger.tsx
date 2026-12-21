@@ -243,8 +243,20 @@ export function BoardLedger({
         .map((hero) => hero.heroId),
     );
     return (
-      <div key={group.heroId} className="bt-v4-group" data-group={group.heroId}>
+      <div
+        key={group.heroId}
+        className="bt-v4-group"
+        data-group={group.heroId}
+        data-group-acting={
+          totalGroups > 1 && groupHeroes.some((hero) => hero.heroId === table.actingHeroId)
+            ? ""
+            : undefined
+        }
+      >
         <h3 className="bt-v4-group-title">{title}</h3>
+        <p className="bt-v4-group-place" data-group-place={group.spaceId}>
+          {group.spaceName}, {group.kingdomLabel}
+        </p>
         {groupHeroes.map((hero) => {
           const isLead = hero.heroId === group.heroId;
           const asHeroPanel = panelIds.has(hero.heroId);

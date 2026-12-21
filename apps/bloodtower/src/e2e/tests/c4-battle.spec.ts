@@ -88,9 +88,7 @@ test.describe("C4/09 the battle on the Story board", { tag: "@ipad-only" }, () =
       // Level 1, four heroes: 4 + 3 wounds (DEC-563).
       await expect(strength(board)).toHaveAttribute("data-foe-strength", "7");
       // The bar's line and its explainer, together (Copy rows 25 and 26, DEC-563).
-      await expect(board.locator("[data-foe-strength-line]")).toHaveText(
-        "Strength left: 7. (4 per level, plus 1 for each hero after the first.)",
-      );
+      await expect(board.locator("[data-foe-strength-line]")).toHaveText("Strength left: 7.");
       await expect(board.locator("[data-battle-hero]")).toHaveCount(4);
       await expect(prompt(board)).toHaveText("Fight or Retreat?");
       await expect(warning(board)).toHaveCount(0);

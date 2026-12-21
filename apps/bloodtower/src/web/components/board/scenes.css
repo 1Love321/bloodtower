@@ -1,0 +1,985 @@
+/* ==========================================================================
+   The TV's painted scenes (#1187, #1190, #1191): the road, a battle, the Tomb.
+   Each fills the 1312u x 738u art with a painting and sets its words over the
+   darker edges. Type keeps the TV's 28px floor (--bt-v4-type). Every look that
+   motion gives also has a still form, for reduced motion and a muted table.
+   ========================================================================== */
+
+.bt-scene-painting {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 35%, #3a2c20, #120c08 75%);
+}
+
+.bt-scene-painting img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  scale: 1.05;
+  animation: bt-scene-drift 48s ease-in-out infinite alternate;
+}
+
+.bt-scene-painting img:not(:only-child):last-child {
+  animation:
+    bt-scene-in 1.4s ease-out both,
+    bt-scene-drift 48s ease-in-out infinite alternate;
+}
+
+.bt-scene-painting[data-still] img {
+  animation: none;
+}
+
+@keyframes bt-scene-drift {
+  from {
+    transform: translate(-1.6%, 0.8%);
+  }
+  to {
+    transform: translate(1.6%, -0.8%);
+  }
+}
+
+@keyframes bt-scene-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Stand-ins for terrain with no painting of its own: another country in another light. */
+.bt-scene-painting[data-grade="desert"] img {
+  filter: sepia(0.7) saturate(1.7) hue-rotate(-12deg) brightness(1.12) contrast(0.95);
+}
+
+.bt-scene-painting[data-grade="lake"] img {
+  scale: 1.7;
+  transform-origin: 0% 78%;
+  filter: sepia(0.35) hue-rotate(150deg) saturate(0.75) brightness(0.95);
+}
+
+.bt-scene-painting[data-grade="fallen"] img {
+  filter: saturate(0.25) brightness(0.5) contrast(1.15);
+}
+
+.bt-scene-painting[data-grade="dark"] img {
+  filter: brightness(0.35);
+}
+
+.bt-scene-painting[data-grade="daylight"] img {
+  filter: brightness(1.25) saturate(1.1);
+}
+
+/* --- The road ------------------------------------------------------------- */
+
+.bt-v4-art-content > .bt-travel {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+/* Behind a panel the country steps back, so the panel reads first. */
+.bt-travel:not([data-plate]) .bt-scene-painting {
+  filter: brightness(0.55);
+}
+
+/* An event happens here: the place stays in view, and the scroll lies at its foot. */
+.bt-travel:has(~ .bt-event) .bt-scene-painting {
+  filter: brightness(0.85);
+}
+
+.bt-v4-art-content > .bt-event {
+  margin-top: auto;
+  padding-bottom: calc(40 * var(--u));
+}
+
+.bt-travel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.bt-travel[data-light="dawn"]::after {
+  background: linear-gradient(to top, rgb(232 150 70 / 0.35), transparent 60%);
+}
+
+.bt-travel[data-light="dusk"]::after {
+  background: linear-gradient(to top, rgb(96 34 28 / 0.38), rgb(20 14 40 / 0.62));
+}
+
+.bt-travel[data-light="night"]::after {
+  background: rgb(10 16 40 / 0.6);
+}
+
+.bt-travel-plate {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
+  display: flex;
+  gap: calc(32 * var(--u));
+  align-items: flex-end;
+  justify-content: space-between;
+  box-sizing: border-box;
+  padding: calc(110 * var(--u)) calc(44 * var(--u)) calc(26 * var(--u));
+  background: linear-gradient(to top, rgb(11 8 6 / 0.94), rgb(11 8 6 / 0.72) 55%, transparent);
+  color: var(--bt-bone);
+  font-family: var(--bt-font-body);
+  font-size: var(--bt-v4-type);
+  line-height: 1.2;
+  text-shadow: 0 2px 6px #000;
+}
+
+.bt-travel-plate p {
+  margin: 0;
+}
+
+.bt-travel-where {
+  min-width: 0;
+}
+
+.bt-travel-kicker {
+  color: var(--bt-parchment-dark);
+  font-family: var(--bt-font-label);
+}
+
+.bt-travel-name {
+  color: var(--bt-candle);
+  font-family: var(--bt-font-title);
+  font-size: max(36px, 68 * var(--u));
+  font-weight: 700;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+.bt-travel-plate .bt-waiting-pulse {
+  color: var(--bt-bone);
+}
+
+/* Under a day panel the line that says who the table waits for stands alone at the foot. */
+.bt-travel-foot {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
+  padding: calc(10 * var(--u)) calc(44 * var(--u)) calc(14 * var(--u));
+  background: linear-gradient(to top, rgb(11 8 6 / 0.9), rgb(11 8 6 / 0.6) 70%, transparent);
+  font-family: var(--bt-font-body);
+  font-size: var(--bt-v4-type);
+  line-height: 1.2;
+  text-align: center;
+  text-shadow: 0 2px 6px #000;
+}
+
+.bt-travel-moves {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.bt-travel-moves b {
+  color: var(--bt-candle);
+  font-family: var(--bt-font-title);
+  font-size: max(72px, 132 * var(--u));
+  font-variant-caps: normal;
+  font-variant-numeric: lining-nums;
+  line-height: 0.95;
+}
+
+.bt-travel-moves[data-travel-moves="0"] b,
+.bt-travel-moves[data-travel-moves="unavailable"] b {
+  color: var(--bt-parchment-dark);
+}
+
+/* --- Battle --------------------------------------------------------------- */
+
+.bt-board .bt-battle[data-battle-size="full"] {
+  position: absolute;
+  inset: 0;
+}
+
+.bt-battle[data-battle-size="half"] {
+  position: relative;
+  flex: 1 1 0;
+  align-self: stretch;
+  min-height: 0;
+}
+
+.bt-battle-stage {
+  position: absolute;
+  inset: 0;
+}
+
+.bt-foe-panel {
+  --bt-foe-ember: 201 168 90;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: calc(8 * var(--u));
+  box-sizing: border-box;
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--bt-bone);
+  font-family: var(--bt-font-body);
+  font-size: var(--bt-v4-type);
+  line-height: 1.2;
+  text-shadow: 0 2px 6px #000;
+}
+
+/* Under the threat bar, which keeps the top edge. */
+.bt-battle[data-battle-size="full"] .bt-foe-panel {
+  padding: calc(var(--bt-v4-type) * 1.3 + 20 * var(--u)) calc(32 * var(--u)) calc(20 * var(--u));
+}
+
+.bt-battle[data-battle-size="half"] .bt-foe-panel {
+  padding: calc(8 * var(--u));
+}
+
+.bt-board .bt-foe-panel p {
+  margin: 0;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.bt-foe-painting {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  margin: 0;
+}
+
+/* The words' ground: the name's corner and the party's foot, clear in the middle for the foe. */
+.bt-foe-painting::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to top, rgb(11 8 6 / 0.95), rgb(11 8 6 / 0.66) 26%, transparent 52%),
+    linear-gradient(115deg, rgb(11 8 6 / 0.82), rgb(11 8 6 / 0.35) 30%, transparent 48%);
+}
+
+.bt-battle[data-battle-size="half"] .bt-foe-painting::after {
+  background: rgb(11 8 6 / 0.62);
+}
+
+.bt-foe-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(6 * var(--u)) calc(16 * var(--u));
+  align-items: baseline;
+  width: 58%;
+}
+
+/* The Warden stands taller than the rest: his name and bar keep clear of his face. */
+.bt-battle[data-battle-size="full"][data-boss] .bt-foe-facts {
+  width: 37%;
+}
+
+.bt-battle[data-battle-size="half"] .bt-foe-facts {
+  width: auto;
+}
+
+.bt-board .bt-foe-panel .bt-foe-name {
+  color: var(--bt-candle);
+  font-family: var(--bt-font-title);
+  font-size: max(36px, 60 * var(--u));
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+.bt-battle[data-battle-size="half"] .bt-foe-panel .bt-foe-name {
+  font-size: max(28px, 40 * var(--u));
+}
+
+.bt-foe-traits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(8 * var(--u));
+}
+
+.bt-board .bt-foe-panel .bt-chip {
+  display: inline-block;
+  padding: 0 calc(12 * var(--u));
+  border: 1px solid rgb(var(--bt-foe-ember) / 0.7);
+  background: rgb(11 8 6 / 0.55);
+  color: var(--bt-parchment-dark);
+  font-size: var(--bt-v4-type);
+  line-height: 1.2;
+}
+
+.bt-foe-strength-row {
+  display: flex;
+  flex: 1 0 100%;
+  gap: calc(16 * var(--u));
+  align-items: center;
+}
+
+.bt-foe-bar {
+  position: relative;
+  flex: 1 1 0;
+  height: calc(24 * var(--u));
+  border: 2px solid var(--bt-bronze);
+  background: rgb(11 8 6 / 0.85);
+  box-shadow: 0 2px 12px #000;
+}
+
+.bt-foe-bar > div {
+  position: absolute;
+  inset: 0 auto 0 0;
+}
+
+.bt-foe-bar-fill {
+  background: linear-gradient(to bottom, #d4543a, #8a1e14 60%, #5d120b);
+  transition: width 0.7s ease-out;
+}
+
+/* What the round just cut stays pale at the end of the bar for as long as its result shows. */
+.bt-foe-bar-cut {
+  background: var(--bt-candle);
+}
+
+.bt-foe-words {
+  align-self: end;
+  min-height: 0;
+  text-align: center;
+}
+
+.bt-battle-lines [data-battle-prompt],
+.bt-foe-heading [data-battle-prompt],
+.bt-foe-heading [data-battle-result] {
+  color: var(--bt-bone);
+  font-family: var(--bt-font-title);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.bt-board
+  .bt-battle[data-battle-size="full"]
+  .bt-foe-words
+  :is([data-battle-prompt], [data-battle-result]) {
+  font-size: max(34px, 58 * var(--u));
+}
+
+.bt-foe-words [data-corruption-warning] {
+  color: #ff9a7d;
+}
+
+.bt-foe-words [data-last-round] {
+  color: var(--bt-parchment-dark);
+  font-style: italic;
+}
+
+.bt-foe-words [data-last-round="round-lost"] {
+  color: #ff9a7d;
+}
+
+.bt-foe-heroes {
+  display: flex;
+  gap: calc(12 * var(--u));
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bt-battle[data-battle-size="half"] .bt-foe-heroes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(4 * var(--u)) calc(8 * var(--u));
+}
+
+.bt-foe-hero {
+  flex: 1 1 0;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: calc(420 * var(--u));
+  padding: calc(6 * var(--u)) calc(12 * var(--u)) calc(8 * var(--u));
+  border: 1px solid var(--bt-bronze-dark);
+  background: rgb(11 8 6 / 0.74);
+  text-align: center;
+}
+
+.bt-battle[data-battle-size="half"] .bt-foe-hero {
+  padding: 0 calc(6 * var(--u)) calc(4 * var(--u));
+}
+
+.bt-foe-hero-line {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: calc(12 * var(--u));
+  justify-content: space-between;
+}
+
+.bt-foe-hero-line .bt-row__title {
+  color: var(--bt-bone);
+  font-family: var(--bt-font-title);
+  font-size: var(--bt-v4-type);
+  font-weight: 700;
+}
+
+.bt-foe-hero-bar {
+  height: calc(8 * var(--u));
+  background: rgb(255 255 255 / 0.14);
+}
+
+.bt-foe-hero-bar i {
+  display: block;
+  height: 100%;
+  background: #a9b06a;
+  transition: width 0.7s ease-out;
+}
+
+.bt-foe-hero[data-danger] {
+  border-color: #d4543a;
+}
+
+.bt-foe-hero[data-danger] [data-hp] {
+  color: #ff9a7d;
+}
+
+.bt-foe-hero[data-danger] .bt-foe-hero-bar i {
+  background: #d4543a;
+}
+
+.bt-foe-hero[data-out="true"] {
+  opacity: 0.45;
+}
+
+.bt-foe-hero[data-picked="true"] .bt-row__title::after {
+  content: " ✓";
+  color: var(--bt-candle);
+}
+
+.bt-foe-hero[data-hit] {
+  border-color: #ff6a4a;
+  background: rgb(110 22 14 / 0.86);
+  animation: bt-hero-hit 0.5s ease-out 0.25s both;
+}
+
+.bt-foe-sub {
+  color: #ffb39c;
+  font-style: italic;
+}
+
+@keyframes bt-hero-hit {
+  0% {
+    transform: translateY(0);
+  }
+  35% {
+    transform: translateY(6%);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+/* The close: what a win gave, what a retreat or a fall took. */
+.bt-battle-end {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--u));
+  align-items: center;
+}
+
+.bt-battle-end :is(ul, li) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bt-board .bt-battle-end .bt-caption {
+  color: var(--bt-bone);
+  font-style: normal;
+  font-family: var(--bt-font-title);
+  font-weight: 700;
+}
+
+.bt-board .bt-battle[data-battle-size="full"] .bt-battle-end .bt-caption {
+  font-size: max(32px, 50 * var(--u));
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.bt-board .bt-battle-end :is(.bt-row, .bt-row__title) {
+  color: var(--bt-parchment-dark);
+  font-size: var(--bt-v4-type);
+  line-height: 1.2;
+}
+
+.bt-battle-end [data-reveal] {
+  display: flex;
+  justify-content: center;
+  gap: calc(24 * var(--u));
+}
+
+.bt-battle-end [data-reveal] > .bt-row {
+  padding: 0 calc(20 * var(--u));
+  border: 2px solid var(--bt-candle);
+  background: rgb(11 8 6 / 0.7);
+}
+
+.bt-battle-purse {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 calc(28 * var(--u));
+  justify-content: center;
+}
+
+.bt-battle-purse .bt-row {
+  display: flex;
+  gap: calc(8 * var(--u));
+  align-items: baseline;
+  border: 0;
+}
+
+/* Won: a blade of light crosses the foe, and it flinches. */
+.bt-battle[data-battle-beat="round-won"] .bt-foe-painting::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(
+    118deg,
+    transparent 47.5%,
+    rgb(255 236 190 / 0.25) 48.6%,
+    rgb(255 246 220 / 0.95) 50%,
+    rgb(255 236 190 / 0.25) 51.4%,
+    transparent 52.5%
+  );
+  opacity: 0.4;
+  animation: bt-strike 0.6s ease-out both;
+}
+
+.bt-battle[data-battle-beat="round-won"] .bt-scene-painting {
+  animation: bt-flinch 0.6s ease-out both;
+}
+
+.bt-battle[data-battle-beat="round-won"] [data-battle-result] {
+  color: var(--bt-candle);
+}
+
+@keyframes bt-strike {
+  0% {
+    clip-path: inset(0 100% 0 0);
+    opacity: 1;
+  }
+  45% {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+  100% {
+    clip-path: inset(0 0 0 0);
+    opacity: 0.4;
+  }
+}
+
+@keyframes bt-flinch {
+  0%,
+  100% {
+    filter: none;
+    transform: none;
+  }
+  40% {
+    filter: brightness(1.7);
+    transform: translateX(1.2%);
+  }
+}
+
+/* Lost: the foe comes at the table and the edges run red. */
+.bt-battle[data-battle-beat="round-lost"] .bt-foe-painting::before,
+.bt-battle[data-battle-beat="fall"] .bt-foe-painting::before,
+.bt-battle[data-battle-beat="game-lost"] .bt-foe-painting::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: radial-gradient(ellipse at 50% 42%, transparent 34%, rgb(150 16 8 / 0.82) 100%);
+}
+
+.bt-battle[data-battle-beat="round-lost"] .bt-foe-painting::before {
+  animation: bt-scene-in 0.35s ease-out both;
+}
+
+.bt-battle[data-battle-beat="round-lost"] .bt-scene-painting img {
+  scale: 1.16;
+  transform-origin: 50% 42%;
+  animation:
+    bt-lunge 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both,
+    bt-scene-drift 48s ease-in-out infinite alternate;
+}
+
+.bt-battle[data-battle-beat="round-lost"] [data-battle-result] {
+  color: #ff9a7d;
+}
+
+@keyframes bt-lunge {
+  from {
+    scale: 1.05;
+  }
+  60% {
+    scale: 1.22;
+  }
+  to {
+    scale: 1.16;
+  }
+}
+
+/* Victory: the foe's colour goes out, and the light is the party's. */
+.bt-battle:is([data-battle-beat="victory"], [data-battle-beat="reward"], [data-battle-beat="taken"])
+.bt-scene-painting {
+  filter: grayscale(0.9) brightness(0.42);
+  animation: bt-foe-falls 1.6s ease-in both;
+}
+
+.bt-battle:is([data-battle-beat="reward"], [data-battle-beat="taken"]) .bt-scene-painting {
+  animation: none;
+}
+
+.bt-battle:is([data-battle-beat="victory"], [data-battle-beat="reward"], [data-battle-beat="taken"])
+  .bt-foe-painting::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: radial-gradient(ellipse 90% 80% at 50% 100%, rgb(214 128 48 / 0.75), transparent 78%);
+  mix-blend-mode: screen;
+}
+
+.bt-battle[data-battle-beat="victory"] [data-battle-result],
+.bt-board
+  .bt-battle:is([data-battle-beat="reward"], [data-battle-beat="taken"])
+  .bt-battle-end
+  .bt-caption {
+  color: var(--bt-candle);
+}
+
+@keyframes bt-foe-falls {
+  from {
+    filter: none;
+  }
+  to {
+    filter: grayscale(0.9) brightness(0.42);
+  }
+}
+
+/* Retreat: the foe is left behind in the cold. It still stands. */
+.bt-battle[data-battle-beat="retreat"] .bt-scene-painting {
+  filter: saturate(0.4) brightness(0.62) hue-rotate(165deg);
+  transform: scale(0.82);
+  transform-origin: 50% 30%;
+  animation: bt-fall-back 1.4s ease-out both;
+}
+
+.bt-battle[data-battle-beat="retreat"] .bt-foe-painting {
+  background: #0a0d12;
+}
+
+.bt-battle[data-battle-beat="retreat"] .bt-foe-painting::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: radial-gradient(ellipse 44% 50% at 50% 38%, transparent 40%, #0a0d12 96%);
+}
+
+@keyframes bt-fall-back {
+  from {
+    filter: none;
+    transform: none;
+  }
+}
+
+/* A fall: the light goes with them. */
+.bt-battle:is([data-battle-beat="fall"], [data-battle-beat="game-lost"]) .bt-scene-painting {
+  filter: grayscale(0.6) brightness(0.3);
+  animation: bt-foe-falls 1.6s ease-in both;
+}
+
+.bt-battle[data-battle-beat="boss-phase"] .bt-foe-painting::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: radial-gradient(ellipse at 50% 40%, rgb(220 235 255 / 0.35), transparent 60%);
+}
+
+/* C5/08 Q-C5-08: with no tower the TV shows the phase change itself, one shake of the scene. */
+.bt-battle[data-boss-shake] .bt-foe-panel {
+  animation: bt-boss-shake 0.7s ease-in-out 1;
+}
+
+@keyframes bt-boss-shake {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0);
+  }
+  15% {
+    transform: translate(-10px, 3px) rotate(-0.8deg);
+  }
+  35% {
+    transform: translate(9px, -3px) rotate(0.7deg);
+  }
+  55% {
+    transform: translate(-6px, 2px) rotate(-0.4deg);
+  }
+  75% {
+    transform: translate(4px, -1px) rotate(0.3deg);
+  }
+}
+
+/* --- The Tomb ------------------------------------------------------------- */
+
+.bt-crypt {
+  --bt-crypt-foot: calc(var(--bt-v4-type) * 1.6);
+  position: absolute;
+  inset: 0;
+  color: var(--bt-bone);
+  font-family: var(--bt-font-body);
+  font-size: var(--bt-v4-type);
+  line-height: 1.2;
+  text-shadow: 0 2px 6px #000;
+}
+
+.bt-crypt p {
+  margin: 0;
+}
+
+.bt-crypt .bt-tomb-view {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+}
+
+.bt-tomb-bays {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: #0b0806;
+}
+
+.bt-tomb-bay {
+  position: relative;
+  overflow: hidden;
+}
+
+.bt-tomb-bay + .bt-tomb-bay {
+  border-left: calc(3 * var(--u)) solid #0b0806;
+}
+
+.bt-tomb-bay > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.42) saturate(0.7);
+}
+
+.bt-tomb-bay[data-bay-open] > img {
+  filter: brightness(1.2);
+}
+
+/* The light comes from the party: strongest at an open door's sill, gone at the vault. */
+.bt-tomb-bay::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgb(5 3 2 / 0.82), transparent 45%);
+}
+
+.bt-tomb-bay[data-bay-open]::after {
+  background:
+    radial-gradient(ellipse 62% 30% at 50% 84%, rgb(245 170 80 / 0.34), transparent 100%),
+    linear-gradient(to bottom, rgb(5 3 2 / 0.7), transparent 45%);
+  animation: bt-torch 5s ease-in-out infinite;
+}
+
+.bt-tomb-bay[data-bay-heard]::after {
+  box-shadow: inset 0 0 calc(90 * var(--u)) calc(10 * var(--u)) rgb(245 196 81 / 0.6);
+}
+
+@keyframes bt-torch {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  35% {
+    opacity: 0.78;
+  }
+  60% {
+    opacity: 0.95;
+  }
+  80% {
+    opacity: 0.84;
+  }
+}
+
+.bt-tomb-bay__name {
+  position: absolute;
+  inset: auto 0 calc(var(--bt-crypt-foot) + 12 * var(--u));
+  z-index: 1;
+  color: var(--bt-candle);
+  font-family: var(--bt-font-title);
+  font-size: max(30px, 46 * var(--u));
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.bt-crypt .bt-tomb-still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.bt-tomb-words {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: calc(8 * var(--u));
+  align-items: center;
+  padding: calc(90 * var(--u)) calc(40 * var(--u)) calc(var(--bt-crypt-foot) + 10 * var(--u));
+  background: linear-gradient(to top, rgb(11 8 6 / 0.95), rgb(11 8 6 / 0.7) 60%, transparent);
+  text-align: center;
+}
+
+/* The three doors keep their names: what was heard is said above them. */
+.bt-tomb-view[data-view="corridors"] .bt-tomb-words {
+  inset: calc(var(--bt-v4-type) * 1.3 + 14 * var(--u)) 38% auto calc(24 * var(--u));
+  padding: calc(8 * var(--u)) calc(20 * var(--u));
+  background: rgb(11 8 6 / 0.72);
+}
+
+.bt-tomb-shout {
+  color: var(--bt-candle);
+  font-family: var(--bt-font-title);
+  font-size: max(36px, 64 * var(--u));
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+.bt-tomb-view[data-view="trap"] .bt-tomb-shout {
+  color: #ff9a7d;
+}
+
+.bt-tomb-party {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(4 * var(--u)) calc(16 * var(--u));
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bt-tomb-party li {
+  padding: 0 calc(14 * var(--u));
+  border: 1px solid var(--bt-bronze-dark);
+  background: rgb(11 8 6 / 0.74);
+}
+
+.bt-tomb-item {
+  width: calc(300 * var(--u));
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border: calc(4 * var(--u)) solid var(--bt-bronze);
+}
+
+/* The floor plan: only what the party has found, in the corner through every view. */
+.bt-tomb-map {
+  position: absolute;
+  top: calc(var(--bt-v4-type) * 1.3 + 14 * var(--u));
+  right: calc(20 * var(--u));
+  z-index: 2;
+  padding: calc(8 * var(--u));
+  border: 1px solid var(--bt-bronze-dark);
+  background: rgb(11 8 6 / 0.72);
+}
+
+.bt-tomb-grid {
+  --bt-cell: max(34px, 54 * var(--u));
+  display: grid;
+  grid-template-columns: repeat(4, max(58px, 70 * var(--u)));
+  grid-template-rows: repeat(4, var(--bt-cell));
+  gap: calc(6 * var(--u));
+}
+
+.bt-crypt .bt-tomb-cell {
+  box-sizing: border-box;
+  font-size: var(--bt-v4-type);
+  line-height: 1;
+}
+
+.bt-crypt .bt-tomb-room {
+  background: #2a2420;
+}
+
+.bt-crypt .bt-tomb-room[data-current] {
+  background: var(--bt-candle, #c9a85a);
+  text-shadow: none;
+}
+
+.bt-tomb-room[data-exit]:not([data-current]) {
+  border-style: dashed;
+  color: var(--bt-parchment-dark);
+}
+
+.bt-crypt .bt-tomb-state {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
+  height: var(--bt-crypt-foot);
+  background: rgb(11 8 6 / 0.86);
+  color: var(--bt-parchment-dark);
+  line-height: var(--bt-crypt-foot);
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* On a small TV the plan's own numbers say how many rooms were found; the words are for a reader. */
+@media (max-width: 1439px) {
+  .bt-tomb-rooms {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* A battle in the Tomb keeps the plan's corner clear and stands on the foot line. */
+.bt-crypt .bt-battle[data-battle-size="full"] .bt-foe-panel {
+  padding-bottom: calc(var(--bt-crypt-foot) + 10 * var(--u));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-scene-painting,
+  .bt-scene-painting img,
+  .bt-scene-painting img:not(:only-child):last-child,
+  .bt-tomb-bay::after,
+  .bt-tomb-bay[data-bay-open]::after,
+  .bt-foe-hero[data-hit],
+  .bt-foe-painting::before,
+  .bt-battle[data-battle-beat] .bt-scene-painting,
+  .bt-battle[data-battle-beat] .bt-scene-painting img,
+  .bt-battle[data-battle-beat] .bt-foe-painting::before,
+  .bt-battle[data-boss-shake] .bt-foe-panel {
+    animation: none;
+  }
+
+  .bt-foe-bar-fill,
+  .bt-foe-hero-bar i {
+    transition: none;
+  }
+}

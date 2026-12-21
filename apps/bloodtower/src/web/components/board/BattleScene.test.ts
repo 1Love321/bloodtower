@@ -14,7 +14,8 @@ import { pushErrorToast } from "../../lib/errorToasts.ts";
 import { setPageLogSocket } from "../../lib/pageLog.ts";
 import { BattleScene, beatLine } from "./BattleScene.tsx";
 import { CoreStoryBoard } from "./CoreStoryBoard.tsx";
-import { FoePanel, foePaintingFile } from "./FoePanel.tsx";
+import { FOE_PAINTING, FoePanel, foePaintingFile } from "./FoePanel.tsx";
+import { FALLBACK_PAINTING, failPainting, paintingSrc, ScenePainting } from "./ScenePainting.tsx";
 import { StoryToasts } from "./StoryToasts.tsx";
 
 /** C4/09: the battle on the Story board, drawn from the structured scene the host sends. */
@@ -167,32 +168,36 @@ describe("C4/09 EV-05, EV-13 the round result lines", () => {
       expect(text(markup)).toContain("Moves on by itself.");
     }
   });
-  it("puts the result line where the foe heading stands, and keeps the strength readable (mockup)", () => {
+  it("heads the words with the result over the party, and keeps the strength readable", () => {
     for (const beat of [won, lost]) {
       const markup = html(beat);
-      expect(markup).toMatch(/data-foe-heading=""[\s\S]*data-battle-result=""[\s\S]*bt-foe-halves/);
+      expect(markup).toMatch(
+        /data-foe-heading=""[\s\S]*data-battle-result=""[\s\S]*data-foe-heroes/,
+      );
       expect(markup).not.toContain("data-foe-caption");
       expect(markup).toContain('data-foe-strength="8"');
     }
   });
-  it("a won round lists no hero with nothing to say; a lost one shows the hit as a line under the name", () => {
-    expect(html(won)).not.toContain("data-battle-hero");
+  it("keeps the whole party in view on a result, and marks only the hero the foe hit (#1190)", () => {
+    expect(html(won)).toContain('data-battle-hero="hero-a"');
+    expect(html(won)).not.toContain("data-hit");
     expect(html(lost)).toMatch(
-      /bt-row__title">Hero A<[\s\S]*class="bt-row__sub[^"]*" data-hit-chip="2"/,
+      /data-battle-hero="hero-a" data-hit=""[\s\S]*bt-row__title">Hero A<[\s\S]*data-hit-chip="2"/,
     );
   });
-  it("a won round keeps the row of a Cursed or marked hero", () => {
-    const cursed = { total: 6, limit: 4, counted: ["adv-1"], dimmed: ["adv-5"] };
-    const markup = html(
-      scene({
-        stage: "beat",
-        round: 1,
-        heroes: [hero("hero-a", "Hero A", { cursed }), hero("hero-b", "Hero B")],
-        beat: won.beat,
-      }),
-    );
-    expect(markup).toContain('data-battle-hero="hero-a"');
-    expect(markup).not.toContain('data-battle-hero="hero-b"');
+  it("shows what a won round cut at the end of the bar, and nothing on a lost one (#1190)", () => {
+    expect(html(won)).toContain('data-foe-cut="2"');
+    expect(html(lost)).not.toContain("data-foe-cut");
+  });
+  it("marks a hero in danger at a third of their hit points, never one who is out (#1190)", () => {
+    const at = (hp: number, out = false) =>
+      html(scene({ heroes: [hero("hero-a", "Hero A", { hp: { hp, max: 12 }, out })] }));
+    expect(at(5)).not.toContain("data-danger");
+    expect(at(4)).toContain("data-danger");
+    expect(at(0, true)).not.toContain("data-danger");
+  });
+  it("shows the foe, not the sum behind its strength (#1190)", () => {
+    expect(text(html(scene()))).not.toContain("per level");
   });
   it.each([2, 0])("a Howl round reads the round and the %i regrown, with no hit (#905)", (n) => {
     const markup = html(
@@ -253,14 +258,14 @@ describe("C4/09 EV-17 to EV-20, EV-25 the near-defeat warning (PT-17)", () => {
     expect(markup).toMatch(/data-battle-hero="hero-a"[\s\S]*data-corruption-mark/);
     expect(markup).toContain('aria-label="Hero A has two corruptions. A third ends the game."');
   });
-  it("puts Fight or Retreat? and the warning under the top, and the mark as a line under the hero (mockup)", () => {
+  it("heads the words with Fight or Retreat? and the warning, and marks the hero with a line under the name", () => {
     const markup = html(scene({ heroes: [marked("hero-a", "Hero A")], warn: ["hero-a"] }));
     expect(markup).toMatch(
-      /data-foe-heading=""[\s\S]*data-battle-prompt[\s\S]*data-corruption-warning[\s\S]*bt-foe-halves/,
+      /data-foe-heading=""[\s\S]*data-battle-prompt[\s\S]*data-corruption-warning[\s\S]*data-foe-heroes/,
     );
     expect(markup).not.toContain("data-foe-caption");
     expect(markup).toMatch(
-      /class="bt-row__sub[^"]*" data-corruption-mark=""[^>]*>Hero A has two corruptions\. A third ends the game\.</,
+      /class="bt-foe-sub" data-corruption-mark=""[^>]*>Hero A has two corruptions\. A third ends the game\.</,
     );
   });
   it("names every marked hero in one line, one element", () => {
@@ -577,6 +582,16 @@ const findImages = (
   return out;
 };
 
+const findElements = (node: ReactNode, type: unknown): ReactElement<Record<string, unknown>>[] => {
+  if (Array.isArray(node)) return node.flatMap((child) => findElements(child, type));
+  if (!node || typeof node !== "object" || !("props" in node)) return [];
+  const element = node as ReactElement<Record<string, unknown>>;
+  return [
+    ...(element.type === type ? [element] : []),
+    ...findElements(element.props.children as ReactNode, type),
+  ];
+};
+
 describe("#827 decision 0003: failed board images log an error and toast with their code", () => {
   let clearSocket: (() => void) | null = null;
 
@@ -592,11 +607,14 @@ describe("#827 decision 0003: failed board images log an error and toast with th
       return true;
     });
 
-    const images = findImages(FoePanel({ scene: scene() }));
-    expect(images).toHaveLength(1);
-    const onError = images[0]?.props.onError;
-    expect(typeof onError).toBe("function");
-    (onError as () => void)();
+    // The panel hands its painting to ScenePainting with its own file and code.
+    const paintings = findElements(FoePanel({ scene: scene() }), ScenePainting);
+    const [painting] = paintings;
+    if (!painting || paintings.length > 1) throw new Error("Expected one foe painting.");
+    const { file, code } = painting.props as { file: string; code: string };
+    const failed = failPainting(code, [], file);
+    expect(paintingSrc(failed, file)).toBe(FALLBACK_PAINTING);
+    expect(code).toBe(FOE_PAINTING);
 
     expect(logged).toHaveLength(1);
     const entry = logged[0];
@@ -611,6 +629,24 @@ describe("#827 decision 0003: failed board images log an error and toast with th
     const toastHtml = renderToStaticMarkup(createElement(StoryToasts, { toasts }));
     expect(toastHtml).toContain('data-error-code="foe-painting"');
     expect(toastHtml).toContain("foe-painting");
+  });
+
+  it("logs a stand-in that fails too, shows nothing then, and says each only once", () => {
+    const logged: LogPayload[] = [];
+    clearSocket = setPageLogSocket((entry) => {
+      logged.push(entry);
+      return true;
+    });
+    const once = failPainting("travel-painting", [], "painting.lost.webp");
+    const twice = failPainting("travel-painting", once, "painting.lost.webp");
+    expect(paintingSrc(twice, "painting.lost.webp")).toBeNull();
+    expect(logged.map((entry) => entry.message)).toEqual([
+      expect.stringContaining("painting.lost.webp"),
+      expect.stringMatching(/hero\.webp.*No picture shows/),
+    ]);
+    // The scene comes back with the same picture still missing.
+    failPainting("travel-painting", [], "painting.lost.webp");
+    expect(logged).toHaveLength(2);
   });
 
   it("logs an error and shows a toast when a place still fails to load", () => {
