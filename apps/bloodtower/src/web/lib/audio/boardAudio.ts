@@ -1,3 +1,4 @@
+import { reportPageLog } from "../pageLog.ts";
 import { pageServerOrigin } from "../serverOrigin.ts";
 import { reportAudioStartRefused } from "./audioError.ts";
 import { type Layers, pickLayers } from "./layers.ts";
@@ -180,7 +181,18 @@ export class BoardAudio {
     context
       .resume()
       .then(() => {
-        if (performance.now() - asked <= CUE_LATE_MS) schedule(context, out);
+        const late = Math.round(performance.now() - asked);
+        if (late <= CUE_LATE_MS) {
+          schedule(context, out);
+          return;
+        }
+        // Expected while the TV's sound waits for a press: the picture has told it without the sound.
+        void reportPageLog({
+          level: "debug",
+          code: "cue-dropped",
+          message: `A sound was dropped: the browser started audio ${late} ms after its moment.`,
+          source: "board",
+        });
       })
       .catch(reportAudioStartRefused);
     return true;

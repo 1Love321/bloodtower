@@ -8,7 +8,7 @@ import {
   setSoundAndKeep,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
-import { act, deviceMain, holdsFor, readStatus, untilScreen } from "./support/device.ts";
+import { act, deviceMain, readStatus, untilScreen } from "./support/device.ts";
 
 const HEROES = ["hero-a", "hero-b", "hero-c", "hero-d", "hero-e", "hero-f"] as const;
 const NAMES = ["Halden", "Tilda", "Silas", "Fenn", "Calder", "Rhian"] as const;
@@ -127,12 +127,10 @@ test(
       await expect(board.locator('[data-setting="party-size"] [data-setting-value]')).toHaveText(
         "2",
       );
-      // Choosing the size already chosen changes nothing, and asks the host nothing (#1180).
+      // Choosing the size already chosen changes nothing: wait for the host's answer, then look.
       const seqBeforeRepeat = (await readStatus(page)).seq ?? 0;
       await page.locator('button[data-option="n-2"]').click();
-      await holdsFor(500, async () =>
-        expect((await readStatus(page)).seq ?? 0).toBe(seqBeforeRepeat),
-      );
+      await untilScreen(page, "game-settings", { afterSeq: seqBeforeRepeat });
       await expect(deviceMain(page)).toContainText("Party size: 2");
       await expect(board.locator('[data-setting="party-size"] [data-setting-value]')).toHaveText(
         "2",

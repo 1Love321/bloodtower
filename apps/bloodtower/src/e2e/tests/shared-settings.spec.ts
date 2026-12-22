@@ -187,6 +187,40 @@ test.describe("#1180 shared settings", { tag: "@ipad-only" }, () => {
     }
   });
 
+  test("a Close pressed while the iPad is cut off takes the TV's Help down once it is back", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    const { one, tv, close } = await open(browser, testInfo);
+    try {
+      const sheet = one.locator("[data-help]");
+      await one.locator('[data-action="help"]').tap();
+      await expect(tv.locator("[data-shared-help]")).toBeVisible();
+      await expect(sheet).toContainText("The TV shows this to everyone.");
+      // Cut the line, and press Close as soon as the page knows.
+      await one.evaluate(
+        () =>
+          new Promise<void>((done) => {
+            const { __btSessionSocket: socket } = window as unknown as {
+              __btSessionSocket: WebSocket;
+            };
+            socket.addEventListener("close", () => {
+              requestAnimationFrame(() => {
+                document.querySelector<HTMLElement>("[data-help] .bt-menu-close")?.click();
+                done();
+              });
+            });
+            socket.close();
+          }),
+      );
+      await expect(sheet).toHaveCount(0);
+      await expect(tv.locator("[data-shared-help]")).toHaveCount(0, { timeout: 15_000 });
+      await expect(sheet).toHaveCount(0);
+    } finally {
+      await close();
+    }
+  });
+
   test("in play too: the TV shows the asking iPad's Help over the story and pauses nothing", async ({
     browser,
   }, testInfo) => {

@@ -96,7 +96,7 @@ export function project(state: ViewState, audience: Audience): ProjectedView {
             ...(state.storyTitle ? { storyTitle: state.storyTitle } : {}),
           }
         : {}),
-      ...(state.help ? { help: state.help } : {}),
+      ...(state.help ? { help: { screen: state.help.screen } } : {}),
       ...(state.pieceCheck ? { pieceCheck: state.pieceCheck } : {}),
     });
   }

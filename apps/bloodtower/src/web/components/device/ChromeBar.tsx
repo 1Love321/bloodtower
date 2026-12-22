@@ -75,6 +75,14 @@ export function ChromeBar({
     if (!mine) closing.current = false;
     wasMine.current = mine;
   }, [mine, helpOnTv]);
+  // A Close pressed while the host was away is sent once it is back, or the TV would keep the Help.
+  const wasLive = useRef(live);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only as the host comes back, not per render's new onAct
+  useEffect(() => {
+    const back = live && !wasLive.current;
+    wasLive.current = live;
+    if (back && mine && closing.current) onAct?.("shared-help", "close");
+  }, [live, mine]);
   const moved = mine && helpOpen && live && helpOnTv !== helpScreen;
   // biome-ignore lint/correctness/useExhaustiveDependencies: send once per change of sheet, not per render's new onAct
   useEffect(() => {

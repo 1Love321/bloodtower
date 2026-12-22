@@ -1446,7 +1446,8 @@ export const boardViewPayloadSchema = z
     settings: z.array(settingSchema).max(8).optional(),
     settingFocus: z.string().min(1).max(64).optional(),
     /** Help an iPad put on the TV (#1180). */
-    help: sharedHelpSchema.optional(),
+    /** The TV shows the words and has no use for whose iPad asked. */
+    help: sharedHelpSchema.omit({ by: true }).optional(),
     /** Continue's piece check step (C2-11). Present only while screen is "piece-check". */
     pieceCheck: pieceCheckViewSchema.nullable().optional(),
     /** The demo's packed line (A1-8b-2, D49). Omitted until the demo entry plays one. */

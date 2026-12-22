@@ -1286,6 +1286,9 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       if (promptId === "focus-setting" && actionId === "focus") {
         const settingId = args.settingId;
         if (typeof settingId !== "string" || settingId === "" || settingId.length > 64) {
+          options.log.error("focus-setting", "An iPad touched a setting the TV cannot show.", {
+            device: deviceId,
+          });
           ackImmediate(deviceId);
           return;
         }

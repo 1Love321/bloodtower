@@ -63,9 +63,9 @@ export function useDieRoll(cue: number): boolean {
 const list = (sides: readonly number[]): string =>
   sides.length < 2 ? sides.join("") : `${sides.slice(0, -1).join(", ")} or ${sides.at(-1)}`;
 
-/** The line under the TV's dialog. Empty while the die has the room. */
-const promptFor = (rolled: boolean, rolling: boolean): string =>
-  rolling ? "" : rolled ? "Continue on an iPad." : "Roll from any iPad.";
+/** The line under the TV's dialog. Empty while the die or its total has the room. */
+export const promptFor = (rolled: boolean, held: boolean): string =>
+  held ? "" : rolled ? "Continue on an iPad." : "Roll from any iPad.";
 
 /**
  * UI-045: the starting purse on the TV (#1185). One bone die with four long sides, one for each
@@ -79,7 +79,7 @@ export function ChanceSpin({ view, chance }: { view: BoardView; chance: Chance }
   const progress = setupProgress(view);
   const amount = chanceAmountText(chance.amount);
   const state = rolling ? "rolling" : amount === null ? "waiting" : "result";
-  const prompt = promptFor(amount !== null, rolling);
+  const prompt = promptFor(amount !== null, rolling || chance.rolling);
   return (
     <main
       {...screenMark(CHANCE_SCREEN, state, {

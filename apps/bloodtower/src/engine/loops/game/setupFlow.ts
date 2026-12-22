@@ -83,7 +83,9 @@ export const partySize = (state: ShellState): number => {
   if (!story) return 0;
   const setting = story.settings.find((entry) => entry.id === PARTY_SIZE_ID);
   if (!setting) return story.heroes.length;
-  const optionId = state.settingValues[setting.id] ?? setting.default;
+  // The default is the one the table sees. A saved size stands, even one the story no longer offers.
+  const offered = storySettings(story).find((entry) => entry.id === PARTY_SIZE_ID) ?? setting;
+  const optionId = state.settingValues[setting.id] ?? offered.default;
   const option = setting.options.find((entry) => entry.id === optionId);
   const parsed = Number(option?.label);
   if (Number.isInteger(parsed) && parsed > 0) return parsed;

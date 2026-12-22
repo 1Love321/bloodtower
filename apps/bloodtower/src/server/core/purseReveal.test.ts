@@ -244,7 +244,8 @@ describe("#1180 two iPads and one TV on Game settings", () => {
   it("Help goes up on the TV, any iPad may close it, and it goes with its step", async () => {
     const { session, pad, other, act } = await boot();
     await act("shared-help", "open", { screen: "story-settings" });
-    expect(board(session).help).toEqual({ screen: "story-settings", by: pad });
+    // Whose iPad asked is no business of the TV.
+    expect(board(session).help).toEqual({ screen: "story-settings" });
     expect(session.projectDevice(other).help).toEqual({ screen: "story-settings", by: pad });
     await act("shared-help", "close", {}, other);
     expect(board(session).help).toBeUndefined();
@@ -252,6 +253,19 @@ describe("#1180 two iPads and one TV on Game settings", () => {
     await act("continue-game-settings", "continue");
     expect(board(session).help).toBeUndefined();
     await act("shared-help", "open", { screen: "<b>no</b>" });
+    expect(board(session).help).toBeUndefined();
+  });
+
+  it("Help leaves the TV with the iPad that asked for it, and stays when another leaves", async () => {
+    const { session, pad, other, act } = await boot();
+    await act("shared-help", "open", { screen: "story-settings" });
+    session.disconnect(other);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await session.whenIdle();
+    expect(session.projectDevice(pad).help?.by).toBe(pad);
+    session.disconnect(pad);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await session.whenIdle();
     expect(board(session).help).toBeUndefined();
   });
 });

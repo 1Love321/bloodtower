@@ -86,19 +86,24 @@ declare global {
 }
 
 /** A browser with no audio logs and toasts, never stays silent. */
-const play = (schedule: typeof scheduleCoin, name: string): boolean => {
+const play = (schedule: typeof scheduleCoin, name: string): void => {
   const audio = storyBoardAudio(readLevels(window.localStorage));
-  if (audio.playCue(schedule)) return true;
+  if (audio.playCue(schedule)) return;
   reportAudioStartRefused(new Error(`The ${name} could not play: this browser has no audio.`));
-  return false;
 };
 
 /** The die rolls: played as the TV starts the roll. */
 export const playDieCue = (): void => {
-  if (play(scheduleDie, "die")) window.__btDieCues = (window.__btDieCues ?? 0) + 1;
+  play((context, out) => {
+    scheduleDie(context, out);
+    window.__btDieCues = (window.__btDieCues ?? 0) + 1;
+  }, "die");
 };
 
 /** The die has landed: played as the total goes up. */
 export const playCoinCue = (): void => {
-  if (play(scheduleCoin, "coin cue")) window.__btCoinCues = (window.__btCoinCues ?? 0) + 1;
+  play((context, out) => {
+    scheduleCoin(context, out);
+    window.__btCoinCues = (window.__btCoinCues ?? 0) + 1;
+  }, "coin cue");
 };

@@ -30,9 +30,10 @@ function useChoice(setting: SettingView, onAct: Act) {
     return () => clearTimeout(timer);
   }, [mine, setting.optionId]);
   const optionId = mine ?? setting.optionId;
-  const choose = (next: string | undefined) => {
-    if (next === undefined || next === optionId) return;
-    setMine(next);
+  /** A finger that turns the dial passes one value many times; a `tap` is a choice, even of the same. */
+  const choose = (next: string | undefined, tap = false) => {
+    if (next === undefined || (next === optionId && !tap)) return;
+    if (next !== optionId) setMine(next);
     onAct("set-setting", "set", { settingId: setting.id, optionId: next });
   };
   return { optionId, choose };
@@ -42,7 +43,7 @@ type ControlProps = {
   setting: SettingView;
   optionId: string;
   live: boolean;
-  choose: (optionId: string | undefined) => void;
+  choose: (optionId: string | undefined, tap?: boolean) => void;
 };
 
 /** Party size: a stepped dial. Turn it, tap a number, press − or +, or use the arrow keys. */
@@ -124,7 +125,7 @@ function Dial({ setting, optionId, live, choose }: ControlProps) {
                 left: `${(point.x / DIAL.width) * 100}%`,
                 top: `${(point.y / DIAL.height) * 100}%`,
               }}
-              onClick={() => goTo(at)}
+              onClick={() => choose(option.id, true)}
             >
               {option.label}
             </button>
@@ -185,7 +186,7 @@ function Toggle({ setting, optionId, live, choose }: ControlProps) {
       aria-pressed={optionId === id}
       tabIndex={-1}
       disabled={!live}
-      onClick={() => choose(id)}
+      onClick={() => choose(id, true)}
     >
       {setting.options.find((option) => option.id === id)?.label ?? id}
     </button>
@@ -223,7 +224,7 @@ function List({ setting, optionId, live, choose }: ControlProps) {
           data-action="set"
           aria-pressed={option.id === optionId}
           disabled={!live}
-          onClick={() => choose(option.id)}
+          onClick={() => choose(option.id, true)}
         >
           {option.label}
         </button>
