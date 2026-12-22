@@ -238,6 +238,9 @@ const tuning = {
 describe("tuning", () => {
   it("accepts a full table", () => {
     expect(ok(tuningSchema, tuning)).toBe(true);
+    // DEC-1008: the pack holds the skull supply twice, and the two must agree.
+    const setup = { ...tuning.setup, skull_supply: 13 };
+    expect(ok(tuningSchema, { ...tuning, setup })).toBe(false);
   });
 
   it("rejects event weights, tower drops and tomb deals that do not add up to 100", () => {

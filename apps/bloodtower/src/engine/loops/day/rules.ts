@@ -9,7 +9,8 @@ import type { KingdomId } from "../chapter/board.ts";
 export const CORRUPTION_LOSS_LIMIT = 3;
 
 /**
- * Numbers the day reads. Defaults match packs/base/tuning.yaml (DEC-703).
+ * Numbers the day reads, from the pack's tuning. The defaults are for a pack with none; they match
+ * the base pack (DEC-703, and DEC-1008 for the 22 skulls).
  * `loss.fallen_buildings` is Q-C3-05 (4). The base file has no loss block yet, so a
  * test copy can set the key and the check reads it.
  */
@@ -41,7 +42,7 @@ const BASE_DAY_TUNING: DayTuning = {
   perVirtue: 1,
   perCorruption: -1,
   perSplitGroup: -1,
-  supply: 24,
+  supply: 22,
   dropOneOrTwo: 1,
   dropThreeOrFourEach: 1,
   dropThreeOrFourOther: 2,

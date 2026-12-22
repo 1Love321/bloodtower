@@ -36,10 +36,14 @@ const STORY = {
   })),
 };
 
-/** Four heroes in one group, day 1's move roll still to take, Fight on. */
-export const reachRoll = (): ShellState => {
+/** Four heroes at the opening: the next press starts day 1. `tuning` is the story pack's own. */
+export const reachOpening = (tuning?: unknown): ShellState => {
   const seed = `fight${TEST_SEAT_TOGETHER}`;
-  let state = stepShell(initialShellState({ sessionId: "s", seed, stories: [STORY] }), {
+  const story =
+    tuning === undefined
+      ? STORY
+      : { ...STORY, play: { quests: { chapters: [], scenes: [] }, chapters: null, tuning } };
+  let state = stepShell(initialShellState({ sessionId: "s", seed, stories: [story] }), {
     kind: "start-session",
     v: 1,
     seed,
@@ -64,7 +68,15 @@ export const reachRoll = (): ShellState => {
     if (setup.id === "starting-purse") state = step(state, press(`spin-setup-${setup.id}`, "spin"));
     state = step(state, press(`continue-setup-${setup.id}`, "continue"));
   }
-  state = step(state, press(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION));
+  return state;
+};
+
+export const skipOpening = (state: ShellState): ShellState =>
+  step(state, press(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION));
+
+/** Four heroes in one group, day 1's move roll still to take, Fight on. */
+export const reachRoll = (): ShellState => {
+  const state = skipOpening(reachOpening());
   if (!state.play) throw new Error("No play state.");
   state.play.content = {
     ...state.play.content,

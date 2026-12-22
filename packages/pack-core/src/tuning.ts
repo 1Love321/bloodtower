@@ -287,6 +287,13 @@ export const tuningSchema = z
         message: "P2-1: tower drop chances add up to 100 (DEC-064).",
       });
     }
+    if (tuning.setup.skull_supply !== tuning.skulls.supply) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["setup", "skull_supply"],
+        message: "P2-1: setup.skull_supply and skulls.supply are the same number (DEC-1008).",
+      });
+    }
     const deal = tuning.tomb.deal;
     if (deal.nothing + deal.battle + deal.trap !== 100) {
       ctx.addIssue({

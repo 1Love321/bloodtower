@@ -53,7 +53,7 @@ const loadTuningDir = (dir: string): TuningLoad => {
   };
 };
 
-/** Fixture copied from DEC-703's rows: setup, day and moves, skulls, battle, heroes, gold, Tomb and Tower. */
+/** Fixture copied from DEC-703's rows, with DEC-1008's 22 skulls: setup, day and moves, skulls, battle, heroes, gold, Tomb and Tower. */
 const DEC_703 = {
   fight_enabled: true,
   game_length_targets: { short: 90, standard: 120 },
@@ -64,7 +64,7 @@ const DEC_703 = {
       hard: { foe_level: 1, purse_percent: -25, purse_round: "down" },
     },
     foe_level_by_chapter: { chapter_1: 1, per_chapter: 1 },
-    skull_supply: 24,
+    skull_supply: 22,
   },
   day: {
     move_roll: { dice: "2d3", floor: 2 },
@@ -76,7 +76,7 @@ const DEC_703 = {
     go_around: { hit_points: -2, minimum: 1 },
   },
   skulls: {
-    supply: 24,
+    supply: 22,
     drops_a_night: {
       heroes_1_to_2: 1,
       heroes_3_to_4: { each_night: 1, every_other_night: 2 },
@@ -218,7 +218,7 @@ const expectUnknownField = (result: TuningLoad, key: string) => {
 describe("tuning.yaml", () => {
   it("matches DEC-703", () => {
     const tuning = tuningOf(basePack);
-    expect(tuning.skulls.supply).toBe(24);
+    expect(tuning.skulls.supply).toBe(22);
     expect(tuning.day.move_roll).toEqual({ dice: "2d3", floor: 2 });
     expect(tuning.day.event_chance).toEqual({ short: 30, standard: 40 });
     expect(tuning.gold.won_quest).toBe(10);
@@ -229,7 +229,8 @@ describe("tuning.yaml", () => {
   it("reads changed skull supply, move floor, event chance and quest gold", () => {
     const { result } = withTuning((text) =>
       text
-        .replace("\n  supply: 24\n", "\n  supply: 30\n")
+        .replace("skull_supply: 22", "skull_supply: 30")
+        .replace("\n  supply: 22\n", "\n  supply: 30\n")
         .replace("dice: 2d3\n    floor: 2", "dice: 2d3\n    floor: 3")
         .replace("standard: 40", "standard: 50")
         .replace("won_quest: 10", "won_quest: 7"),
@@ -301,10 +302,15 @@ describe("tuning.yaml", () => {
   });
 
   it("names tuning.yaml and skulls.supply when supply is missing or not a number", () => {
-    const missing = withTuning((text) => text.replace("\n  supply: 24\n", "\n"));
-    const lots = withTuning((text) => text.replace("\n  supply: 24\n", "\n  supply: 'lots'\n"));
+    const missing = withTuning((text) => text.replace("\n  supply: 22\n", "\n"));
+    const lots = withTuning((text) => text.replace("\n  supply: 22\n", "\n  supply: 'lots'\n"));
     expectLint(missing.result, "skulls.supply");
     expectLint(lots.result, "skulls.supply");
+  });
+
+  it("DEC-1008 refuses a pack whose two skull supplies disagree", () => {
+    const { result } = withTuning((text) => text.replace("\n  supply: 22\n", "\n  supply: 30\n"));
+    expectLint(result, "setup.skull_supply");
   });
 
   it("C3/10 EV-20 holds Short and Standard targets only (PT-10)", () => {
@@ -427,12 +433,14 @@ describe("tuning.yaml", () => {
     const started = beginGame("c3-02-continue", startedTuning);
     const saved = autosaveGame(started);
     const file = join(dir, "tuning.yaml");
-    const edited = readFileSync(file, "utf8").replace("\n  supply: 24\n", "\n  supply: 30\n");
+    const edited = readFileSync(file, "utf8")
+      .replace("skull_supply: 22", "skull_supply: 30")
+      .replace("\n  supply: 22\n", "\n  supply: 30\n");
     writeFileSync(file, edited);
     const changed = tuningOf(dir);
     expect(changed.skulls.supply).toBe(30);
     const resumed = continueGame(saved);
-    expect(supplyTotal(resumed)).toBe(24);
+    expect(supplyTotal(resumed)).toBe(22);
     expect(resumed.play?.tuning).toEqual(started.play?.tuning);
     expect(resumed.play?.tuning).not.toEqual(changed);
   });

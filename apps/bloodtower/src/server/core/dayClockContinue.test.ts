@@ -8,6 +8,7 @@ import {
   recordHeldSkull,
   setHeroSheet,
 } from "../../engine/loops/day/clock.ts";
+import { reachOpening, skipOpening } from "../../engine/loops/event/fightKit.ts";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
 import { initialShellState, type ShellState } from "../../engine/loops/session/state.ts";
 import { parseShellCheckpoint, shellCheckpointFromState } from "./shellCheckpoint.ts";
@@ -32,7 +33,7 @@ describe("Continue keeps the day clock", () => {
     expect(recordHeldSkull(play)).toBe(true);
     const before = clockSnapshot(play);
     const log = clockLog(play);
-    expect(before.supply).toBe(20);
+    expect(before.supply).toBe(18);
 
     const row = JSON.parse(JSON.stringify(shellCheckpointFromState(state))) as unknown;
     const restored = parseShellCheckpoint(row);
@@ -45,5 +46,38 @@ describe("Continue keeps the day clock", () => {
     const clock = ensureClock(restoredPlay);
     expect(clock.held).toBe(1);
     expect(clock.heroes["hero-a"]).toEqual({ helpingVirtues: 1, corruptions: 2 });
+  });
+
+  const supply = (value: number) => ({
+    gold: { won_quest: 10 },
+    skulls: { supply: value },
+  });
+  const save = (state: ShellState) =>
+    JSON.parse(JSON.stringify(shellCheckpointFromState(state))) as {
+      play: { content: { tuning?: unknown } };
+      dayClock?: unknown;
+    };
+  const clockOf = (state: ShellState) => {
+    if (!state.play) throw new Error("The checkpoint lost the play state.");
+    return ensureClock(state.play);
+  };
+
+  it("keeps the supply and numbers the game began with when the pack has changed since (#1219)", () => {
+    const row = save(skipOpening(reachOpening(supply(24))));
+    row.play.content.tuning = supply(22);
+    const clock = clockOf(parseShellCheckpoint(row));
+    expect(clock.supply).toBe(24);
+    expect(clock.tuning.supply).toBe(24);
+  });
+
+  it("replays a log from the opening onto the supply in its own save (#1219)", () => {
+    const row = save(reachOpening(supply(24)));
+    expect(clockOf(skipOpening(parseShellCheckpoint(row))).supply).toBe(24);
+  });
+
+  it("a save from before the day clock was kept has the 24 its game began with (#1219)", () => {
+    const row = save(skipOpening(reachOpening()));
+    delete row.dayClock;
+    expect(clockOf(parseShellCheckpoint(row)).supply).toBe(24);
   });
 });

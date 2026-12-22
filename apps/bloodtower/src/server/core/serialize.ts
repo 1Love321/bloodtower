@@ -7,7 +7,12 @@ import {
   tryChapters,
 } from "../../engine/loops/chapter/chapters.ts";
 import type { PlayContent, PlayState } from "../../engine/loops/chapter/playState.ts";
-import { captureClock, type DayClock, restoreClock } from "../../engine/loops/day/clock.ts";
+import {
+  captureClock,
+  configureDayClock,
+  type DayClock,
+  restoreClock,
+} from "../../engine/loops/day/clock.ts";
 import {
   type PicksStore,
   picksSaved,
@@ -68,6 +73,9 @@ const rehydratePlayContent = (content: PlayContent): PlayContent => ({
   board: rehydrateBoard(content.board as BoardGraph),
 });
 
+/** Every game from before the day clock was saved (C3 EV-19) began with 24 skulls; 22 came later. */
+const SUPPLY_BEFORE_CLOCK = 24;
+
 const rehydratePlay = (
   play: PlayState,
   dayClock: DayClock | null | undefined,
@@ -78,6 +86,7 @@ const rehydratePlay = (
 ): PlayState => {
   const rebuilt: PlayState = { ...play, content: rehydratePlayContent(play.content) };
   if (dayClock) restoreClock(rebuilt, dayClock);
+  else configureDayClock(rebuilt, { tuning: play.content.tuning, supply: SUPPLY_BEFORE_CLOCK });
   if (picks) restorePicksStore(rebuilt, picks);
   if (quests) restoreQuests(rebuilt, JSON.stringify(quests));
   if (chapters) restoreChapters(rebuilt, JSON.stringify(chapters));

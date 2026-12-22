@@ -357,6 +357,8 @@ const afterOpening = (next: ShellState, beforeOpening: number): void => {
       .slice(0, partySize(next));
     next.play = initPlayState(next.seed, {
       ...next.playContent,
+      // Before the play exists: its day clock is made with it, on these numbers.
+      ...(story?.play?.tuning === undefined ? {} : { tuning: story.play.tuning }),
       start: {
         ...next.playContent.start,
         assignments: seatAtCitadels(next.playContent.start.assignments, seated),
