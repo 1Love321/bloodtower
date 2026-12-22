@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { initPlayState } from "../chapter/playState.ts";
 import { reachOpening, skipOpening } from "../event/fightKit.ts";
 import { PROVING_GROUNDS_PLAY } from "../session/playContent.ts";
-import { checkChapter, ensureClock } from "./clock.ts";
+import { checkChapter, ensureClock, recordHeldSkull } from "./clock.ts";
 
 /** Every number differs from the built-in one, so a game that ignores the pack fails. */
 const PACK = {
@@ -41,7 +41,8 @@ describe("a new game plays on its pack's numbers (#1219)", () => {
     if (!play) throw new Error("No play state.");
     const clock = ensureClock(play);
     expect(checkChapter(clock)).toEqual({ lost: false });
-    clock.supply -= 1;
+    expect(recordHeldSkull(play)).toBe(true);
+    expect(clock.outcome).toEqual({ lost: true, reason: "skulls" });
     expect(checkChapter(clock)).toEqual({ lost: true, reason: "skulls" });
   });
 

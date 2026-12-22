@@ -31,7 +31,7 @@ import {
 import { refreshOffersAfterRestore } from "../../engine/loops/session/stepShell.ts";
 import { restoreTombFrame, type TombLocal } from "../../engine/loops/tomb/loop.ts";
 import { restoreTowerFrame, type TowerLocal } from "../../engine/loops/tower/loop.ts";
-import { OPENING_MOMENTS } from "../../protocols/opening.ts";
+import { OPENING_MOMENTS, openingActiveIndex } from "../../protocols/opening.ts";
 
 /** JSON-safe shell state for checkpoint rows (no registry, devices as a list). */
 export type SerializedShellState = Omit<ShellState, "devices" | "registry"> & {
@@ -76,6 +76,21 @@ const rehydratePlayContent = (content: PlayContent): PlayContent => ({
 /** Every game from before the day clock was saved (C3 EV-19) began with 24 skulls; 22 came later. */
 const SUPPLY_BEFORE_CLOCK = 24;
 
+/** `tuning` with the 24 skulls every game before #1219 began with, the most it can hold included. */
+const tuningBefore22 = (tuning: unknown): Record<string, unknown> => {
+  const root = (tuning ?? {}) as { skulls?: Record<string, unknown> };
+  return { ...root, skulls: { ...root.skulls, supply: SUPPLY_BEFORE_CLOCK } };
+};
+
+/** A save from before #1219, inside its opening, has only its own copy of the story to read. */
+const startTuningOf = (row: SerializedShellState): unknown => {
+  if (row.startTuning !== undefined) return row.startTuning;
+  if (row.play || !openingActiveIndex(row.openingIndex)) return null;
+  return tuningBefore22(
+    row.stories.find((story) => story.card.id === row.boundStoryId)?.play?.tuning,
+  );
+};
+
 const rehydratePlay = (
   play: PlayState,
   dayClock: DayClock | null | undefined,
@@ -86,7 +101,7 @@ const rehydratePlay = (
 ): PlayState => {
   const rebuilt: PlayState = { ...play, content: rehydratePlayContent(play.content) };
   if (dayClock) restoreClock(rebuilt, dayClock);
-  else configureDayClock(rebuilt, { tuning: play.content.tuning, supply: SUPPLY_BEFORE_CLOCK });
+  else configureDayClock(rebuilt, { tuning: tuningBefore22(play.content.tuning) });
   if (picks) restorePicksStore(rebuilt, picks);
   if (quests) restoreQuests(rebuilt, JSON.stringify(quests));
   if (chapters) restoreChapters(rebuilt, JSON.stringify(chapters));
@@ -184,6 +199,7 @@ const readShellState = ({
   tally: row.tally ?? { moves: null, buildings: null, skulls: null, skullDay: null },
   towerChoice: row.towerChoice ?? (row.towerLinked ? "connect" : "without"),
   openingIndex: typeof row.openingIndex === "number" ? row.openingIndex : OPENING_MOMENTS.length,
+  startTuning: startTuningOf(row),
   // Each iPad starts its volume step again after a restart; nothing plays on its own.
   sound: {},
   keptVolume: null,

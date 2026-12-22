@@ -78,6 +78,19 @@ describe("Continue keeps the day clock", () => {
   it("a save from before the day clock was kept has the 24 its game began with (#1219)", () => {
     const row = save(skipOpening(reachOpening()));
     delete row.dayClock;
-    expect(clockOf(parseShellCheckpoint(row)).supply).toBe(24);
+    const clock = clockOf(parseShellCheckpoint(row));
+    expect(clock.supply).toBe(24);
+    // The most it can hold is 24 too, so Infused can give back the first skull that fell.
+    expect(clock.tuning.supply).toBe(24);
+  });
+
+  it("a save from inside the opening, from before its tuning was kept, begins with 24 (#1219)", () => {
+    for (const tuning of [supply(24), undefined]) {
+      const row = save(reachOpening(tuning)) as ReturnType<typeof save> & { startTuning?: unknown };
+      delete row.startTuning;
+      const clock = clockOf(skipOpening(parseShellCheckpoint(row)));
+      expect(clock.supply).toBe(24);
+      expect(clock.tuning.supply).toBe(24);
+    }
   });
 });

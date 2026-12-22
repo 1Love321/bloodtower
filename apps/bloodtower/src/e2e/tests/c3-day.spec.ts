@@ -437,7 +437,7 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       await playUntil(pad, board, atPhase(board, "turn", 3), "day 3's turn");
       await expect(band.locator("[data-day]")).toHaveText("Day 3");
       const leftBefore = await band.locator("[data-days-left]").textContent();
-      // D6: after day 2's drop, 22 skulls, counting from the third counted night (DEC-947).
+      // D6: after day 2's drop, 20 skulls, counting from the third counted night (DEC-947).
       expect(leftBefore).toBe("27 days left");
       // The night's skull panel before the quit, seeded, for the skull half after Continue.
       await playUntil(pad, board, atPhase(board, "skull-sim", 3), "day 3's skull");
@@ -601,11 +601,11 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
     try {
       await toEffectsPanel(session, pad, board, "~test-effect:quest-won");
       expect(await effectLines(board)).toEqual(["+1 day"]);
-      // D6 (DEC-947): 23 skulls count 30 nights from the next counted night, and tonight is added.
+      // D6 (DEC-947): 21 skulls count 28 nights from the next counted night, and tonight is added.
       await expect(board.locator("#band [data-days-left]")).toHaveText("29 days left");
       session.waitClock?.advance(4_000);
       await expect(board.locator("#band [data-day]")).toHaveText("Day 3", { timeout: 20_000 });
-      // The won night dropped nothing and did not move N: the added night is spent (30 left).
+      // The won night dropped nothing and did not move N: the added night is spent (28 left).
       await expect(board.locator("#band [data-days-left]")).toHaveText("28 days left");
     } finally {
       await context.close();

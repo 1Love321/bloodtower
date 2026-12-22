@@ -2,7 +2,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { TEST_STORY } from "../../engine/loops/session/pack.ts";
+import { ensureClock } from "../../engine/loops/day/clock.ts";
+import { type ShellStory, TEST_STORY } from "../../engine/loops/session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
 import { projectShellView } from "../../engine/loops/session/view.ts";
 import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
@@ -38,7 +39,7 @@ const table = () => {
   const sessions = createSessionStore(opened.db);
   const log = createHostLogger({ dataDir: dir, mirror: false });
   let count = 0;
-  const boot = async () => {
+  const boot = async (stories: ShellStory[] = [TEST_STORY]) => {
     count += 1;
     const sessionId = `session-${count}`;
     sessions.saveRoster({
@@ -53,7 +54,7 @@ const table = () => {
     const session = createCoreSession({
       sessionId,
       seed: `seed-${count}`,
-      stories: [TEST_STORY],
+      stories,
       playContent: PROVING_GROUNDS_PLAY,
       packVersion: "0.1.0",
       store,
@@ -225,6 +226,49 @@ describe("the end of a night (#1195)", () => {
       expect(day.play?.groups.flatMap((group) => group.heroIds)).toEqual(HEROES);
       expect(day.offered.some((row) => row.open && row.promptId.endsWith("-roll-done"))).toBe(true);
     }
+  });
+});
+
+describe("a pack that changes while its opening plays (#1219)", () => {
+  const withSupply = (supply: number): ShellStory[] => [
+    {
+      ...TEST_STORY,
+      play: {
+        quests: { chapters: [], scenes: [] },
+        chapters: null,
+        tuning: { gold: { won_quest: 10 }, skulls: { supply } },
+      },
+    },
+  ];
+
+  it("the continued game keeps its own supply, and the next new game takes the pack's", async () => {
+    const { boot } = table();
+    const first = await boot(withSupply(24));
+    const seat = await sit(first.session);
+    await enter(seat);
+    await toDayOne(first.session, seat);
+    expect(first.session.state().openingIndex).toBe(0);
+
+    const second = await boot(withSupply(22));
+    const again = await sit(second.session);
+    await again.act("continue-saved-game", "continue");
+    for (const heroId of HEROES) await again.act("hero-hold", "take", { heroId });
+    await again.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
+    const { play } = second.session.state();
+    if (!play) throw new Error("no play");
+    expect(ensureClock(play).supply).toBe(24);
+    expect(ensureClock(play).tuning.supply).toBe(24);
+    expect(play.content.tuning).toMatchObject({ skulls: { supply: 24 } });
+    await second.session.endNight();
+
+    const third = await boot(withSupply(22));
+    const fresh = await sit(third.session);
+    await enter(fresh);
+    await toDayOne(third.session, fresh);
+    await fresh.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
+    const next = third.session.state().play;
+    if (!next) throw new Error("no play");
+    expect(ensureClock(next).supply).toBe(22);
   });
 });
 
