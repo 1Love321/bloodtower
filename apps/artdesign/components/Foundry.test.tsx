@@ -2,16 +2,16 @@
 // The Quiet Studio shell (issue #1046): the top bar, the game-centric sidebar and item list, the
 // Center Stage, the inspector column, and the Studio drawer behind Missing (N).
 import { type SourceBasePack, sourceBasePackSchema } from "@dark-tower/pack-core";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { Suspense, startTransition, use, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyAuthoring } from "../lib/authoring.ts";
 import { basePackJson } from "../lib/fixtures.ts";
 import { buildRows } from "../lib/rows.ts";
 import { Foundry } from "./Foundry.tsx";
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
-}));
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const pack = basePackJson();
 const base = sourceBasePackSchema.parse({
@@ -33,17 +33,18 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  router.refresh.mockReset();
   vi.unstubAllGlobals();
 });
 
-const foundry = ({ initialRow = null as string | null, packId = "base" } = {}) => (
+const foundry = ({ initialRow = null as string | null, packId = "base", packRows = rows } = {}) => (
   <Foundry
     packs={[{ id: "base", kind: "base", name: "Base", dir: "/packs/base", error: null }]}
     mode="base"
     packId={packId}
     packName="Base"
     baseId="base"
-    rows={rows}
+    rows={packRows}
     packsDir="/packs/out"
     initialRow={initialRow}
     authoring={emptyAuthoring()}
@@ -218,4 +219,52 @@ it("resumes only existing rows from this pack without contacting Gamefoundry", a
   expect(screen.queryByText(/Resume ·/)).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
   localStorage.clear();
+});
+
+let deliver: (next: typeof rows) => void;
+
+/** The page as Next serves it: `router.refresh()` keeps the old rows up until the new ones arrive. */
+function Page({ initialRow }: { initialRow: string }) {
+  const [source, setSource] = useState<Promise<typeof rows> | null>(null);
+  router.refresh.mockImplementation(() => {
+    const next = new Promise<typeof rows>((resolve) => {
+      deliver = resolve;
+    });
+    startTransition(() => setSource(next));
+  });
+  return foundry({ initialRow, packRows: source === null ? rows : use(source) });
+}
+
+it.fails("stays busy after a save until the saved rows arrive, so leaving asks nothing", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ ok: true, compile: { status: "off" } })),
+  );
+  const confirm = vi.fn(() => false);
+  vi.stubGlobal("confirm", confirm);
+  render(
+    <Suspense>
+      <Page initialRow="characters:sage" />
+    </Suspense>,
+  );
+  const openGuard = () => fireEvent.click(within(screen.getByRole("table")).getByText("guard"));
+  fireEvent.change(screen.getByLabelText("race"), { target: { value: "elf" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  expect(router.refresh).toHaveBeenCalledTimes(1);
+
+  // The write is done, but the page still shows the rows from before it.
+  openGuard();
+  expect(confirm).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Working…" })).toBeTruthy();
+
+  const sage = { ...base.characters.sage, profile: { race: "elf" } };
+  const saved = sourceBasePackSchema.parse({
+    ...base,
+    characters: { ...base.characters, sage },
+  }) as SourceBasePack;
+  await act(async () => deliver(buildRows({ mode: "base", base: saved })));
+  expect(screen.getByRole("button", { name: "Compile" })).toBeTruthy();
+  openGuard();
+  expect(confirm).not.toHaveBeenCalled();
+  expect(screen.getByRole("complementary", { name: "Editor: guard" })).toBeTruthy();
 });
