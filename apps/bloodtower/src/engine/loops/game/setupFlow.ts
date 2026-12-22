@@ -73,6 +73,13 @@ export const heldCount = (state: ShellState): number => {
   return story.heroes.filter((hero) => state.holdings[hero.id] != null).length;
 };
 
+/**
+ * The heroes that play this game: those seated on the board, or, during the opening, those the story
+ * started with. Null when no story has started, or its save is from before the party was kept.
+ */
+export const partyHeroIds = (state: ShellState): string[] | null =>
+  state.play ? state.play.groups.flatMap((group) => group.heroIds) : state.party;
+
 export const allHeroesHeld = (state: ShellState): boolean => {
   const size = partySize(state);
   return size > 0 && heldCount(state) >= size;

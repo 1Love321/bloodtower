@@ -194,6 +194,7 @@ const readShellState = ({
   hintsShown: row.hintsShown ?? [],
   // A checkpoint from before CU/15 has no purse: it was never spun. The cue never survives a restart.
   startingPurse: row.startingPurse ?? null,
+  party: row.party ?? null,
   purseCue: 0,
   hint: null,
   hintQueue: [],

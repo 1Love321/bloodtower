@@ -214,7 +214,7 @@ describe("the end of a night (#1195)", () => {
       // This iPad is new to the game, so the table picks its party again, then the story runs on.
       const paused = projectShellView(second.session.state());
       expect(paused.screen).toBe("pause");
-      expect(paused.heroes.map((hero) => hero.id)).toEqual(expect.arrayContaining(HEROES));
+      expect(paused.heroes.map((hero) => hero.id)).toEqual(HEROES);
       expect(paused.levels.at(-1)?.shows).toBe("0 of 4 picked");
       for (const heroId of HEROES) await again.act("hero-hold", "take", { heroId });
       expect(second.session.state().screen).toBe("play");

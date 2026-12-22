@@ -938,18 +938,25 @@ describe("the opening plays by itself (#1186)", () => {
       deviceId: "ipad-1",
     }).state;
     expect(state.screen).toBe("pause");
-    // The iPads get the whole party to pick from, and the count, before anyone is seated.
+    // The iPads get the party the story started with, and the count, before anyone is seated.
     const paused = projectShellView(state);
-    expect(paused.heroes.map((hero) => hero.id)).toEqual(TEST_STORY.heroes.map((hero) => hero.id));
+    const party = TEST_STORY.heroes.slice(0, 4).map((hero) => hero.id);
+    expect(paused.heroes.map((hero) => hero.id)).toEqual(party);
     expect(paused.levels.at(-1)?.shows).toBe("3 of 4 picked");
     // The clock cannot move the story while the table waits for its player.
     expect(stepShell(state, openingEnds("grey-stair.02")).state.openingIndex).toBe(1);
     state = runPresses(state, [
       { kind: "device-join", v: 1, deviceId: "ipad-1" },
-      takeHero("ipad-1", "hero-b"),
+      // A hero who is not in the party has no figure on the Board: refused.
+      takeHero("ipad-1", "hero-e"),
     ]);
+    expect(state.screen).toBe("pause");
+    expect(state.holdings["hero-e"] ?? null).toBeNull();
+    state = runPresses(state, [takeHero("ipad-1", "hero-b")]);
     expect(state.screen).toBe("play");
     expect(state.openingIndex).toBe(1);
+    state = stepShell(state, press("ipad-0", OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION)).state;
+    expect(state.play?.groups.flatMap((group) => group.heroIds)).toEqual(party);
   });
 
   it("says one hero's line to a party of one, and the table's to more", () => {

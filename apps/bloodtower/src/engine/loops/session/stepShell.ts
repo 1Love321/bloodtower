@@ -29,7 +29,7 @@ import { eventPressRefusal } from "../day/press.ts";
 import { type EncounterLocal, endBuildingWait, takeBuildingRefusal } from "../encounter/loop.ts";
 import { seedHeroSheets } from "../event/index.ts";
 import { endOpeningWait, endOutcomeWait, type GameLocal, handleGamePress } from "../game/loop.ts";
-import { allHeroesHeld, heldCount, partySize } from "../game/setupFlow.ts";
+import { allHeroesHeld, heldCount, partyHeroIds, partySize } from "../game/setupFlow.ts";
 import { type GroupTurnLocal, isVirtuePrompt, virtuePressRefusal } from "../group-turn/loop.ts";
 import { updatePlayFrameOnPress } from "../play/presses.ts";
 import { applyQuestTestSeed } from "../quest/testSeed.ts";
@@ -488,13 +488,9 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       if (next.holdings[e.heroId] != null || heldCount(next) >= partySize(next)) {
         return withEffects(state, effects);
       }
-      // The disconnect pause picks for the seated party only: an unseated hero is not offered
-      // there and a hold on one is refused (CU/16 EV-04).
-      if (
-        pickingAgain &&
-        next.play &&
-        !next.play.groups.some((group) => group.heroIds.includes(e.heroId))
-      ) {
+      // The disconnect pause picks for the party only: a hero outside it is not offered there and a
+      // hold on one is refused (CU/16 EV-04).
+      if (pickingAgain && !(partyHeroIds(next)?.includes(e.heroId) ?? true)) {
         return withEffects(state, effects);
       }
       next.holdings[e.heroId] = e.deviceId;
@@ -1037,6 +1033,12 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       const beforeOpening = next.openingIndex;
       const local = handleGamePress(before, e.promptId, e.actionId);
       updateTopLocal(next, local);
+      if (local.phase === "play" && before.phase !== "play") {
+        const story = next.stories.find((entry) => entry.card.id === next.boundStoryId);
+        next.party = (story?.heroes ?? [])
+          .map((hero) => hero.id)
+          .filter((heroId) => next.holdings[heroId] != null);
+      }
       if (local.phase === "play" && before.phase !== "play" && !next.resumedFromAutosave) {
         const gameId = next.activeGameId ?? `game-${next.eventSeq}`;
         next.activeGameId = gameId;
