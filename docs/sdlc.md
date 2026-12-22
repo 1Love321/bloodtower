@@ -88,7 +88,8 @@ Reading a shell command is a guess about where it runs. When a `cd` or `git -C` 
 | Test-first bug fixes | `/bugfix` skill: commit the failing test first. A hook blocks edits and shell changes to test files on `fix/*` branches after the first commit. Removing a `.fails` marker, and nothing else, stays allowed so the fix can be proven. |
 | Cross-app imports | Apps never import from another app's folder; shared code goes through `packages/`. `scripts/check-imports.mjs` in `pnpm check` fails on a cross-app import; reviewers check too. |
 | Format/lint | PostToolUse hook runs `biome check --write` on edited files (`.agents/hooks/format.sh` and `.agents/hooks/format.mjs`) |
-| A PR body follows the PR template | `pr-body-guard` (`.agents/hooks/pr-body-guard.mjs`, in both `.claude/settings.json` and `.agents/hooks.json`) blocks `gh pr create` when the body lacks the `## For Bob` section of `.github/pull_request_template.md`, leaves a field empty, or leaves a `<...>` placeholder in it. It reuses the rules of `scripts/check-for-bob.mjs`, as for a `merge:bob` PR. |
+| A PR body follows the PR template | `pr-body-guard` (`.agents/hooks/pr-body-guard.mjs`, wired in `.claude/settings.json`, `.codex/hooks.json`, `.agents/hooks.json`, and `.cursor/hooks.json`) blocks `gh pr create` when the body lacks the `## For Bob` section of `.github/pull_request_template.md`, leaves a field empty, or leaves a `<...>` placeholder in it. It reuses the rules of `scripts/check-for-bob.mjs`, as for a `merge:bob` PR. |
+| No agent merge or force-push | `no-agent-merge` blocks `gh pr merge`, `gh api` merge endpoints/mutations, and `git push` with force, mirror, `--all`, `+refspec`, or targeting `main`. `lefthook.yml` backs it up with `scripts/pre-push-guard.mjs` at push time. |
 | Secrets | `.env*` denied in `.claude/settings.json` permissions and `.agents/hooks/protect-env.mjs` |
 
 ## Agent config (root, used by every app)
@@ -105,12 +106,7 @@ REVIEW.md                       # review passes: bugs, physical-action safety, s
 .agents/hooks/*.mjs, format.sh  # shared guards (incl. pr-body-guard), Antigravity adapters (run-guards, protect-env, format), and guards.test.mjs + hooks.test.mjs run by pnpm check
 .claude/settings.json           # Claude Code hooks (run from .agents/hooks/) + permissions
 .claude/skills, .claude/agents  # relative symlinks to .agents/skills and .agents/roles
-.agents/roles/verifier.md      # retired for bt-build: do not launch. Feature evals are the named tests in eval.md. The file stays for history.
-.agents/roles/adversary-bugs.md  # optional instructions a Review B reviewer may follow: adversarial PR review, all REVIEW.md passes; fix-check in rounds 2-3 (model: sonnet)
-.agents/roles/adversary-prd.md   # optional extra check when a step claims PRD/AT/SC ids: checks them against the diff (model: haiku)
-.agents/roles/developer.md     # builds one plan step in its own worktree with tests, pushes, opens the PR (model: sonnet; Opus only when the step says `Model: opus`)
-.agents/roles/coordinator.md   # runs one approved batch of an older app plan (not a `Plan:` milestone): worktrees, developers, the reviews AGENTS.md requires, PRs reported ready to merge, in order; stops at Bob's gates (model: sonnet)
-.agents/roles/requirement-review.md  # reviews one step's requirements before build: conflicts, gaps, untestable criteria, open rulings, out-of-scope Touches (model: sonnet)
+.agents/roles/reviewer.md       # Forgekit-managed independent reviewer role (reads REVIEW.md and review skill brief)
 .agents/skills/new-app/SKILL.md            # scaffold apps/<name>/ with README, intent, tier
 .agents/skills/bugfix/SKILL.md             # failing test first
 .agents/skills/plan-write/SKILL.md         # forgekit: turn an idea or spec into a `Plan:` milestone of issues
@@ -128,13 +124,30 @@ REVIEW.md                       # review passes: bugs, physical-action safety, s
 
 | From | Command | Runs |
 |---|---|---|
-| root | `pnpm check` | lint, repo checks (pins, cross-app imports, hook tests), typecheck and unit tests across every app and package |
+| root | `pnpm install` | dependencies and git hooks (`lefthook.yml`: Gitleaks 8.30.1 on staged changes via `scripts/gitleaks-protect.mjs`, plus `scripts/pre-commit-check.mjs` on code commits) |
+| root | `pnpm check` | Biome, repo checks (pins, cross-app imports, e2e waits, hook tests), typecheck and unit tests across every app and package |
+| root | `pnpm check:cards` / `pnpm check:packs` | card lint, and pack lint plus tests that read packs (run by lite CI; staged `design/game-design/` files run `check:cards` on commit) |
 | root | `pnpm build` | builds every app |
-| root | `pnpm wt <branch>` / `pnpm wt:rm <branch>` | make / remove a step worktree at `../BloodTower-work/<branch>` with its own `.wt.json` (see Parallel work) |
+| root | `pnpm wt <branch>` / `pnpm wt:rm <branch>` | make / remove a step worktree at `../BloodTower-work/<branch>` with its own ports and SQLite folder in `.wt.json` (see Parallel work) |
+| root | `pnpm card-id <PREFIX> [count]` | reserve the next free game-design card IDs, safe across parallel design sessions (`/bt-design-session`) |
+| root | `pnpm assets:needs <story> [--json] [--verbose] [--work-folder <dir>] [--packs-dir <dir>]` | Bloodtower: reads a story pack, writes its asset-studio job and lists what is missing |
+| root | `pnpm assets:render <story> [--ai] [--only voice\|picture] [--work-folder <dir>] [--packs-dir <dir>]` | Bloodtower: renders the job with asset-studio (can spend money; `--ai` is AI image mode; non-zero on failure) |
+| root | `pnpm assets:pack <story> [--drafts] [--work-folder <dir>] [--packs-dir <dir>]` | Bloodtower: copies exported finals (and with `--drafts`, drafts) into the pack and writes `assets/index.json` |
+| root | `pnpm assets:import <funeral\|test> [--work-folder <dir>] [--packs-dir <dir>] [--poc-dir <dir>] [--model <name>]` | Bloodtower: seeds the voice cache from the funeral proof of concept |
+| root | `pnpm assets:redo <story> <id> <note> [--final] [--work-folder <dir>] [--packs-dir <dir>]` | Bloodtower: records a redo note on one asset through asset-studio (never approves) |
 | root | `pnpm cleanup:worktrees [--apply]` | report the local worktrees and branches whose work is on `origin/main`; with `--apply` remove them (see §8) |
-| root | `pnpm land <branch>` | optional local recheck: rebase on `main`, rerun `pnpm check`, fast-forward the local `main`. Not the merge path; PRs are. Refuses inside a Claude or Antigravity session. |
+| root | `pnpm land <branch>` | optional local recheck: rebase on `main`, rerun `pnpm check`, fast-forward the local `main`. Not the merge path; PRs are. Refuses inside an agent session. |
 | root | `pnpm -F <app> <script>` | one app's script (same as running it inside the app folder) |
-| app | `pnpm dev` / `pnpm start` / `pnpm e2e` | defined per app in its README |
+| `apps/bloodtower` | `pnpm dev` / `pnpm build && pnpm start` / `pnpm e2e` | server + web UI (`concurrently`); pack lint + web build + server start; Playwright on port 4788 (or `.wt.json` e2e port) at three viewports |
+
+## Asset check
+
+Explicit maintenance only; read-only, no commands that write:
+- The packs live in their own repos: `bpaksi/bloodtower-pack-base`, `bpaksi/bloodtower-pack-ruined-keep` and `bpaksi/bloodtower-pack-dracula`. Read each repo's `pack.json` (with `gh`, read-only) and list the assets whose status isn't `final`. The status is the one artdesign's list shows ([`apps/artdesign/lib/rows.ts`](../apps/artdesign/lib/rows.ts)): `missing` (an atomic asset with no file, an empty pool, a character with no portrait), `draft`, or `final`.
+- Group them by pack and asset type (for example "Base pack hero portraits"), not one issue per asset. For each group, check whether an open `kind:art` or `kind:story` issue already covers it, and file only the groups none covers. Pictures and voiced lines are `kind:art` for Illusionist; a line with no final text is `kind:story` for Loremaster first.
+- Assets blocked on Bob's art hold get `plan:hitl`. Dracula waits for 1.2 (DEC-812), so its assets don't go into the 1.0 plan.
+- Only Bob sets an asset to `final` (Gamefoundry's Approve, DEC-384). A PR that adds or makes an asset leaves it `draft` or `missing`.
+- Don't run `pnpm assets:needs`, `assets:render` or `assets:pack` to check: they need an asset-studio work folder and write job files.
 
 ## App README template
 
@@ -249,7 +262,7 @@ Keep pnpm wt for standalone work.
    - **Review matrix.** Use [risk requirements](build-tools.md#review-requirements)
      and the current head header in AGENTS.md. Include a unique reviewer session ID.
 
-   - **Round 1** reviews the whole PR. A reviewer may follow `adversary-bugs` (bugs, edge cases, races, security and privacy, tower safety, weak tests, every `REVIEW.md` pass) and, when the step claims PRD, AT or SC ids, `adversary-prd`.
+   - **Round 1** reviews the whole PR using [REVIEW.md](../REVIEW.md) (bugs, edge cases, races, security and privacy, tower safety, weak tests, spec/plan compliance).
    - **Rounds 2 and 3, fix-check.** The reviewer reads the earlier findings and `git diff <last reviewed sha>..HEAD`, and checks the change and the code it touches. It does not re-review the whole PR; a new finding is allowed only when the fix itself caused it.
    - **Trust CI.** Reviewers do not run `pnpm install`, `pnpm check` or the full e2e suite: on a change outside the lite allowlist, CI and the developer did, on the same head, and CI ran the e2e suite when the diff could reach the Bloodtower build. A lite docs/design/packs PR ran only the card lint and the pack checks. A reviewer may run single spec files or a throwaway probe to prove a suspicion.
    - **What earns `REQUEST_CHANGES`** (nothing else does): a regression against `main`; a `Done when` item that is not met, or not proven by a test that can fail; a broken standing rule (tower safety, privacy, D7-style message rules, unknown shown as zero, an error eaten, hidden or not shown to the person whose action caused it, in code the PR adds or changes); a change outside `Touches` or an unflagged dependency change. Everything else is non-blocking: a nit (cap 5), a spec hole for Bob, or a follow-up in the review's `Follow-ups:` list. Findings are fixed on the open branch; only post-merge bugs, security problems and placeholders become issues (AGENTS.md "Plans").

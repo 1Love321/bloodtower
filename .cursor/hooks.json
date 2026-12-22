@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeReadFile": [
+      {
+        "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || pwd)\"; CURSOR_AGENT=\"${CURSOR_AGENT:-cursor-hook}\" node \"$d/.agents/hooks/run-guards.mjs\" read --cursor || exit 2",
+        "timeout": 10,
+        "failClosed": true
+      }
+    ],
+    "beforeShellExecution": [
+      {
+        "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || pwd)\"; CURSOR_AGENT=\"${CURSOR_AGENT:-cursor-hook}\" node \"$d/.agents/hooks/run-guards.mjs\" shell --cursor || exit 2",
+        "timeout": 15,
+        "failClosed": true
+      }
+    ],
+    "preToolUse": [
+      {
+        "matcher": "Write|Edit|StrReplace|Delete|MultiEdit",
+        "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || pwd)\"; CURSOR_AGENT=\"${CURSOR_AGENT:-cursor-hook}\" node \"$d/.agents/hooks/run-guards.mjs\" write --cursor || exit 2",
+        "timeout": 15,
+        "failClosed": true
+      }
+    ],
+    "afterFileEdit": [
+      {
+        "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || pwd)\"; node \"$d/.agents/hooks/format.mjs\"",
+        "timeout": 15
+      }
+    ]
+  }
+}

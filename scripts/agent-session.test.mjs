@@ -10,8 +10,8 @@ import {
 } from "./agent-session.mjs";
 
 describe("agent-session recognition", () => {
-  it("recognizes every verified Claude, Codex, and Antigravity session variable", () => {
-    assert.deepEqual(AGENT_PROVIDERS, ["claude", "codex", "antigravity"]);
+  it("recognizes every verified Claude, Codex, Antigravity, and Cursor session variable", () => {
+    assert.deepEqual(AGENT_PROVIDERS, ["claude", "codex", "antigravity", "cursor"]);
 
     for (const provider of AGENT_PROVIDERS) {
       assert.ok(PROVIDER_ENV_VARS[provider].length > 0, `${provider} lists at least one variable`);
@@ -27,7 +27,7 @@ describe("agent-session recognition", () => {
   });
 
   it("still recognizes an agent session when a verified variable is set to an empty string", () => {
-    for (const name of ["CLAUDECODE", "CODEX_THREAD_ID", "ANTIGRAVITY_AGENT"]) {
+    for (const name of ["CLAUDECODE", "CODEX_THREAD_ID", "ANTIGRAVITY_AGENT", "CURSOR_AGENT"]) {
       const result = detectAgentSession({ [name]: "" });
       assert.equal(result.isAgent, true, `${name}=""`);
       assert.deepEqual(result.matchedVars, [name], `${name}=""`);
@@ -94,6 +94,7 @@ describe("agent-session recognition", () => {
       CODEX_CI: "1",
       ANTIGRAVITY_AGENT: "1",
       ANTIGRAVITY_CONVERSATION_ID: "conv-1",
+      CURSOR_AGENT: "1",
     };
     const clean = stripAgentEnv(dirty);
     assert.equal(isAgentSession(clean), false);

@@ -60,9 +60,10 @@ export const guardsForClass = (toolClass, file = GUARDS_FILE) => {
 };
 
 let claudeMode = false;
+let cursorMode = false;
 
 const deny = (reason) => {
-  if (claudeMode) {
+  if (claudeMode || cursorMode) {
     process.stderr.write(`${reason}\n`);
     process.exit(2);
   }
@@ -71,7 +72,11 @@ const deny = (reason) => {
 };
 
 const allow = () => {
-  if (!claudeMode) process.stdout.write(`${JSON.stringify({ decision: "allow" })}\n`);
+  if (cursorMode) {
+    process.stdout.write(`${JSON.stringify({ permission: "allow" })}\n`);
+  } else if (!claudeMode) {
+    process.stdout.write(`${JSON.stringify({ decision: "allow" })}\n`);
+  }
   process.exit(0);
 };
 
@@ -627,10 +632,85 @@ const judge = (name, result) => {
   }
 };
 
+/**
+ * Translates a Cursor (Grok Build) hook payload (`beforeShellExecution`, `beforeReadFile`, or
+ * `preToolUse`) into the Claude hook stdin shape the guards read. Fails closed on unknown inputs.
+ */
+export const cursorPayloads = (input) => {
+  if (!input || typeof input !== "object") {
+    throw new Error("missing Cursor hook payload");
+  }
+  const cwd = input.cwd || input.workspace_roots?.[0] || REPO_ROOT;
+  const event = input.hook_event_name;
+
+  if (event === "beforeShellExecution" || (!input.tool_name && typeof input.command === "string")) {
+    if (typeof input.command !== "string") {
+      throw new Error("beforeShellExecution payload has no command string");
+    }
+    return [{ tool_name: "Bash", cwd, tool_input: { command: input.command } }];
+  }
+
+  if (event === "beforeReadFile" || (!input.tool_name && typeof input.file_path === "string")) {
+    if (typeof input.file_path !== "string" || !input.file_path) {
+      throw new Error("beforeReadFile payload has no file_path string");
+    }
+    return [{ tool_name: "Read", cwd, tool_input: { file_path: input.file_path } }];
+  }
+
+  if (typeof input.tool_name === "string") {
+    const tool = input.tool_name;
+    const ti = input.tool_input ?? {};
+    const requirePath = () => {
+      const p = ti.file_path ?? ti.path ?? ti.target_file ?? ti.filePath ?? "";
+      if (typeof p !== "string" || !p) {
+        throw new Error(`${tool} payload has no file path`);
+      }
+      return p;
+    };
+    if (tool === "Shell" || tool === "Bash") {
+      const command = ti.command ?? "";
+      if (typeof command !== "string") throw new Error(`${tool} payload has no command string`);
+      return [{ tool_name: "Bash", cwd, tool_input: { command } }];
+    }
+    if (tool === "Read") {
+      return [{ tool_name: "Read", cwd, tool_input: { file_path: requirePath() } }];
+    }
+    if (tool === "Write") {
+      const content = ti.content ?? ti.contents ?? "";
+      return [{ tool_name: "Write", cwd, tool_input: { file_path: requirePath(), content } }];
+    }
+    if (tool === "Delete") {
+      return [{ tool_name: "Write", cwd, tool_input: { file_path: requirePath(), content: "" } }];
+    }
+    if (tool === "Edit" || tool === "StrReplace") {
+      return [
+        {
+          tool_name: "Edit",
+          cwd,
+          tool_input: {
+            file_path: requirePath(),
+            old_string: ti.old_string ?? "",
+            new_string: ti.new_string ?? "",
+            replace_all: Boolean(ti.replace_all),
+          },
+        },
+      ];
+    }
+    if (tool === "MultiEdit") {
+      const edits = Array.isArray(ti.edits) ? ti.edits : [];
+      return [{ tool_name: "MultiEdit", cwd, tool_input: { file_path: requirePath(), edits } }];
+    }
+    throw new Error(`unsupported Cursor tool_name: ${tool}`);
+  }
+
+  throw new Error("unrecognized Cursor hook payload");
+};
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   claudeMode = args.includes("--claude");
-  const names = args.filter((arg) => arg !== "--claude");
+  cursorMode = args.includes("--cursor");
+  const names = args.filter((arg) => arg !== "--claude" && arg !== "--cursor");
   try {
     if (names.length === 0) {
       deny(
@@ -641,9 +721,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       names.length === 1 && TOOL_CLASSES.includes(names[0]) ? guardsForClass(names[0]) : names;
     const raw = readFileSync(0, "utf8");
     const input = JSON.parse(raw || "{}");
-    const payloads = (claudeMode ? claudePayloads(input) : [translatePayload(input)]).map(
-      (payload) => JSON.stringify(payload),
-    );
+    const resolved = claudeMode
+      ? claudePayloads(input)
+      : cursorMode
+        ? cursorPayloads(input)
+        : [translatePayload(input)];
+    const payloads = resolved.map((payload) => JSON.stringify(payload));
 
     if (payloads.length > MAX_CALLS) {
       deny(
