@@ -164,7 +164,6 @@ const menuContext = (view: DeviceView): MenuContext | undefined => {
     sessionScreen: gear.sessionScreen,
     sessionOver: gear.sessionOver,
     towerConnected: gear.towerConnected,
-    towerFacing: gear.towerFacing,
     partySplit: gear.partySplit,
     regroupOpen: gear.regroup?.open ?? false,
     itemsHeld: gear.party.some((hero) => (hero.heldItems?.length ?? 0) > 0),

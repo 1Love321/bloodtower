@@ -138,8 +138,6 @@ export type MenuContext = {
   beforeBegin: boolean;
   sessionScreen: boolean;
   towerConnected: boolean;
-  /** The kingdom the Tower's lit side faces, or "unavailable" (MEC-017). */
-  towerFacing?: string;
   partySplit: boolean;
   /** Some hero holds a potion or item (CU/13). Absent: nothing held. */
   itemsHeld?: boolean;
@@ -160,12 +158,6 @@ export type GearRow = {
   reason: string | null;
   panel: boolean;
 };
-
-/** Why the Tower row is closed, with which way the Tower stands when a view says so. */
-const towerReason = (ctx: MenuContext): string =>
-  ctx.towerFacing === undefined
-    ? TOWER_CONNECTED
-    : `${TOWER_CONNECTED} Its lit side faces: ${ctx.towerFacing}.`;
 
 const row = (
   ctx: MenuContext,
@@ -213,7 +205,7 @@ export const gearRows = (ctx: MenuContext): GearRow[] => {
     ),
     row(ctx, "change-who-holds-whom", "Table", "Change who holds whom", true, null, true),
     row(ctx, "join-another-ipad", "Table", "Join another iPad", true, null, true),
-    row(ctx, "tower", "Table", "Tower", !ctx.towerConnected, towerReason(ctx), true),
+    row(ctx, "tower", "Table", "Tower", !ctx.towerConnected, TOWER_CONNECTED, true),
     row(ctx, "pause-resume", "Table", "Pause/Resume", ctx.inGame, ONLY_IN_GAME, false),
     row(ctx, "save-and-quit", "Leave", "Save and quit", ctx.inGame, ONLY_IN_GAME, false),
   ];

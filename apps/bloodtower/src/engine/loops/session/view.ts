@@ -117,7 +117,6 @@ import {
   facingAt,
   facingLine,
   facingPickPrompt,
-  facingStatus,
   kingdomLabel,
 } from "./facing.ts";
 import { fixPositionRefusal } from "./gear.ts";
@@ -1633,7 +1632,6 @@ const gearSnapshot = (state: ShellState): GearView => {
     inGame,
     // "Connected" here means in use: after Go on without the Menu offers the Tower again (DEC-301).
     towerConnected: state.towerLinked && state.tower.connection === "connected",
-    towerFacing: facingStatus(state.facing),
     sessionScreen,
     sessionOver,
     beforeBegin: !inGame && !sessionScreen,

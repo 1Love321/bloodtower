@@ -209,7 +209,3 @@ export const facingLine = (state: ShellState): string | null => {
     ? "Which way does the Tower face? Light one side from an iPad, then find it on the Board."
     : `The Tower's lit side last faced ${kingdomLabel(last)}. If it has moved, light it again.`;
 };
-
-/** The facing as the iPad's Menu shows it. */
-export const facingStatus = (facing: TowerFacing): string =>
-  facing.confirmed && facing.kingdom !== null ? kingdomLabel(facing.kingdom) : "unavailable";

@@ -1302,8 +1302,6 @@ export const gearViewSchema = z.strictObject({
   cardPage: z.string().min(1).max(600).nullable().optional(),
   inGame: z.boolean(),
   towerConnected: z.boolean(),
-  /** The kingdom the Tower's lit side faces (MEC-017), or "unavailable". Absent on older views. */
-  towerFacing: z.string().min(1).max(80).optional(),
   sessionScreen: z.boolean(),
   /** Done for tonight was confirmed: every gear item is disabled (DEC-713). */
   sessionOver: z.boolean(),
