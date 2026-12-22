@@ -3,6 +3,7 @@ import type { BoardView } from "bloodtower-protocols";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { questPrompt } from "../../lib/questLeads.ts";
 import { QuestScene, questWords } from "./QuestScene.tsx";
 
 type Quest = NonNullable<NonNullable<NonNullable<BoardView["table"]>["building"]>["quest"]>;
@@ -30,7 +31,7 @@ describe("#825 the quest scene's pictures", () => {
     const html = render({ ...base, questId });
     expect(html).toMatch(new RegExp(`<img[^>]* src="[^"]*/packs/test/assets/${asset}\\.webp"`));
     expect(html).not.toContain("PLACEHOLDER");
-    expect(html).toContain("Will you help?");
+    expect(html).toContain(questPrompt(questId));
   });
 
   it.each([
@@ -204,6 +205,16 @@ describe("C3/14 the quest scene's words (Copy table)", () => {
     ]);
     expect(questWords({ ...base, phase: "end" })).toEqual([
       '"The forest road," Tomas says. "That\'s where they wait."',
+    ]);
+  });
+
+  it("#1192: Tomas never sends a party to a forest road it has already cleared", () => {
+    expect(questWords({ ...base, phase: "end" }, true)).toEqual([
+      '"So you\'ve met them on the road already," Tomas says. "Then it\'s the keep. That\'s where the carts go."',
+    ]);
+    // Only his line turns on the road: the Ambush keeps its own.
+    expect(questWords({ ...base, questId: "ambush", phase: "end" }, true)).toEqual([
+      "The road is clear. Past the trees, the old keep stands on its hill.",
     ]);
   });
 });

@@ -25,6 +25,14 @@ export const ROUND_COPY = {
   potion: "Drink a potion",
   guard: "Guard",
   changePick: "Change pick",
+  /** #1192: why an action is shut, under its name. */
+  why: {
+    cast: "No spells",
+    castSpent: "Spells spent",
+    advantage: "Nothing to spend",
+    potion: "No potions",
+    guard: "Needs the Guard virtue",
+  },
   back: "Back",
   summary: (hero: string, action: string) => `${hero}: ${action}`,
   /** #1190: the stakes over the choice, and what each way costs (DEC-703, DEC-313). */
@@ -134,9 +142,14 @@ export function RoundPicker({
       {action.label}
     </button>
   );
-  const dead = (label: string, key: string) => (
+  const dead = (label: string, key: string, why?: string) => (
     <button key={key} type="button" className="bt-secondary" disabled data-battle-disabled={key}>
       {label}
+      {why ? (
+        <span className="bt-why" data-battle-why="">
+          {why}
+        </span>
+      ) : null}
     </button>
   );
 
@@ -340,10 +353,14 @@ export function RoundPicker({
             {ROUND_COPY.cast}
           </button>
         ) : (
-          dead(ROUND_COPY.cast, "cast")
+          dead(
+            ROUND_COPY.cast,
+            "cast",
+            hero.spells.length > 0 ? ROUND_COPY.why.castSpent : ROUND_COPY.why.cast,
+          )
         )}
         {cards.length === 0 ? (
-          dead(ROUND_COPY.advantage, "advantage")
+          dead(ROUND_COPY.advantage, "advantage", ROUND_COPY.why.advantage)
         ) : spending === hero.heroId ? (
           <div className="bt-round-hero" data-spend-list="">
             <p className="bt-label">{ROUND_COPY.advantage}</p>
@@ -382,8 +399,10 @@ export function RoundPicker({
             {ROUND_COPY.advantage}
           </button>
         )}
-        {dead(ROUND_COPY.potion, "potion")}
-        {guard ? press(guard, false, ready) : dead(ROUND_COPY.guard, "guard")}
+        {dead(ROUND_COPY.potion, "potion", ROUND_COPY.why.potion)}
+        {guard
+          ? press(guard, false, ready)
+          : dead(ROUND_COPY.guard, "guard", hero.canGuard ? undefined : ROUND_COPY.why.guard)}
       </div>
     );
   };

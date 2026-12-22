@@ -73,6 +73,63 @@
   filter: brightness(1.25) saturate(1.1);
 }
 
+/* A room underground, behind whatever has just woken in it. */
+.bt-scene-painting[data-grade="crypt"] img {
+  filter: brightness(0.75) saturate(0.7);
+}
+
+/* --- A quest --------------------------------------------------------------- */
+
+/*
+ * The Herald speaks beside his painting (`board.css`). Every other quest is a place: the painting
+ * keeps the whole frame, and the words lie along its foot, with the question under them.
+ */
+.bt-board .bt-v4-art-content .bt-quest:not([data-quest-scene="herald"]) [data-quest-words] {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: auto;
+  padding: calc(120 * var(--u)) 7% calc(22 * var(--u));
+  background: linear-gradient(to top, rgb(11 8 6 / 0.96), rgb(11 8 6 / 0.78) 62%, transparent);
+  text-shadow: 0 2px 6px #000;
+}
+
+.bt-board
+  .bt-v4-art-content
+  .bt-quest[data-quest-phase="choose"]:not([data-quest-scene="herald"]):has([data-quest-prompt])
+  [data-quest-words] {
+  padding-bottom: calc(100 * var(--u));
+}
+
+.bt-quest:not([data-quest-scene="herald"]) [data-dialog-line] {
+  text-wrap: balance;
+}
+
+.bt-quest:not([data-quest-scene="herald"]) [data-quest-prompt] {
+  bottom: calc(20 * var(--u));
+  z-index: 2;
+  width: 100%;
+  padding: 0;
+  background: none;
+}
+
+.bt-quest:not([data-quest-scene="herald"]) .bt-quest-painting [data-quest-art] {
+  animation: bt-scene-in 1.4s ease-out both;
+}
+
+.bt-quest .bt-quest-card .bt-quest-reveal {
+  color: var(--bt-candle);
+  font-family: var(--bt-font-title);
+}
+
+.bt-quest:not([data-quest-scene="herald"]) .bt-quest-card {
+  position: absolute;
+  inset: calc(var(--bt-v4-type) * 1.3 + 10 * var(--u)) 0 auto;
+  left: 0;
+  width: 40%;
+  margin: 0 auto;
+}
+
 /* --- The road ------------------------------------------------------------- */
 
 .bt-v4-art-content > .bt-travel {
@@ -153,6 +210,59 @@
   font-weight: 700;
   line-height: 1.05;
   text-wrap: balance;
+}
+
+/* What the road shows of a quest close by: the last thing read before the table decides. */
+.bt-travel-plate .bt-travel-sign {
+  margin: calc(4 * var(--u)) 0;
+  color: var(--bt-bone);
+  font-size: max(30px, 40 * var(--u));
+  font-style: italic;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+/* Where the story waits, and what has been left standing on the way there. */
+.bt-travel-leads {
+  position: absolute;
+  top: calc(var(--bt-v4-type) * 1.3 + 18 * var(--u));
+  right: calc(28 * var(--u));
+  z-index: 1;
+  display: grid;
+  gap: calc(8 * var(--u));
+  max-width: 56%;
+  margin: 0;
+  padding: 0;
+  color: var(--bt-bone);
+  font-family: var(--bt-font-body);
+  font-size: var(--bt-v4-type);
+  line-height: 1.15;
+  list-style: none;
+  text-shadow: 0 2px 6px #000;
+}
+
+.bt-travel-leads li {
+  display: grid;
+  padding: calc(6 * var(--u)) calc(18 * var(--u));
+  border-right: calc(4 * var(--u)) solid var(--bt-candle);
+  background: linear-gradient(to left, rgb(11 8 6 / 0.82), rgb(11 8 6 / 0.55) 70%, transparent);
+  text-align: right;
+}
+
+.bt-travel-leads b {
+  color: var(--bt-candle);
+  font-family: var(--bt-font-title);
+  font-size: max(30px, 38 * var(--u));
+}
+
+.bt-travel-leads li[data-road-foe] {
+  border-color: #b4402c;
+  padding-block: calc(3 * var(--u));
+}
+
+.bt-travel-leads li[data-road-foe] b {
+  color: #ff9a7d;
+  font-size: inherit;
 }
 
 .bt-travel-plate .bt-waiting-pulse {
@@ -376,6 +486,51 @@
 
 .bt-foe-words [data-last-round="round-lost"] {
   color: #ff9a7d;
+}
+
+/* DEC-979: what is coming this round, on the table's screen before the iPads ask. */
+.bt-battle-attack {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto calc(8 * var(--u));
+  padding: calc(6 * var(--u)) calc(34 * var(--u)) calc(10 * var(--u));
+  border-block: 2px solid #b4402c;
+  background: linear-gradient(to right, transparent, rgb(58 14 8 / 0.86) 14% 86%, transparent);
+  animation: bt-attack-in 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+
+.bt-board .bt-foe-panel .bt-battle-attack [data-attack-name] {
+  color: #ff9a7d;
+  font-family: var(--bt-font-title);
+  font-size: max(36px, 62 * var(--u));
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+.bt-board .bt-battle[data-battle-size="full"] .bt-battle-attack [data-attack-consequence] {
+  font-size: max(28px, 36 * var(--u));
+}
+
+/* A harmless card reads as one: the red goes out of it. */
+.bt-battle-attack:is([data-battle-attack="falter"], [data-battle-attack="howl"]) {
+  border-color: var(--bt-bronze);
+  background: linear-gradient(to right, transparent, rgb(11 8 6 / 0.82) 14% 86%, transparent);
+}
+
+.bt-foe-words [data-first-strike] {
+  color: var(--bt-candle);
+  font-style: italic;
+}
+
+.bt-foe-words [data-first-strike="foe"] {
+  color: #ff9a7d;
+}
+
+@keyframes bt-attack-in {
+  from {
+    opacity: 0;
+    transform: scale(1.12);
+  }
 }
 
 .bt-foe-heroes {
@@ -861,6 +1016,48 @@
   background: rgb(11 8 6 / 0.72);
 }
 
+/* The way down: the dark comes up over the first room, and then the eyes find the doors. */
+.bt-tomb-view[data-descent] .bt-tomb-bays {
+  animation: bt-descend 4.5s ease-out both;
+}
+
+.bt-tomb-view[data-view="corridors"] .bt-tomb-words p {
+  font-size: max(30px, 42 * var(--u));
+  font-style: italic;
+}
+
+@keyframes bt-descend {
+  0% {
+    filter: brightness(0);
+    transform: scale(0.88);
+  }
+  35% {
+    filter: brightness(0.1);
+  }
+  100% {
+    filter: none;
+    transform: none;
+  }
+}
+
+/* The guardian's door is painted in daylight: down here the only light is the party's. */
+.bt-tomb-view[data-view="threshold"] .bt-tomb-still {
+  filter: brightness(0.6) saturate(0.7);
+  mask-image: radial-gradient(ellipse 52% 60% at 50% 60%, #000 40%, transparent 100%);
+}
+
+.bt-tomb-view[data-view="threshold"] .bt-tomb-words p {
+  font-size: max(30px, 42 * var(--u));
+  font-style: italic;
+}
+
+/* The foe painted in open country keeps its figures and loses its sky. */
+.bt-crypt .bt-foe-painting:not([data-foe-painting^="guardian"]) .bt-scene-painting {
+  background: none;
+  filter: grayscale(0.55) brightness(0.62) contrast(1.15);
+  mask-image: radial-gradient(ellipse 30% 46% at 50% 56%, #000 45%, transparent 100%);
+}
+
 .bt-tomb-shout {
   color: var(--bt-candle);
   font-family: var(--bt-font-title);
@@ -970,6 +1167,9 @@
   .bt-tomb-bay::after,
   .bt-tomb-bay[data-bay-open]::after,
   .bt-foe-hero[data-hit],
+  .bt-battle-attack,
+  .bt-quest-painting [data-quest-art],
+  .bt-tomb-view[data-descent] .bt-tomb-bays,
   .bt-foe-painting::before,
   .bt-battle[data-battle-beat] .bt-scene-painting,
   .bt-battle[data-battle-beat] .bt-scene-painting img,

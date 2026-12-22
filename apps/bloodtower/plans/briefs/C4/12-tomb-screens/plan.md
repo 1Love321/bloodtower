@@ -57,7 +57,7 @@ Exact player-facing text for this screen, by Loremaster, 2026-11-12. Beat order 
 | 1 | `board.title` | The Tomb. Rooms found: {N}. | locked 2026-10-31 (Loremaster); same text in screen-spec; pack: test pack and evals |
 | 2 | `board.undead` | Undead Advantage: {N}. | locked 2026-10-31 (Loremaster); same text in screen-spec |
 | 3 | `board.corridor` | A cold corridor. Three doors wait. | locked 2026-10-31 (Loremaster); same text in screen-spec |
-| 4 | `board.listen-hint` | You hear something behind the door. | locked 2026-10-31 (Loremaster); same text in screen-spec |
+| 4 | `board.listen-hint` | By the sound heard. Nothing: You listen at the door. Only the dark, humming. Trap: You listen at the door. A breath of wind, where no wind should be. Battle: You listen at the door. Something shifts its weight. | Bob kept these on 2026-12-22 (#1192), replacing the line locked 2026-10-31; same text in screen-spec |
 | 5 | `board.trap` | A trap. | locked 2026-10-31 (Loremaster); same text in screen-spec |
 | 6 | `board.battle` | Something wakes in the dark. | locked 2026-10-31 (Loremaster); same text in screen-spec |
 | 7 | `board.exit` | The Exit is open. | locked 2026-10-31 (Loremaster); same text in screen-spec; pack: test pack and evals |

@@ -728,6 +728,35 @@ export const battleSceneSchema = z.strictObject({
       })
       .optional(),
   }),
+  /**
+   * DEC-979: the attack face-up this round, from the reveal until the round lands. What it does if
+   * the round is lost, never its number and never a later card. Absent when no card is up.
+   */
+  attack: z
+    .strictObject({
+      name: z.string().min(1).max(40),
+      kind: z.enum(["claw", "sweep", "howl", "rend", "falter", "trait"]),
+      strikes: z.enum(["one", "all", "none"]),
+      /** A Howl with strength to win back now: false at full strength, where only this round's cuts are. */
+      regrows: z.boolean(),
+      consequence: z.enum(["skull", "building-skull", "gold"]).nullable(),
+    })
+    .optional(),
+  /**
+   * #1192: what the way in did before the first round (DEC-492), until that round lands: On guard,
+   * who the foe hit first; Bold, the strength the party cut. Absent outside a Tomb or a Tower room.
+   */
+  firstStrike: z
+    .discriminatedUnion("by", [
+      z.strictObject({
+        by: z.literal("foe"),
+        hits: z
+          .array(z.strictObject({ heroId: heroIdSchema, hit: z.number().int().min(0).max(999) }))
+          .max(16),
+      }),
+      z.strictObject({ by: z.literal("party"), cut: z.number().int().min(0).max(999) }),
+    ])
+    .optional(),
   heroes: z.array(battleHeroSchema).min(1).max(16),
   /** Heroes standing who have not picked (Copy `board.waiting`). */
   waiting: z.array(heroIdSchema).max(16),
@@ -1004,6 +1033,19 @@ const partySchema = z.strictObject({
   purse: z.number().int().min(0).nullable(),
 });
 
+/** #1192: an open quest on the Board, and how far it is from the party the TV follows. */
+const questLeadSchema = z.strictObject({
+  questId: z.string().min(1).max(80),
+  name: z.string().min(1).max(80),
+  spaceId: z.string().min(1).max(80),
+  spaceName: z.string().min(1).max(80),
+  kingdomLabel: z.string().min(1).max(80),
+  /** Spaces away; 0 is here. Null when no road joins the two, never zero. */
+  spaces: z.number().int().min(0).max(99).nullable(),
+  /** The story goes on without it. */
+  detour: z.boolean(),
+});
+
 const tableBandSchema = z.strictObject({
   chapter: z.string().min(1).max(120),
   /** Full chapter title (e.g. "Chapter 1: The Roads"), or null when no chapter plan is active (#1054). */
@@ -1031,6 +1073,8 @@ const tableBandSchema = z.strictObject({
     })
     .nullable()
     .optional(),
+  /** #1192: where the open quests are, nearest first. Absent when none is on the Board. */
+  leads: z.array(questLeadSchema).max(32).optional(),
   rolls: z.array(dayRollSchema).max(8).optional(),
   effects: z.array(z.string().min(1).max(120)).max(16).optional(),
   skull: daySkullSchema.nullable().optional(),

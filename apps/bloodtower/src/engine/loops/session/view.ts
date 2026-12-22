@@ -138,6 +138,7 @@ import {
   TOWER_LOST,
   towerLine,
 } from "./hub.ts";
+import { questLeads } from "./leads.ts";
 import type { ShellStory, StorySetting } from "./pack.ts";
 import {
   buildPieceCheckView,
@@ -148,7 +149,12 @@ import {
   pieceCheckCurrentStep,
   pieceCheckStepNumber,
 } from "./pieceCheck.ts";
-import { isPlaceBuilding, PLACE_CAPTION, PLACE_STILL_ID } from "./placeCaption.ts";
+import {
+  isPlaceBuilding,
+  PLACE_CAPTION,
+  PLACE_STILL_ID,
+  QUEST_WAITS_CAPTION,
+} from "./placeCaption.ts";
 import { isChoosing } from "./screens.ts";
 import { soundActions, soundStepOnBoard, VOLUME_LINE } from "./sound.ts";
 import type { HintHold, ShellState, TonightGame } from "./state.ts";
@@ -1035,6 +1041,7 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
   const actingName = actingHeroId ? heroName(state, actingHeroId) : null;
   const rolled = actingHeroId ? play.dayRolls[actingHeroId] : undefined;
   const dayPanels = buildDayPanels(state);
+  const leads = ending ? [] : questLeads(play, actingHeroId);
 
   return {
     chapter,
@@ -1044,6 +1051,7 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
     mood,
     seals: buildSealsProgress(play),
     quests: buildQuestProgress(play),
+    ...(leads.length > 0 ? { leads } : {}),
     virtue: outcome ? null : buildVirtue(state),
     event: outcome ? null : buildEvent(state),
     battle: ending ? null : buildBattle(state),
@@ -1150,10 +1158,11 @@ const buildPlace = (state: ShellState): PlaceStill | null => {
   if (!inside) return null;
   const building = play.content.board.spaceById.get(inside.spaceId)?.building;
   if (!isPlaceBuilding(building)) return null;
+  const waits = openQuestAt(play, inside.spaceId);
   return {
     building,
     stillId: PLACE_STILL_ID[building],
-    caption: PLACE_CAPTION[building],
+    caption: (waits && QUEST_WAITS_CAPTION[waits]) || PLACE_CAPTION[building],
   };
 };
 

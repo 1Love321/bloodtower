@@ -34,6 +34,12 @@ export const foeEntry = (level: number): FoeEntry => {
   return { ...last, id: `foe-level-${level}`, name: `${last.name} (level ${level})` };
 };
 
+/**
+ * What the screens call a Tomb's guardian, by quest id (#1192): it has its own painting (DEC-608) and
+ * its own part in the story (DEC-989). Its level, traits and cards stay the level's own.
+ */
+export const GUARDIAN_NAMES: Readonly<Record<string, string>> = { barrow: "The Dead Garrison" };
+
 export const foeCards = (): RoundCard[] =>
   Array.from({ length: 8 }, (_, i) => ({
     id: `round-${i + 1}`,

@@ -4745,7 +4745,7 @@
     0 2px 5px black,
     0 0 16px #000;
 }
-.bt-board .bt-v4-art-content:has([data-place="village"]) [data-building-board="menu"] {
+.bt-board .bt-v4-art-content:has([data-place]) [data-building-board="menu"] {
   position: absolute;
   bottom: 5%;
   left: 4%;
@@ -4757,7 +4757,7 @@
   border: 1px solid #957248;
   padding: 0.35em 0.8em;
 }
-.bt-board .bt-v4-art-content [data-quest-scene="herald"] {
+.bt-board .bt-v4-art-content .bt-quest {
   position: absolute;
   inset: 0;
   display: flex;
@@ -4765,13 +4765,13 @@
   justify-content: space-between;
   background: #100b08;
 }
-[data-quest-scene="herald"] .bt-quest-painting {
+.bt-quest .bt-quest-painting {
   position: absolute;
   inset: 0;
   height: 100%;
   border: 0;
 }
-[data-quest-scene="herald"] [data-quest-prompt] {
+.bt-quest [data-quest-prompt] {
   position: absolute;
   bottom: 5%;
   left: 0;
@@ -4781,7 +4781,7 @@
   font: 700 calc(46 * var(--u)) var(--bt-font-title);
   padding: 0.3em;
 }
-.bt-board .bt-v4-art-content [data-quest-scene="herald"] [data-quest-words] {
+.bt-board .bt-v4-art-content .bt-quest [data-quest-words] {
   position: relative;
   margin: 0 0 0 auto;
   width: 51%;
@@ -4795,21 +4795,21 @@
   color: #ffefda;
   padding: 2% 3%;
 }
-.bt-board .bt-v4-art-content [data-quest-scene="herald"] [data-quest-words] p {
+.bt-board .bt-v4-art-content .bt-quest [data-quest-words] p {
   font-size: max(28px, 39 * var(--u));
   line-height: 1.18;
 }
-[data-quest-scene="herald"] [data-quest-words] [data-quest-title] {
+.bt-quest [data-quest-words] [data-quest-title] {
   font: 700 calc(58 * var(--u)) var(--bt-font-title);
   color: #edc17f;
 }
-[data-quest-scene="herald"] .bt-quest-card {
+.bt-quest .bt-quest-card {
   width: 48%;
   margin: 0;
   display: grid;
   justify-items: center;
 }
-[data-quest-scene="herald"] .bt-quest-card img {
+.bt-quest .bt-quest-card img {
   max-width: 80%;
 }
 

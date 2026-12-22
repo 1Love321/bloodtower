@@ -6,6 +6,7 @@ import { packStillImageUrl, placeStillFile } from "../../lib/packAsset";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { claimCount, isStartupScreen } from "../../lib/startupBoard";
+import { followedGroup } from "../../lib/travelScene.ts";
 import { questGainLine } from "../device/PlaceMenu.tsx";
 import { FightTowerMark } from "../device/TowerMark.tsx";
 import { AssetIdLabel } from "./AssetIdLabel";
@@ -182,7 +183,7 @@ export function CoreStoryBoard({
     ? [hint?.text ?? ""]
     : offers.length === 2
       ? [`Which would serve us better — ${offers.join(" or ")}?`]
-      : visibleQuest?.questId === "herald"
+      : visibleQuest
         ? []
         : prologue && momentId !== "grey-stair.03"
           ? [prologue]
@@ -320,7 +321,11 @@ export function CoreStoryBoard({
               </span>
             ) : null}
           </span>
-          <DayBandExtras table={table} foes={!battle} />
+          <DayBandExtras
+            table={table}
+            foes={!battle}
+            listed={travelling && followedGroup(table) !== null}
+          />
           {table.actingGroup ? (
             <span className="bt-v4-strip-meta" data-acting="">
               {table.actingGroup}
@@ -463,6 +468,7 @@ export function CoreStoryBoard({
         {visibleQuest ? (
           <QuestScene
             quest={visibleQuest}
+            roadClear={!table?.leads?.some((lead) => lead.questId === "ambush")}
             holdMs={table?.building?.holdMs}
             volume={voiceVolume}
             onLineEnd={onNarrationEnd}
