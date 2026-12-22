@@ -16,6 +16,7 @@ export const PROVIDER_ENV_VARS = Object.freeze({
     "CODEX_CI",
   ]),
   antigravity: Object.freeze(["ANTIGRAVITY_AGENT", "ANTIGRAVITY_CONVERSATION_ID"]),
+  cursor: Object.freeze(["CURSOR_AGENT"]),
 });
 
 /** Supported provider identifiers, in deterministic detection order. */

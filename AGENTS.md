@@ -142,12 +142,7 @@ Bloodtower detail (lite CI allowlist, evals as named tests, what earns `REQUEST_
 
 **Revert first**: a problem found in a PR that merged without Bob gets a `git revert` PR (`merge:bob`) first, the fix after in its own PR, and that kind of change moves to `merge:bob` (`BOB_AFTER_REVERT` in `scripts/merge-policy.mjs`).
 
-**Asset check** (explicit maintenance only; read-only, no commands that write):
-- The packs live in their own repos: `bpaksi/bloodtower-pack-base`, `bpaksi/bloodtower-pack-ruined-keep` and `bpaksi/bloodtower-pack-dracula`. Read each repo's `pack.json` (with `gh`, read-only) and list the assets whose status isn't `final`. The status is the one artdesign's list shows ([`apps/artdesign/lib/rows.ts`](apps/artdesign/lib/rows.ts)): `missing` (an atomic asset with no file, an empty pool, a character with no portrait), `draft`, or `final`. Each such asset is still to make or to approve.
-- Group them by pack and asset type (for example "Base pack hero portraits"), not one issue per asset. For each group, check whether an open `kind:art` or `kind:story` issue already covers it, and file only the groups none covers. Pictures and voiced lines are `kind:art` for Illusionist; a line with no final text is `kind:story` for Loremaster first.
-- Assets blocked on Bob's art hold get `plan:hitl`. Dracula waits for 1.2 (DEC-812), so its assets don't go into the 1.0 plan.
-- Only Bob sets an asset to `final` (Gamefoundry's Approve, DEC-384). A PR that adds or makes an asset leaves it `draft` or `missing`.
-- Don't run `pnpm assets:needs`, `assets:render` or `assets:pack` to check: they need an asset-studio work folder and write job files.
+**Asset check** (explicit maintenance only; read-only, no commands that write): check `pack.json` in `bpaksi/bloodtower-pack-base`, `bpaksi/bloodtower-pack-ruined-keep` and `bpaksi/bloodtower-pack-dracula` via `gh` for non-`final` assets; never run `assets:needs`/`render`/`pack` to check. Full rules: [docs/sdlc.md](docs/sdlc.md#asset-check).
 
 ## Bloodtower
 
@@ -161,30 +156,16 @@ Many small apps around the *Return to Dark Tower* tower. Bob owns intent and app
 | `apps/<app>/src/<part>/` | Code parts, each its own package (`bloodtower`: `web`, `server`, `protocols`, `engine`, `sim`, `e2e`) |
 | `packages/` | Shared code, only once a second app needs it |
 | `design/` | Game design cards and docs (`design/game-design/`) and cross-app decisions (`design/decisions/`), no code |
-| `.agents/` | Vendor-neutral home of the agent setup shared by Claude Code and Antigravity: `hooks/` (guards, adapters and their tests), `skills/`, `roles/` (role playbooks), plus `skills.json` and `hooks.json` for Antigravity |
-| `.claude/` | Thin pointers into `.agents/`: `settings.json` runs the hooks from `.agents/hooks/`, and `skills` and `agents` are relative symlinks to `.agents/skills` and `.agents/roles` |
+| `.agents/` | Vendor-neutral home of the agent setup shared by Claude Code, Codex, Antigravity and Grok Build (Cursor): `hooks/` (guards, adapters and their tests), `skills/`, `roles/` (role playbooks), plus `skills.json` and `hooks.json` for Antigravity |
+| `.claude/` / `.codex/` / `.cursor/` | Provider adapters into `.agents/`: `.claude/settings.json`, `.codex/hooks.json` and `.cursor/hooks.json` run the shared hooks in `.agents/hooks/`; `.claude/skills` and `.claude/agents` symlink to `.agents/skills` and `.agents/roles` |
 | `CLAUDE.md` / `GEMINI.md` | Thin agent entry points referencing this file (`GEMINI.md` also maps Claude tool/model names for Antigravity) |
 
 ### Commands
 
-| From | Command | Does |
-|---|---|---|
-| root | `pnpm install` | Dependencies and git hooks. Commits then run Gitleaks 8.30.1 on staged changes (`scripts/gitleaks-protect.mjs`; default rules, one RFC 6455 nonce allow). A code commit also runs `scripts/pre-commit-check.mjs`: Biome, the static repo checks, then typecheck and tests for the app or package the staged files are in. It is not the full check |
-| root | `pnpm check` | Biome, repo checks (pins, cross-app imports, e2e waits, hook tests), then typecheck and unit tests in every package. Run it before opening a PR; the commit hook no longer does |
-| root | `pnpm check:cards` / `pnpm check:packs` | The card lint, and the pack lint plus the tests that read packs. Lite CI runs them; a commit that stages a `design/game-design/` file runs the first |
-| root | `pnpm build` | Builds every app |
-| root | `pnpm wt <branch>` / `pnpm wt:rm <branch>` | Make / remove a step worktree at `../BloodTower-work/<branch>` with its own ports and SQLite folder in `.wt.json`, which `worktree-guard` needs (a plan child's worktree is a different layout; see Local overrides) |
-| root | `pnpm card-id <PREFIX> [count]` | Reserve the next free game-design card IDs, safe across parallel design sessions (`/bt-design-session`) |
-| root | `pnpm assets:needs <story> [--json] [--verbose] [--work-folder <dir>] [--packs-dir <dir>]` | Bloodtower: reads a story pack, writes its asset-studio job and lists what is missing |
-| root | `pnpm assets:render <story> [--ai] [--only voice\|picture] [--work-folder <dir>] [--packs-dir <dir>]` | Bloodtower: renders the job with asset-studio. Can spend money on a real provider; `--ai` is AI image mode. Non-zero on any failure |
-| root | `pnpm assets:pack <story> [--drafts] [--work-folder <dir>] [--packs-dir <dir>]` | Bloodtower: copies exported finals (and with `--drafts`, drafts) into the pack and writes `assets/index.json`. Needs an earlier render |
-| root | `pnpm assets:import <funeral\|test> [--work-folder <dir>] [--packs-dir <dir>] [--poc-dir <dir>] [--model <name>]` | Bloodtower: seeds the voice cache from the funeral proof of concept |
-| root | `pnpm assets:redo <story> <id> <note> [--final] [--work-folder <dir>] [--packs-dir <dir>]` | Bloodtower: records a redo note on one asset through asset-studio. Never approves |
-| root | `pnpm cleanup:worktrees [--apply]` | Report the local worktrees and branches already on `origin/main` (merged PR, or nothing beyond it); `--apply` removes the SAFE rows. Bob says OK first (`/cleanup-worktrees`) |
-| root | `pnpm land <branch>` | Optional local recheck for Bob (rebase on `main`, `pnpm check`, fast-forward the local `main`). Not the merge path. Refuses in a Claude or Antigravity session |
-| `apps/bloodtower` | `pnpm dev` | The server and the web UI together (`concurrently`) |
-| `apps/bloodtower` | `pnpm build && pnpm start` | Lints the packs and builds the web UI; `pnpm start` then runs the server |
-| `apps/bloodtower` | `pnpm e2e` | Builds, then runs Playwright on port 4788 (or the worktree's `.wt.json` e2e port) at three viewports |
+Key commands (full table, including `assets:*`, `wt`, `card-id` and `land`, is in [docs/sdlc.md](docs/sdlc.md#commands)):
+
+- Root: `pnpm install` (deps + Gitleaks & pre-commit hooks), `pnpm check` (Biome, static checks, hook tests, typecheck and unit tests across all packages — run before opening a PR), `pnpm check:cards` / `pnpm check:packs`, `pnpm build`, `pnpm cleanup:worktrees [--apply]`.
+- `apps/bloodtower`: `pnpm dev`, `pnpm build && pnpm start`, `pnpm e2e` (Playwright on port 4788 or `.wt.json` e2e port).
 
 ### How work flows
 
@@ -223,21 +204,7 @@ Never eat, hide or ignore an error, however small ([decision 0003](design/decisi
 
 ### Hooks that will stop you
 
-Claude Code (`.claude/settings.json`), Codex (`.codex/hooks.json`) and Antigravity (`.agents/hooks.json`) run the same guards: each calls `.agents/hooks/run-guards.mjs <read|write|shell>`, which runs the guards `.agents/hooks/guards.json` lists for that class, in that order. A guard that is missing or crashes blocks the call.
-
-| Hook | Blocks |
-|---|---|
-| `protect-intent` | Any edit under `apps/*/intent/`, and removing or moving an app folder |
-| `no-main-commit` | Committing on `main` (`commit`, `merge`, `cherry-pick`, `revert`, `am`, `rebase`, `pull`) or moving it (`reset`, `branch -f`, `update-ref`, a `:main` refspec). On every branch: a commit that skips the pre-commit check (`--no-verify`, `-n`, `LEFTHOOK=0`, `core.hooksPath`) |
-| `pin-guard` | Changing or removing a pinned version, installing another one, `up --latest` with no package names, or editing `scripts/pinned-versions.json` |
-| `test-lock` | Changing test files on a `fix/*` branch after its first commit, except removing a `.fails` marker |
-| `worktree-guard` | In a `pnpm wt` worktree (one with a `.wt.json`): any edit or shell write outside that worktree. Temp folders stay writable |
-| `pr-body-guard` | `gh pr create` whose body (`--body` or `--body-file`) lacks `.github/pull_request_template.md`'s `## For Bob` section, leaves a field empty or leaves a `<...>` placeholder in it, or can't be read (`--fill`, `--web`, stdin, a command substitution). It is an early error: the gate is the `for-bob` job in `merge-policy.yml` (`scripts/check-for-bob.mjs`) |
-| `protect-env` | Reading or editing `.env*` files, and shell commands that touch them (all three classes; `.claude/settings.json` `permissions.deny` also denies the Read and Edit tools) |
-| `no-agent-merge` | In an agent session: `gh pr merge`, `gh api` calls to a merge endpoint or mutation, and a `git push` that forces, mirrors, uses `--all` or a `+refspec`, or targets `main` |
-| pre-push check | `lefthook.yml` runs `scripts/pre-push-guard.mjs` in an agent session: a push to `main` or a non-fast-forward push. It backs up `no-agent-merge` for tools with no PreToolUse hook, and lefthook skips it when `HEAD` matches its upstream, so only the guard catches that push |
-
-The hooks also read shell commands, so `sed -i`, `rm`, `mv`, a redirect or a script aimed at a protected file is blocked too. So is a git command that would throw away uncommitted work in an intent file or the pin list, such as `git clean`, `git stash`, `git checkout -- .`, `git restore <folder>` or `git reset --hard`. A hook that crashes blocks the call, and a commit or a discarding command is blocked when git cannot say which branch or folder it applies to; run it from the repo folder or with `git -C <path>`. That reading is best effort: a command the hook does not understand is not permission. The rules above hold either way.
+Claude Code (`.claude/settings.json`), Codex (`.codex/hooks.json`), Antigravity (`.agents/hooks.json`) and Grok Build / Cursor (`.cursor/hooks.json`) all call `.agents/hooks/run-guards.mjs <read|write|shell>`, which runs the guards in `.agents/hooks/guards.json` (`protect-env`, `worktree-guard`, `no-main-commit`, `protect-intent`, `pin-guard`, `test-lock`, `pr-body-guard`, `no-agent-merge`) and fails closed on any crash or missing file. `lefthook.yml` backs up `no-agent-merge` at push time (`scripts/pre-push-guard.mjs`). Full guard details and shell limits: [docs/sdlc.md](docs/sdlc.md#guardrails-skills-are-advisory-hooks-and-checks-enforce).
 
 If a hook blocks you, do not work around it. Say what you were trying to do and ask Bob.
 

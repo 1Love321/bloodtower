@@ -88,7 +88,8 @@ Reading a shell command is a guess about where it runs. When a `cd` or `git -C` 
 | Test-first bug fixes | `/bugfix` skill: commit the failing test first. A hook blocks edits and shell changes to test files on `fix/*` branches after the first commit. Removing a `.fails` marker, and nothing else, stays allowed so the fix can be proven. |
 | Cross-app imports | Apps never import from another app's folder; shared code goes through `packages/`. `scripts/check-imports.mjs` in `pnpm check` fails on a cross-app import; reviewers check too. |
 | Format/lint | PostToolUse hook runs `biome check --write` on edited files (`.agents/hooks/format.sh` and `.agents/hooks/format.mjs`) |
-| A PR body follows the PR template | `pr-body-guard` (`.agents/hooks/pr-body-guard.mjs`, in both `.claude/settings.json` and `.agents/hooks.json`) blocks `gh pr create` when the body lacks the `## For Bob` section of `.github/pull_request_template.md`, leaves a field empty, or leaves a `<...>` placeholder in it. It reuses the rules of `scripts/check-for-bob.mjs`, as for a `merge:bob` PR. |
+| A PR body follows the PR template | `pr-body-guard` (`.agents/hooks/pr-body-guard.mjs`, wired in `.claude/settings.json`, `.codex/hooks.json`, `.agents/hooks.json`, and `.cursor/hooks.json`) blocks `gh pr create` when the body lacks the `## For Bob` section of `.github/pull_request_template.md`, leaves a field empty, or leaves a `<...>` placeholder in it. It reuses the rules of `scripts/check-for-bob.mjs`, as for a `merge:bob` PR. |
+| No agent merge or force-push | `no-agent-merge` blocks `gh pr merge`, `gh api` merge endpoints/mutations, and `git push` with force, mirror, `--all`, `+refspec`, or targeting `main`. `lefthook.yml` backs it up with `scripts/pre-push-guard.mjs` at push time. |
 | Secrets | `.env*` denied in `.claude/settings.json` permissions and `.agents/hooks/protect-env.mjs` |
 
 ## Agent config (root, used by every app)
@@ -128,13 +129,30 @@ REVIEW.md                       # review passes: bugs, physical-action safety, s
 
 | From | Command | Runs |
 |---|---|---|
-| root | `pnpm check` | lint, repo checks (pins, cross-app imports, hook tests), typecheck and unit tests across every app and package |
+| root | `pnpm install` | dependencies and git hooks (`lefthook.yml`: Gitleaks 8.30.1 on staged changes via `scripts/gitleaks-protect.mjs`, plus `scripts/pre-commit-check.mjs` on code commits) |
+| root | `pnpm check` | Biome, repo checks (pins, cross-app imports, e2e waits, hook tests), typecheck and unit tests across every app and package |
+| root | `pnpm check:cards` / `pnpm check:packs` | card lint, and pack lint plus tests that read packs (run by lite CI; staged `design/game-design/` files run `check:cards` on commit) |
 | root | `pnpm build` | builds every app |
-| root | `pnpm wt <branch>` / `pnpm wt:rm <branch>` | make / remove a step worktree at `../BloodTower-work/<branch>` with its own `.wt.json` (see Parallel work) |
+| root | `pnpm wt <branch>` / `pnpm wt:rm <branch>` | make / remove a step worktree at `../BloodTower-work/<branch>` with its own ports and SQLite folder in `.wt.json` (see Parallel work) |
+| root | `pnpm card-id <PREFIX> [count]` | reserve the next free game-design card IDs, safe across parallel design sessions (`/bt-design-session`) |
+| root | `pnpm assets:needs <story> [--json] [--verbose] [--work-folder <dir>] [--packs-dir <dir>]` | Bloodtower: reads a story pack, writes its asset-studio job and lists what is missing |
+| root | `pnpm assets:render <story> [--ai] [--only voice\|picture] [--work-folder <dir>] [--packs-dir <dir>]` | Bloodtower: renders the job with asset-studio (can spend money; `--ai` is AI image mode; non-zero on failure) |
+| root | `pnpm assets:pack <story> [--drafts] [--work-folder <dir>] [--packs-dir <dir>]` | Bloodtower: copies exported finals (and with `--drafts`, drafts) into the pack and writes `assets/index.json` |
+| root | `pnpm assets:import <funeral\|test> [--work-folder <dir>] [--packs-dir <dir>] [--poc-dir <dir>] [--model <name>]` | Bloodtower: seeds the voice cache from the funeral proof of concept |
+| root | `pnpm assets:redo <story> <id> <note> [--final] [--work-folder <dir>] [--packs-dir <dir>]` | Bloodtower: records a redo note on one asset through asset-studio (never approves) |
 | root | `pnpm cleanup:worktrees [--apply]` | report the local worktrees and branches whose work is on `origin/main`; with `--apply` remove them (see §8) |
-| root | `pnpm land <branch>` | optional local recheck: rebase on `main`, rerun `pnpm check`, fast-forward the local `main`. Not the merge path; PRs are. Refuses inside a Claude or Antigravity session. |
+| root | `pnpm land <branch>` | optional local recheck: rebase on `main`, rerun `pnpm check`, fast-forward the local `main`. Not the merge path; PRs are. Refuses inside an agent session. |
 | root | `pnpm -F <app> <script>` | one app's script (same as running it inside the app folder) |
-| app | `pnpm dev` / `pnpm start` / `pnpm e2e` | defined per app in its README |
+| `apps/bloodtower` | `pnpm dev` / `pnpm build && pnpm start` / `pnpm e2e` | server + web UI (`concurrently`); pack lint + web build + server start; Playwright on port 4788 (or `.wt.json` e2e port) at three viewports |
+
+## Asset check
+
+Explicit maintenance only; read-only, no commands that write:
+- The packs live in their own repos: `bpaksi/bloodtower-pack-base`, `bpaksi/bloodtower-pack-ruined-keep` and `bpaksi/bloodtower-pack-dracula`. Read each repo's `pack.json` (with `gh`, read-only) and list the assets whose status isn't `final`. The status is the one artdesign's list shows ([`apps/artdesign/lib/rows.ts`](../apps/artdesign/lib/rows.ts)): `missing` (an atomic asset with no file, an empty pool, a character with no portrait), `draft`, or `final`.
+- Group them by pack and asset type (for example "Base pack hero portraits"), not one issue per asset. For each group, check whether an open `kind:art` or `kind:story` issue already covers it, and file only the groups none covers. Pictures and voiced lines are `kind:art` for Illusionist; a line with no final text is `kind:story` for Loremaster first.
+- Assets blocked on Bob's art hold get `plan:hitl`. Dracula waits for 1.2 (DEC-812), so its assets don't go into the 1.0 plan.
+- Only Bob sets an asset to `final` (Gamefoundry's Approve, DEC-384). A PR that adds or makes an asset leaves it `draft` or `missing`.
+- Don't run `pnpm assets:needs`, `assets:render` or `assets:pack` to check: they need an asset-studio work folder and write job files.
 
 ## App README template
 

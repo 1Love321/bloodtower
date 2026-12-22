@@ -12,8 +12,8 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 try {
   const input = JSON.parse(readFileSync(0, "utf8") || "{}");
   const args = input.toolCall?.args ?? {};
-  const file = args.Path ?? args.TargetFile ?? input.tool_input?.file_path ?? "";
-  const cwd = input.cwd || input.workspacePaths?.[0] || REPO_ROOT;
+  const file = args.Path ?? args.TargetFile ?? input.tool_input?.file_path ?? input.file_path ?? "";
+  const cwd = input.cwd || input.workspacePaths?.[0] || input.workspace_roots?.[0] || REPO_ROOT;
 
   if (file) {
     const filePath = resolve(cwd, file);

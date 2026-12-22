@@ -25,6 +25,7 @@ import {
   readFileSync,
   readlinkSync,
   realpathSync,
+  statSync,
 } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -207,7 +208,10 @@ export const CODEX_ENV_READ_GAP = "codex-env-read-unguarded";
  */
 export const KNOWN_EXCEPTIONS = [
   // Relative to a pack folder (packs/<id>/assets/index.json), not to the repo root.
-  { pattern: /^AGENTS\.md: path assets\/index\.json does not exist$/, why: "pack-relative path" },
+  {
+    pattern: /^docs\/sdlc\.md: path assets\/index\.json does not exist$/,
+    why: "pack-relative path",
+  },
   // README names the folders #943 archived, on purpose.
   { pattern: /^README\.md: path apps\/tower-poc does not exist$/, why: "named as archived (#943)" },
   {
@@ -425,6 +429,22 @@ export const checkAgentConfig = (root, { exceptions = KNOWN_EXCEPTIONS } = {}) =
         if (gap.code === "interactive-only-policy") continue;
         problems.push(`antigravity safeguards (${gap.code}): ${gap.message}`);
       }
+    }
+    if (existsSync(join(root, ".cursor/hooks.json"))) {
+      for (const gap of audit.providers.cursor.gaps) {
+        problems.push(`cursor safeguards (${gap.code}): ${gap.message}`);
+      }
+    }
+  }
+
+  // AGENTS.md must stay under Antigravity's 24,000-byte preload cap so nothing is silently cut off.
+  const agentsMd = join(root, "AGENTS.md");
+  if (existsSync(agentsMd)) {
+    const bytes = statSync(agentsMd).size;
+    if (bytes > MAX_SKILL_BYTES) {
+      problems.push(
+        `AGENTS.md: ${bytes} bytes exceeds Antigravity's ${MAX_SKILL_BYTES}-byte preload limit`,
+      );
     }
   }
 
@@ -1217,6 +1237,66 @@ export const auditSafeguards = (root, options = {}) => {
       enforced,
       gaps,
       unattendedReady: false,
+    };
+  }
+
+  // 4. Cursor / Grok Build (.cursor/hooks.json)
+  {
+    const enforced = [...sharedEnforced];
+    const gaps = [...sharedGaps];
+    const cursorHooksFile = join(root, ".cursor/hooks.json");
+    if (!existsSync(cursorHooksFile)) {
+      addGap(
+        gaps,
+        "missing-pre-tool-use-config",
+        ".cursor/hooks.json is missing; Cursor / Grok Build guards are not configured.",
+      );
+    } else {
+      const parsed = readJsonSafe(cursorHooksFile);
+      if (!parsed.ok) {
+        addGap(
+          gaps,
+          "invalid-pre-tool-use-config",
+          `.cursor/hooks.json could not be parsed (${parsed.error}).`,
+        );
+      } else {
+        const hooks = parsed.value?.hooks ?? {};
+        const hasCursorGuard = (list, toolClass) =>
+          Array.isArray(list) &&
+          list.some(
+            (entry) =>
+              typeof entry?.command === "string" &&
+              entry.command.includes("run-guards.mjs") &&
+              entry.command.includes(` ${toolClass} --cursor`) &&
+              entry.command.includes("CURSOR_AGENT") &&
+              entry.command.includes("|| exit 2") &&
+              entry.failClosed === true,
+          );
+        const missing = [];
+        if (!hasCursorGuard(hooks.beforeReadFile, "read")) missing.push("beforeReadFile (read)");
+        if (!hasCursorGuard(hooks.beforeShellExecution, "shell")) {
+          missing.push("beforeShellExecution (shell)");
+        }
+        if (!hasCursorGuard(hooks.preToolUse, "write")) missing.push("preToolUse (write)");
+        if (missing.length > 0) {
+          addGap(
+            gaps,
+            "incomplete-pre-tool-use-hooks",
+            `.cursor/hooks.json does not wire run-guards.mjs (--cursor, CURSOR_AGENT, || exit 2, failClosed: true) for: ${missing.join(", ")}.`,
+          );
+        } else {
+          enforced.push("pre-tool-use:read", "pre-tool-use:write", "pre-tool-use:shell");
+        }
+      }
+    }
+    providers.cursor = {
+      provider: "cursor",
+      sessionRecognized: PROVIDER_ENV_VARS.cursor.length > 0,
+      sessionVars: [...PROVIDER_ENV_VARS.cursor],
+      interactiveOnly: false,
+      enforced,
+      gaps,
+      unattendedReady: gaps.length === 0,
     };
   }
 
