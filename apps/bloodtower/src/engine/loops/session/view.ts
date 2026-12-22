@@ -24,7 +24,7 @@ import {
 } from "../../hints/copy.ts";
 import { inNightPhase } from "../../hints/flow.ts";
 import { itemName } from "../../rules/items/index.ts";
-import { isPurseAmount, poolSides, seatOrder } from "../../rules/purse/index.ts";
+import { BASE_PURSE_WHEEL, isPurseAmount, poolSides, seatOrder } from "../../rules/purse/index.ts";
 import { virtueName } from "../../rules/virtues/index.ts";
 import {
   buildChapterBeat,
@@ -89,6 +89,8 @@ import {
   partySize,
   SPIN_ACTION,
   startsStory,
+  storySettings,
+  TOWER_SPIN_PROMPT,
   towerSpins,
 } from "../game/setupFlow.ts";
 import { type GroupTurnLocal, virtuePanelOf, virtuePromptId } from "../group-turn/loop.ts";
@@ -233,7 +235,10 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
     const story = state.stories.find((entry) => entry.card.id === id);
     return story ? `Choose ${story.card.title}` : "Choose";
   }
-  if (actionId === SPIN_ACTION) return "Spin";
+  if (promptId === TOWER_SPIN_PROMPT) return "Roll with the Tower’s lights";
+  if (actionId === SPIN_ACTION) {
+    return towerSpins(state) ? "Roll on the TV only" : "Roll for gold";
+  }
   if (actionId === "continue") return "Continue";
   if (actionId === "back") return "Back";
   if (actionId === "new-game") return "New game";
@@ -831,26 +836,29 @@ const buildParty = (state: ShellState) => {
   };
 };
 
-/** Board lines for the spin's result (Loremaster, `chance.result` and `chance.notower`). */
-const chanceResult = (amount: number, tower: boolean) =>
-  tower ? `The lights stop on ${amount} gold.` : `The wheel stops on ${amount} gold.`;
+/** The roll's result in words. The same line on the TV and the iPads, with the Tower or without. */
+const chanceResult = (amount: number) => `The die lands on ${amount} gold.`;
 
-/** The starting-purse step's board panel (CU/15): only while that setup step is on screen. */
+/**
+ * The starting-purse step (CU/15): only while that setup step is on screen. `rolling` is the host's
+ * to say, as it runs the clock.
+ */
 const buildChance = (state: ShellState): ChanceView | null => {
   if (!onPurseStep(state)) return null;
   const purse = state.startingPurse;
-  if (purse === null) {
-    return { title: PURSE_STEP_LABEL, amount: null, line: null, cue: state.purseCue };
-  }
-  if (!isPurseAmount(purse)) {
-    return { title: PURSE_STEP_LABEL, amount: "unavailable", line: null, cue: state.purseCue };
-  }
-  return {
+  const shared = {
     title: PURSE_STEP_LABEL,
-    amount: purse,
-    line: chanceResult(purse, towerSpins(state)),
+    sides: [...BASE_PURSE_WHEEL.sides],
+    rolling: false,
     cue: state.purseCue,
   };
+  if (purse === null) {
+    return { ...shared, amount: null, line: null };
+  }
+  if (!isPurseAmount(purse)) {
+    return { ...shared, amount: "unavailable", line: null };
+  }
+  return { ...shared, amount: purse, line: chanceResult(purse) };
 };
 
 const buildOutcome = (state: ShellState): OutcomeView | null => {
@@ -1225,10 +1233,11 @@ const HINTS_ROW: StorySetting = {
 };
 
 /** Game settings rows in order: the engine's rows, then Hints, then the story's own (CU/09). */
-const settingRows = (story: ShellStory | undefined): StorySetting[] => {
+export const settingRows = (story: ShellStory | undefined): StorySetting[] => {
   if (!story) return [];
-  const engine = story.settings.filter((row) => ENGINE_SETTING_IDS.includes(row.id));
-  const own = story.settings.filter((row) => !ENGINE_SETTING_IDS.includes(row.id));
+  const rows = storySettings(story);
+  const engine = rows.filter((row) => ENGINE_SETTING_IDS.includes(row.id));
+  const own = rows.filter((row) => !ENGINE_SETTING_IDS.includes(row.id));
   return [...engine, HINTS_ROW, ...own];
 };
 
@@ -1453,6 +1462,7 @@ const screenLabel = (state: ShellState): string => {
 
 const helpScreenFor = (state: ShellState): string => {
   if (state.screen === "pause" && state.pause?.cause === "tower-lost") return "tower-lost";
+  if (onPurseStep(state)) return "starting-purse";
   // The outcome scene (C3/16, EV-10): win, loss, and summary all use outcome-scene help.
   if (state.screen === "play" && !openingMomentId(state) && isOnOutcome(state.loops.stack)) {
     return "outcome-scene";
@@ -1750,6 +1760,14 @@ export const projectShellView = (
     heroes,
     actions,
     ...(settings && settings.length > 0 ? { settings } : {}),
+    ...(screen === "game-settings" && settings
+      ? {
+          storyTitle: title,
+          settingFocus:
+            settings.find((row) => row.id === state.settingFocus)?.id ?? settings[0]?.id,
+        }
+      : {}),
+    help: state.sharedHelp ? { screen: state.sharedHelp.screen, by: state.sharedHelp.by } : null,
     narration: momentId ? { lineId: momentId, text: screenLevel.shows } : null,
     table: momentId ? null : buildTable(state, title),
     place: momentId ? null : buildPlace(state),

@@ -886,7 +886,10 @@ const HELP_STOPS: Record<string, string> = {
   join: "Scan the code with each iPad to join the table.",
   waiting: "The table is getting ready. This iPad will move on by itself.",
   "pick-story": "Tap the story you want to play tonight.",
-  "story-settings": "Choose the game length and options for tonight's story.",
+  "story-settings":
+    "Any iPad can change these, and the TV shows what is chosen. Tap Continue when the table agrees.",
+  "starting-purse":
+    "Roll once for the gold the party starts with. The die has four sides, each as likely as the next.",
   "tower-choice": "Tap Connect Tower to play with the tower, or Play without Tower for tonight.",
   claim: "Tap Pick for the hero this iPad speaks for at the table.",
   "base-board-setup":
@@ -923,7 +926,8 @@ const checkHelp = async (page: Page, helpId: string) => {
   await expect(sheet).toHaveCount(0);
   await expect(main).toHaveAttribute("data-screen", screen ?? "");
   expect(await main.getAttribute("data-paused")).toBe(paused);
-  if (hasSocket) expect(await actCount(page)).toBe(before);
+  // Help opens and closes on the TV too (#1180): one message each, and nothing else.
+  if (hasSocket) expect(await actCount(page)).toBe(before + 2);
 };
 
 test(
@@ -961,12 +965,16 @@ test(
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "setup");
       for (const id of SETUP_IDS) {
         await expectToolbar(page);
-        await checkHelp(page, "base-board-setup");
+        await checkHelp(page, id === "starting-purse" ? id : "base-board-setup");
         if (id === "starting-purse") await act(page, "spin-setup-starting-purse", "spin");
         await act(page, `continue-setup-${id}`, "continue");
       }
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "play");
       await advanceOpenings(page);
+      // Help left open as the chapter card ends would follow the new day to the TV: a third message.
+      await expect(deviceMain(page)).not.toHaveAttribute("data-chapter-stage", /./, {
+        timeout: 20_000,
+      });
       await checkHelp(page, "day-on-the-board");
 
       session.tower.loseConnection();

@@ -181,7 +181,9 @@ test(
       await act(page, `continue-pick-story-${STORY_ID}`, "continue");
 
       await expect(mainOf(page)).toHaveAttribute("data-screen", "game-settings");
-      await expectStep(page, "Game settings", /.+/);
+      // This page is all controls (#1180): its heading names it, with no second line saying the same.
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page.locator("[data-step-context]")).toBeHidden();
       await act(page, "continue-game-settings", "continue");
 
       await expect(mainOf(page)).toHaveAttribute("data-screen", "claim-heroes");

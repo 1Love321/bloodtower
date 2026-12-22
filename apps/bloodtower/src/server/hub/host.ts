@@ -15,6 +15,7 @@ import {
   loggedMessageSchema,
   PAGE_LOG_MESSAGE_MAX,
   PROTOCOL_VERSION,
+  PURSE_REVEAL_MS,
   type ServerMessage,
   welcomePayloadSchema,
 } from "bloodtower-protocols";
@@ -77,6 +78,8 @@ export interface SessionHostOptions {
   graceMs?: number;
   /** How the effects wait's 4 s are timed (C3/20). Omitted, real time. E2e passes a movable one. */
   waitTimer?: (fire: () => void, ms: number) => () => void;
+  /** How long the TV has the starting purse to itself (#1185). Omitted, `PURSE_REVEAL_MS`. */
+  purseRevealMs?: number;
   /** TEST ONLY (C3/20): lets `applyTestSeed` change the running game. Production never sets it. */
   allowTestSeed?: boolean;
 }
@@ -283,6 +286,7 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
       store: eventStore,
       graceMs: options.graceMs,
       waitTimer: options.waitTimer,
+      purseRevealMs: options.purseRevealMs ?? PURSE_REVEAL_MS,
       allowTestSeed: options.allowTestSeed === true,
       onDeviceError: (deviceId, code, message) => {
         // The error is already in the log, so the board has its toast. This one is for the

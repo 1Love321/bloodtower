@@ -19,6 +19,7 @@ vi.mock("react", async (importOriginal) => {
       return [initial, set];
     },
     useEffect: () => undefined,
+    useRef: (initial: unknown) => ({ current: initial }),
   };
 });
 
@@ -235,6 +236,17 @@ describe("ChromeBar corner medallions (CU/18)", () => {
     setters.length = 0;
     click({ live: true, onAct }, (b) => b.props["data-action"] === "menu");
     expect(setters[0]).toHaveBeenCalledWith(true);
+    expect(onAct).not.toHaveBeenCalled();
+  });
+
+  it("#1180: in a session ? puts this step's Help on the TV, and Close takes only its own down", () => {
+    const onAct = vi.fn();
+    const seat = { live: true, onAct, deviceId: "ipad-0", helpScreen: "story-settings" };
+    click(seat, (b) => b.props["data-action"] === "help");
+    expect(onAct.mock.calls).toEqual([["shared-help", "open", { screen: "story-settings" }]]);
+    // Offline, the sheet still opens here and nothing is sent.
+    onAct.mockClear();
+    click({ ...seat, live: false }, (b) => b.props["data-action"] === "help");
     expect(onAct).not.toHaveBeenCalled();
   });
 

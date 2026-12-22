@@ -196,6 +196,9 @@ const readShellState = ({
   startingPurse: row.startingPurse ?? null,
   party: row.party ?? null,
   purseCue: 0,
+  // What an iPad has in hand, or has on the TV, is not part of the saved game (#1180).
+  settingFocus: null,
+  sharedHelp: null,
   hint: null,
   hintQueue: [],
   hintHold: null,

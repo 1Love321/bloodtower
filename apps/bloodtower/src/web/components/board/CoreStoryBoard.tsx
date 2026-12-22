@@ -26,6 +26,7 @@ import { OutcomeScene } from "./OutcomeScene";
 import { OutcomeVote } from "./OutcomeVote.tsx";
 import { QuestScene } from "./QuestScene";
 import { SealBreak } from "./SealBreak";
+import { SharedHelp } from "./SharedHelp.tsx";
 import { StartupBoard } from "./StartupBoard";
 import { TombBoard } from "./TombBoard";
 import { TowerBoard } from "./TowerBoard.tsx";
@@ -487,6 +488,8 @@ export function CoreStoryBoard({
       {layer === "place" && place && !quest ? <AssetIdLabel assetId={place.stillId} /> : null}
       {/* @bt-visual-ignore: the gear panel is an overlay on any look; its panel is in meta */}
       {view.gear ? <GearBoardPanel gear={view.gear} /> : null}
+      {/* @bt-visual-ignore: shared Help is an overlay on any look */}
+      <SharedHelp help={view.help} />
       {/* @bt-visual-ignore: ?debug=1 only, never in a capture */}
       {debug ? (
         <pre className="mt-4 max-h-64 overflow-auto text-xs opacity-70">

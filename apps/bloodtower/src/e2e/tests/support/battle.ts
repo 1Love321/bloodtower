@@ -373,7 +373,7 @@ export const expectToolbar = async (page: Page) => {
   await expect(buttons.last()).toHaveAttribute("data-action", "menu");
 };
 
-/** "?" then Close: this screen's sheet, nothing sent, the state kept (C2-04, C3 rule). */
+/** "?" then Close: this screen's sheet, only its own open and close sent, the state kept (C2-04, C3 rule). */
 export const checkHelp = async (pad: Page, screen: string, line: string) => {
   const sentBefore = await sentCount(pad);
   const paused = await deviceMain(pad).getAttribute("data-paused");
@@ -384,7 +384,7 @@ export const checkHelp = async (pad: Page, screen: string, line: string) => {
   await expect(deviceMain(pad)).toHaveAttribute("data-paused", paused ?? "false");
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toHaveCount(0);
-  expect(await sentCount(pad)).toBe(sentBefore);
+  expect(await sentCount(pad)).toBe(sentBefore + 2);
 };
 
 export const quitToSession = async (pad: Page) => {

@@ -61,6 +61,8 @@ const start = async (extra?: { devOrigins?: string[]; packsDir?: string; log?: H
   const root = tempDir();
   writeFileSync(join(root, "index.html"), "<h1>Bloodtower</h1>");
   const host = await startSessionHost({
+    // The purse's moment on the TV has its own test; here the setup goes straight on.
+    purseRevealMs: 0,
     port: 0,
     host: "127.0.0.1",
     webRoot: root,
@@ -339,6 +341,8 @@ const startAt = async (databasePath: string, log: HostLogger) => {
   const root = tempDir();
   writeFileSync(join(root, "index.html"), "<h1>Bloodtower</h1>");
   const host = await startSessionHost({
+    // The purse's moment on the TV has its own test; here the setup goes straight on.
+    purseRevealMs: 0,
     port: 0,
     host: "127.0.0.1",
     webRoot: root,
@@ -597,6 +601,8 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
       close: () => base.close(),
     };
     const host = await startSessionHost({
+      // The purse's moment on the TV has its own test; here the setup goes straight on.
+      purseRevealMs: 0,
       port: 0,
       host: "127.0.0.1",
       webRoot: root,
@@ -666,6 +672,8 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
     const mock = createMockTower();
     const waitFires: Array<() => void> = [];
     const host = await startSessionHost({
+      // The purse's moment on the TV has its own test; here the setup goes straight on.
+      purseRevealMs: 0,
       port: 0,
       host: "127.0.0.1",
       webRoot: root,
@@ -834,6 +842,8 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
     writeFileSync(join(root, "index.html"), "<h1>Bloodtower</h1>");
     const waitFires: Array<() => void> = [];
     const host = await startSessionHost({
+      // The purse's moment on the TV has its own test; here the setup goes straight on.
+      purseRevealMs: 0,
       port: 0,
       host: "127.0.0.1",
       webRoot: root,
@@ -1039,6 +1049,8 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
     writeFileSync(join(root, "index.html"), "<h1>Bloodtower</h1>");
     const mock = createMockTower();
     const host = await startSessionHost({
+      // The purse's moment on the TV has its own test; here the setup goes straight on.
+      purseRevealMs: 0,
       port: 0,
       host: "127.0.0.1",
       webRoot: root,

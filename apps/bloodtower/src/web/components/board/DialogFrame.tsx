@@ -51,8 +51,11 @@ const frameOverflows = (frame: HTMLElement, board: HTMLElement): boolean => {
   if (rect.left < minLeft - 1 || rect.right > maxRight + 1) return true;
   if (frame.scrollHeight > frame.clientHeight + 1) return true;
   if (frame.scrollWidth > frame.clientWidth + 1) return true;
-  for (const el of frame.querySelectorAll<HTMLElement>("*")) {
-    if (el.hidden || !ownText(el)) continue;
+  for (const el of frame.querySelectorAll("*")) {
+    // Words drawn in an SVG have no box of their own to be cut by.
+    if (!(el instanceof HTMLElement) || el.hidden || !ownText(el)) continue;
+    // Words for a screen reader alone are cut to a dot on purpose.
+    if (el.classList.contains("bt-visually-hidden")) continue;
     if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) return true;
   }
   return false;

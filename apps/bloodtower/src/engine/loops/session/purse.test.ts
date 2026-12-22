@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BASE_PURSE_WHEEL } from "../../rules/purse/index.ts";
 import { project } from "../../views/project.ts";
+import { TOWER_SPIN_PROMPT } from "../game/setupFlow.ts";
 import { enterWithoutEvents } from "./enterKit.ts";
 import { TEST_STORY } from "./pack.ts";
 import { initialShellState, type ShellState } from "./state.ts";
@@ -90,15 +91,45 @@ describe("CU/15 the starting purse step", () => {
     const { state, before } = reachPurse("seed-b", true);
     expect(towerCommands(before)).toEqual([]);
     expect(state.startingPurse).toBeNull();
-    const spun = run(state, press("spin-setup-starting-purse", "spin"));
+    expect(offeredIds(state)).toEqual(
+      expect.arrayContaining([TOWER_SPIN_PROMPT, "spin-setup-starting-purse"]),
+    );
+    const spun = run(state, press(TOWER_SPIN_PROMPT, "spin"));
     const commands = towerCommands(spun.effects);
     expect(commands).toHaveLength(1);
     expect(commands[0]).toMatchObject({ kind: "tower-command", capabilityId: "lighting.sequence" });
     // Raw bytes never travel: the params are plain values.
     expect(JSON.stringify(commands[0]?.params)).not.toMatch(/bytes|raw/i);
-    // The tower plays the sound: the board plays no separate coin cue.
-    expect(spun.state.purseCue).toBe(0);
-    expect(chance(spun.state)?.line).toBe(`The lights stop on ${spun.state.startingPurse} gold.`);
+    // Lights only: the TV has the sound, with the Tower or without it.
+    expect(commands[0]?.params).toEqual({ sequence: "twinkle" });
+    expect(spun.state.purseCue).toBe(1);
+    expect(chance(spun.state)?.line).toBe(`The die lands on ${spun.state.startingPurse} gold.`);
+    // Neither roll is offered again, and a second press of either sends and changes nothing.
+    const again = run(
+      spun.state,
+      press(TOWER_SPIN_PROMPT, "spin"),
+      press("spin-setup-starting-purse", "spin", "ipad-1"),
+    );
+    expect(towerCommands(again.effects)).toEqual([]);
+    expect(again.state.purseCue).toBe(1);
+    expect(again.state.startingPurse).toBe(spun.state.startingPurse);
+  });
+
+  it("#1185: with the Tower, the TV-only roll sends it nothing, and both rolls draw the same purse", () => {
+    const { state } = reachPurse("seed-b", true);
+    const tv = run(state, press("spin-setup-starting-purse", "spin"));
+    expect(towerCommands(tv.effects)).toEqual([]);
+    expect(tv.state.purseCue).toBe(1);
+    const lit = run(state, press(TOWER_SPIN_PROMPT, "spin"));
+    expect(lit.state.startingPurse).toBe(tv.state.startingPurse);
+  });
+
+  it("#1185: without the Tower its roll is neither offered nor answered", () => {
+    const { state } = reachPurse("seed-b");
+    expect(offeredIds(state)).not.toContain(TOWER_SPIN_PROMPT);
+    const pressed = run(state, press(TOWER_SPIN_PROMPT, "spin"));
+    expect(pressed.state.startingPurse).toBeNull();
+    expect(towerCommands(pressed.effects)).toEqual([]);
   });
 
   it("EV-10: with no tower the result is at once, the board plays one coin cue, no command", () => {
@@ -107,7 +138,7 @@ describe("CU/15 the starting purse step", () => {
     expect(towerCommands(spun.effects)).toEqual([]);
     expect(spun.state.purseCue).toBe(1);
     const view = chance(spun.state);
-    expect(view?.line).toBe(`The wheel stops on ${spun.state.startingPurse} gold.`);
+    expect(view?.line).toBe(`The die lands on ${spun.state.startingPurse} gold.`);
     expect(view?.cue).toBe(1);
     expect(view?.line ?? "").not.toMatch(/tower|lights/i);
     expect(offeredIds(spun.state)).toContain("continue-setup-starting-purse");

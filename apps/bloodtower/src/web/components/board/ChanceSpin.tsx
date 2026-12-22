@@ -1,19 +1,22 @@
 "use client";
 
-import type { BoardView } from "bloodtower-protocols";
-import { useEffect, useRef } from "react";
-import { playCoinCue } from "../../lib/audio/coinCue.ts";
+import { type BoardView, PURSE_ROLL_MS } from "bloodtower-protocols";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { playCoinCue, playDieCue } from "../../lib/audio/coinCue.ts";
 import { joinWarning } from "../../lib/boardView";
+import { prefersReducedMotion } from "../../lib/cameraTrack.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { setupProgress } from "../../lib/startupBoard";
 import { BoardBackdrop } from "./BoardBackdrop.tsx";
 import { DialogFrame } from "./DialogFrame";
 import { GearBoardPanel } from "./GearBoardPanel.tsx";
+import { LongDie } from "./LongDie.tsx";
+import { SharedHelp } from "./SharedHelp.tsx";
 
 type Chance = NonNullable<BoardView["chance"]>;
 
-/** Visual testing (#867): before the spin, and its result. */
-export const CHANCE_VISUAL_STATES = ["waiting", "result"] as const;
+/** Visual testing (#867): before the roll, the roll, and its result. */
+export const CHANCE_VISUAL_STATES = ["waiting", "rolling", "result"] as const;
 export const CHANCE_SCREEN = defineScreen({
   screen: "cu.15-purse-spin",
   role: "storyboard",
@@ -26,33 +29,62 @@ export const chanceAmountText = (amount: Chance["amount"]): string | null =>
   amount === null ? null : amount === "unavailable" ? "unavailable" : String(amount);
 
 /**
- * Plays the coin cue when the spin count goes up, never for the count the board arrives with: a
- * board that reloads or reconnects after the spin stays silent (EV-15, nothing plays unasked).
+ * True while this TV rolls the die. It rolls only when it sees the roll count go up: a TV that opens,
+ * reloads or reconnects afterwards finds the die at rest, and stays silent (EV-15). With reduced
+ * motion nothing tumbles; the total and its coin come at once.
  */
-export function useCoinCueOnSpin(cue: number): void {
-  const seen = useRef(cue);
+export function useDieRoll(cue: number): boolean {
+  const [seen, setSeen] = useState(cue);
+  const [rolling, setRolling] = useState(false);
+  // While rendering, not in an effect, so the total never shows for a frame before the roll.
+  if (cue !== seen) {
+    setSeen(cue);
+    setRolling(cue > seen && !prefersReducedMotion());
+  }
+  const played = useRef(cue);
   useEffect(() => {
-    if (cue > seen.current) playCoinCue();
-    seen.current = cue;
+    const rose = cue > played.current;
+    played.current = cue;
+    if (!rose) return;
+    if (prefersReducedMotion()) {
+      playCoinCue();
+      return;
+    }
+    playDieCue();
+    const landing = setTimeout(() => {
+      setRolling(false);
+      playCoinCue();
+    }, PURSE_ROLL_MS);
+    return () => clearTimeout(landing);
   }, [cue]);
+  return rolling;
 }
 
+const list = (sides: readonly number[]): string =>
+  sides.length < 2 ? sides.join("") : `${sides.slice(0, -1).join(", ")} or ${sides.at(-1)}`;
+
+/** The line under the TV's dialog. Empty while the die has the room. */
+const promptFor = (rolled: boolean, rolling: boolean): string =>
+  rolling ? "" : rolled ? "Continue on an iPad." : "Roll from any iPad.";
+
 /**
- * UI-045: the starting-purse step on the Story board. Display only; the iPad presses Spin. Before
- * the spin the board names the step. After it, the result line (copy `chance.result` with the
- * tower, `chance.notower` without). No tower words and no chase drawn here: the tower's lights are
- * the chase, and with no tower the result shows at once.
+ * UI-045: the starting purse on the TV (#1185). One bone die with four long sides, one for each
+ * purse the rules can draw, so what the table sees has the odds the game has. The host has already
+ * drawn the amount; the die only shows it. An iPad asks for the roll, and none can move on before the
+ * total has been up long enough to read. The Tower's lights, if a player asks for them, are its own.
  */
 export function ChanceSpin({ view, chance }: { view: BoardView; chance: Chance }) {
-  useCoinCueOnSpin(chance.cue);
+  const rolling = useDieRoll(chance.cue);
   const warning = joinWarning(view);
   const progress = setupProgress(view);
   const amount = chanceAmountText(chance.amount);
+  const state = rolling ? "rolling" : amount === null ? "waiting" : "result";
+  const prompt = promptFor(amount !== null, rolling);
   return (
     <main
-      {...screenMark(CHANCE_SCREEN, amount === null ? "waiting" : "result", {
+      {...screenMark(CHANCE_SCREEN, state, {
         screen: view.screen,
-        amount,
+        amount: rolling ? null : amount,
       })}
       className="bt-board"
       data-board-mode="startup"
@@ -78,7 +110,7 @@ export function ChanceSpin({ view, chance }: { view: BoardView; chance: Chance }
           id="chance"
           data-startup-dialog=""
           data-panel="chance"
-          data-chance={amount === null ? "waiting" : "result"}
+          data-chance={state}
         >
           <div data-startup-panel="setup">
             <p className="bt-startup-progress" data-setup-progress="">
@@ -87,19 +119,40 @@ export function ChanceSpin({ view, chance }: { view: BoardView; chance: Chance }
             <h1 className="bt-startup-title" data-chance-title="">
               {chance.title}
             </h1>
-            {amount !== null ? (
-              <p
-                className="bt-startup-cue"
-                data-chance-result={amount}
-                data-chance-amount={amount}
-                role="status"
-              >
-                {chance.line ?? amount}
-              </p>
-            ) : null}
+            <div className="bt-tray" style={{ "--bt-roll": `${PURSE_ROLL_MS}ms` } as CSSProperties}>
+              <LongDie sides={chance.sides} amount={chance.amount} state={state} />
+            </div>
+            {/* One slot in every state, so nothing on the TV jumps as the die lands. */}
+            <div className="bt-purse-total" role="status">
+              {state === "result" ? (
+                <p data-chance-result={amount} data-chance-amount={amount}>
+                  <b aria-hidden="true">
+                    {amount}
+                    {chance.amount === "unavailable" ? null : <span> gold</span>}
+                  </b>
+                  <span className="bt-visually-hidden">{chance.line ?? amount}</span>
+                </p>
+              ) : state === "waiting" ? (
+                <p className="bt-startup-cue" data-chance-odds="">
+                  {list(chance.sides)} gold for the party.
+                </p>
+              ) : null}
+            </div>
           </div>
         </DialogFrame>
+        <p
+          className="bt-next"
+          data-next-prompt=""
+          data-quiet={prompt === "" ? "true" : undefined}
+          data-len={prompt.length > 42 ? "mid" : undefined}
+          role="status"
+          aria-label="Waiting"
+        >
+          <b>{prompt}</b>
+        </p>
       </div>
+      {/* @bt-visual-ignore: shared Help is an overlay on any look */}
+      <SharedHelp help={view.help} />
     </main>
   );
 }

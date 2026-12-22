@@ -73,6 +73,8 @@ export const startAcceptanceHost = async (
     /** The effects wait's 4 s run on `waitClock`, not real time (C3/20, the fake clock). */
     fakeWait?: boolean;
     graceMs?: number;
+    /** The TV's time with the starting purse (#1185). Omitted, too short to wait for. */
+    purseRevealMs?: number;
     /** Packs folder to load instead of the repo's, so a test can edit a copy's tuning (C4-01). */
     packsDir?: string;
     /** Host logger, so a test can read what the host logged (C4-01). */
@@ -130,6 +132,7 @@ export const startAcceptanceHost = async (
       ? `${options.seed ?? "seat-together"}${TEST_SEAT_TOGETHER}`
       : options?.seed,
     graceMs: options?.graceMs ?? 100,
+    purseRevealMs: options?.purseRevealMs ?? 50,
     lanHost: options?.lanHost,
   });
   if (options?.tv !== false) await turnTvOn(host.port);

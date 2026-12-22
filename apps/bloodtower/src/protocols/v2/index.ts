@@ -41,6 +41,7 @@ export {
   type ViewScreen,
   viewScreenSchema,
 } from "./common.ts";
+export { PURSE_REVEAL_MS, PURSE_ROLL_MS } from "./purse.ts";
 export {
   BOARD_SECRET_KEYS,
   boardContentRefused,
@@ -87,6 +88,8 @@ export {
   type PieceCheckView,
   packedLineSchema,
   pieceCheckViewSchema,
+  type SettingView,
+  type SharedHelp,
   type StageBeatView,
   stageBeatSchema,
   TOMB_DIRECTIONS,

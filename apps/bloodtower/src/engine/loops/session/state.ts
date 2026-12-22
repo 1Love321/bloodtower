@@ -139,6 +139,13 @@ export type ShellState = {
   chosenStoryId: string | null;
   settingValues: Record<string, string>;
   setSerial: number;
+  /** The Game settings row the TV has in focus (#1180), or null for the first. Not kept. */
+  settingFocus: string | null;
+  /**
+   * Help on the TV (#1180): the sheet, the iPad that asked, and the screen it was asked on. It goes
+   * when that screen does, when its iPad leaves, or when any iPad closes it. Not kept.
+   */
+  sharedHelp: { screen: string; by: string; on: ShellScreen } | null;
   devices: Set<string>;
   /** hero id → device id holding them, or null when unclaimed. */
   holdings: Record<string, string | null>;
@@ -184,8 +191,8 @@ export type ShellState = {
    */
   party: string[] | null;
   /**
-   * Counts the spins that played the board's coin cue (no tower, Q7.4). Ephemeral: a restart
-   * clears it, so nothing sounds after Continue. The board plays the cue when this goes up.
+   * Counts the purse rolls (#1185). Ephemeral: a restart clears it, so nothing rolls or sounds after
+   * Continue. The TV rolls the die, with its sound, only when it sees this go up.
    */
   purseCue: number;
   /**
@@ -278,6 +285,8 @@ export const initialShellState = (input: {
     chosenStoryId: null,
     settingValues: {},
     setSerial: 0,
+    settingFocus: null,
+    sharedHelp: null,
     devices: new Set(),
     holdings: boundStory ? initialHoldings(boundStory) : {},
     tower: TOWER_DISCONNECTED,

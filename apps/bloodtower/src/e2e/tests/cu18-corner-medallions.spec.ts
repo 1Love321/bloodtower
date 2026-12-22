@@ -380,7 +380,7 @@ const discStyle = (page: Page, action: string) =>
 const settle = (page: Page, ms = 250) =>
   page.evaluate((wait) => new Promise<void>((resolve) => setTimeout(resolve, wait)), ms);
 
-/** Counts every frame the iPad sends (EV-16: the medallions send nothing). */
+/** Counts every frame the iPad sends (EV-16: the Menu sends nothing; Help tells the TV, #1180). */
 const installSendCounter = async (page: Page) => {
   await page.addInitScript(() => {
     const send = WebSocket.prototype.send;
@@ -577,7 +577,8 @@ test.describe("CU/18 corner medallions", { tag: "@ipad-only" }, () => {
         expect(Number.parseFloat(part)).toBeLessThanOrEqual(0.15);
       }
 
-      // EV-09 and EV-16: tap each medallion centre; open is the pressed tone; nothing is sent.
+      // EV-09 and EV-16: tap each medallion centre; open is the pressed tone. The Menu
+      // sends nothing; Help sends its opening and its closing, for the TV (#1180).
       const idleHelp = await discStyle(pad, "help");
       const idleMenu = await discStyle(pad, "menu");
       const sentBefore = await sentCount(pad);
@@ -619,7 +620,7 @@ test.describe("CU/18 corner medallions", { tag: "@ipad-only" }, () => {
       await expect(pad.locator("[data-menu]")).toHaveCount(0);
       await expect(pad.locator('[data-action="menu"]')).toHaveAttribute("aria-expanded", "false");
       await expect.poll(() => discStyle(pad, "menu")).toEqual(idleMenu);
-      expect(await sentCount(pad)).toBe(sentBefore);
+      expect(await sentCount(pad)).toBe(sentBefore + 2);
 
       // EV-10: keyboard focus draws a thin ring just outside the disc.
       await pad.locator("body").focus();

@@ -1,5 +1,6 @@
+import { PURSE_REVEAL_MS, PURSE_ROLL_MS } from "bloodtower-protocols";
 import { describe, expect, it } from "vitest";
-import { COIN_NOTES } from "../../lib/audio/coinCue.ts";
+import { COIN_NOTES, DIE_KNOCKS } from "../../lib/audio/coinCue.ts";
 import { chanceAmountText } from "./ChanceSpin.tsx";
 
 describe("the game of chance on the board", () => {
@@ -11,6 +12,11 @@ describe("the game of chance on the board", () => {
   it("EV-13: an amount that is missing reads unavailable, never 0 or empty", () => {
     expect(chanceAmountText("unavailable")).toBe("unavailable");
     expect(chanceAmountText("unavailable")).not.toBe("0");
+  });
+
+  it("#1185: the die knocks on the tray and is still before the total shows", () => {
+    expect(DIE_KNOCKS.every((knock) => knock.at > 0 && knock.at < 0.9)).toBe(true);
+    expect(PURSE_REVEAL_MS - PURSE_ROLL_MS).toBeGreaterThanOrEqual(4_000);
   });
 
   it("the coin cue is two short notes, the second ringing longer", () => {

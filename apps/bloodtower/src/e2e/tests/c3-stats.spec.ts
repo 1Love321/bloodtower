@@ -255,7 +255,7 @@ const expectToolbar = async (pad: Page) => {
   }
 };
 
-/** EV-10: "?" opens the game-stats help, sends nothing, does not pause, Close returns cleanly. */
+/** EV-10: "?" opens the game-stats help, sends only its open and close, does not pause, Close returns cleanly. */
 const expectHelp = async (pad: Page) => {
   const beforeSent = await sentCount(pad);
   await pad.locator('footer.bt-bar--bottom button[aria-label="Help"]').click();
@@ -263,10 +263,10 @@ const expectHelp = async (pad: Page) => {
   await expect(sheet).toHaveAttribute("data-help-screen", "game-stats");
   await expect(sheet.locator("p")).toHaveText(HELP);
   await expect(deviceMain(pad)).toHaveAttribute("data-paused", "false");
-  expect(await sentCount(pad)).toBe(beforeSent);
+  await expect.poll(() => sentCount(pad)).toBe(beforeSent + 1);
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toHaveCount(0);
-  expect(await sentCount(pad)).toBe(beforeSent);
+  expect(await sentCount(pad)).toBe(beforeSent + 2);
   await expect(pad.locator("[data-game-stats]")).toBeVisible();
 };
 

@@ -238,7 +238,7 @@ const expectToolbar = async (pad: Page) => {
   }
 };
 
-/** EV-10: "?" opens outcome-scene help, sends nothing, does not pause, Close returns cleanly. */
+/** EV-10: "?" opens outcome-scene help, sends only its open and close, does not pause, Close returns cleanly. */
 const expectHelp = async (pad: Page, stage: string, sceneId: string) => {
   const beforeSent = await sentCount(pad);
   await pad.locator('footer.bt-bar--bottom button[aria-label="Help"]').click();
@@ -246,10 +246,10 @@ const expectHelp = async (pad: Page, stage: string, sceneId: string) => {
   await expect(sheet).toHaveAttribute("data-help-screen", "outcome-scene");
   await expect(sheet.locator("p")).toHaveText(COPY.help);
   await expect(deviceMain(pad)).toHaveAttribute("data-paused", "false");
-  expect(await sentCount(pad)).toBe(beforeSent);
+  await expect.poll(() => sentCount(pad)).toBe(beforeSent + 1);
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toHaveCount(0);
-  expect(await sentCount(pad)).toBe(beforeSent);
+  expect(await sentCount(pad)).toBe(beforeSent + 2);
   await expect(deviceMain(pad)).toHaveAttribute("data-outcome-stage", stage);
   await expect(deviceMain(pad)).toHaveAttribute("data-outcome-scene", sceneId);
 };

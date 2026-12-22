@@ -138,14 +138,6 @@ export const doorFrame = (doors: readonly StoryDoor[]) => {
   };
 };
 
-export type SettingRow = { id: string; label: string; value: string };
-
-export const settingRows = (view: BoardView): SettingRow[] =>
-  view.levels.flatMap((level) => {
-    if (!level.id.startsWith("setting-")) return [];
-    return [{ id: level.id.slice("setting-".length), label: level.label, value: level.shows }];
-  });
-
 /** R2-01 strip. Missing fields stay unavailable, never a guessed zero. */
 export const startupStatus = (view: BoardView): StartupStatus => {
   const level = view.levels.find((row) => row.id === "table-status");
@@ -253,7 +245,7 @@ export const waitingFor = (view: BoardView): string => {
     case "pick-story":
       return "Waiting for an iPad to choose a story.";
     case "game-settings":
-      return "Waiting for an iPad to confirm these settings.";
+      return "Set it on any iPad.";
     case "claim-heroes": {
       const match = /^(\d+) of (\d+) picked$/.exec(publicLine(view));
       if (match && Number(match[2]) > 0 && Number(match[1]) >= Number(match[2])) {

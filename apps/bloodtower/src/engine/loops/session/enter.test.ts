@@ -192,8 +192,8 @@ describe("game setup has no tower step", () => {
     }
     expect(state.screen).toBe("play");
     expect([...screens]).toEqual(["pick-story", "game-settings", "claim-heroes", "setup", "play"]);
-    // Setup asks nothing of the tower on its own; the one command is the starting purse's Spin (CU/15).
-    expect(commands).toEqual(["lighting.sequence"]);
+    // Setup asks nothing of the tower: the purse rolls on the TV unless a player asks for its lights.
+    expect(commands).toEqual([]);
     expect(state.setupSteps.map((step) => step.id)).toEqual([
       "seals-and-skulls",
       "place-heroes",

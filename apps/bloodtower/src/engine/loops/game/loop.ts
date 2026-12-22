@@ -45,13 +45,15 @@ import {
   SPIN_PROMPT,
   screenAfterBack,
   screenAfterContinue,
+  TOWER_SPIN_PROMPT,
   towerSpins,
 } from "./setupFlow.ts";
 
-/** The tower's light chase for the spin (`lighting.sequence`), with the coin sound alongside it. */
+/**
+ * The Tower's light chase for the roll (`lighting.sequence`). Lights only: the TV has the sound, and
+ * a coin from the Tower at the press would give the result away before the die lands.
+ */
 const PURSE_SPIN_SEQUENCE = "twinkle";
-/** Placeholder library sound for the coin cue, until Bob's sound notes pick one (as CUE-006). */
-const PURSE_COIN_SOUND = 1;
 /** CUE-003 (LSQ-011 Defeat + SND-096 Tower Gloat 1): plays once with a loss scene (EV-07). */
 const DEFEAT_LIGHT_SEQUENCE = "defeat";
 const DEFEAT_SOUND_INDEX = 96;
@@ -270,6 +272,7 @@ const offerContinueOrBack = (
     }
     // The starting purse asks for one Spin; Continue comes once the purse is set (UI-045, SCR-016).
     if (step.id === PURSE_STEP_ID && !isPurseAmount(shell.startingPurse)) {
+      if (towerSpins(shell)) offer(TOWER_SPIN_PROMPT, SPIN_ACTION);
       offer(SPIN_PROMPT, SPIN_ACTION);
     } else {
       offer(`continue-setup-${step.id}`, "continue");
@@ -485,20 +488,16 @@ export const handleGamePress = (
 
   if (actionId === SPIN_ACTION) {
     // The purse is set once (EV-11): a second press, or one with the purse already set, changes nothing.
-    if (local.phase !== "setup" || promptId !== SPIN_PROMPT)
+    if (local.phase !== "setup" || (promptId !== SPIN_PROMPT && promptId !== TOWER_SPIN_PROMPT))
       return { ...local, awaitingPress: false };
     if (shell.setupSteps[shell.setupAt]?.id !== PURSE_STEP_ID) return local;
     if (isPurseAmount(shell.startingPurse)) return { ...local, awaitingPress: false };
     shell.startingPurse = drawPurse(shell.seed);
-    if (towerSpins(shell)) {
-      // Only on the press (EV-08): the tower chases its lights and plays the coin sound (DEC-114).
-      requestTowerCommand("lighting.sequence", {
-        sequence: PURSE_SPIN_SEQUENCE,
-        soundIndex: PURSE_COIN_SOUND,
-      });
-    } else {
-      // No tower (Q7.4): the result is on the board at once and the board plays the coin sound.
-      shell.purseCue += 1;
+    // The TV rolls and sounds the die every time (#1185).
+    shell.purseCue += 1;
+    // The Tower joins in only on the press that names it (EV-08, DEC-114), once, with no retry.
+    if (promptId === TOWER_SPIN_PROMPT && towerSpins(shell)) {
+      requestTowerCommand("lighting.sequence", { sequence: PURSE_SPIN_SEQUENCE });
     }
     return { ...local, awaitingPress: false };
   }
