@@ -235,7 +235,7 @@ function Page({ initialRow }: { initialRow: string }) {
   return foundry({ initialRow, packRows: source === null ? rows : use(source) });
 }
 
-it.fails("stays busy after a save until the saved rows arrive, so leaving asks nothing", async () => {
+it("stays busy after a save until the saved rows arrive, so leaving asks nothing", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => Response.json({ ok: true, compile: { status: "off" } })),
