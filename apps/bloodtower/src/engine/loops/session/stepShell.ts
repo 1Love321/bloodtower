@@ -103,6 +103,7 @@ import {
 } from "./reconnect.ts";
 import { SESSION_ROOT_LOOP_ID } from "./registry.ts";
 import { reofferLoopPrompts } from "./reoffer.ts";
+import { isChoosing } from "./screens.ts";
 import {
   bindShellState,
   clearShellState,
@@ -296,14 +297,16 @@ const sessionFrame = (state: ShellState) =>
   state.loops.stack.find((frame) => frame.loopId === "session");
 
 export const pauseIfNeeded = (state: ShellState): void => {
-  // Piece setup is part of a started game (DEC-711): only a lost tower pauses it.
-  const pieceSetup = state.stage === "lobby" && state.screen === "setup";
-  if (state.stage !== "playing" && state.stage !== "paused" && !pieceSetup) return;
+  // Before play nobody is missing yet: only a lost tower pauses piece setup (DEC-711) and the
+  // screens that choose the game (#1195). A pause that came from one of those stays one.
+  const from = state.pause?.returnTo ?? pauseReturnOf(state) ?? undefined;
+  const beforePlay = from === "setup" || isChoosing(from);
+  if (state.stage !== "playing" && state.stage !== "paused" && !beforePlay) return;
   // A Reconnect in progress owns the screen until it ends.
   if (state.reconnect) return;
   const story = state.stories.find((s) => s.card.id === state.boundStoryId);
   if (!story) return;
-  if (!pieceSetup) {
+  if (!beforePlay) {
     // Before the opening ends, the table is not built yet. Watch the seated count.
     // An unpicked pool hero is not a missing seat.
     const unheld = state.play
@@ -422,6 +425,17 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
     const next = { ...state, devices: new Set(state.devices), eventSeq: eventSeq + 1 };
     // After Done for tonight nobody is joined; a late rejoin does not seat a device again.
     if (!next.sessionEnded) next.devices.add(e.deviceId);
+    if (firstDeviceJoined(next)) {
+      bindShellState(next);
+      resumeLoopsOrPauseOffers(next, eventSeq, effects);
+      clearShellState();
+    }
+    effects.push({ kind: "view-refresh", v: 1 });
+    return withEffects(next, effects);
+  }
+
+  if (e.kind === "story-board") {
+    const next: ShellState = { ...state, tvOpen: e.open, eventSeq: eventSeq + 1 };
     if (firstDeviceJoined(next)) {
       bindShellState(next);
       resumeLoopsOrPauseOffers(next, eventSeq, effects);

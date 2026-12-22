@@ -22,6 +22,7 @@ import { FallenNote, PlaceMenu } from "./PlaceMenu.tsx";
 import { EndTick, RewardTaker, showsBattleEnd, showsRewardTaker } from "./RewardTaker.tsx";
 import { battleHelpFor, battleSceneFor, isBattleButton, RoundPicker } from "./RoundPicker.tsx";
 import { SkullPlacer } from "./SkullPlacer.tsx";
+import { Standby } from "./Standby.tsx";
 import { isTombButton, TombPicker, tombSceneFor } from "./TombPicker.tsx";
 import { FightTowerMark, TowerMark } from "./TowerMark.tsx";
 import { TOWER_ACTION_ID, TowerPicker, towerSceneFor } from "./TowerPicker.tsx";
@@ -1140,6 +1141,37 @@ export function CoreDeviceScreen({
   // The steps are on the Story board; the iPad shows only its one button (SCR-022).
   const stepsOnBoard = view.screen === "base-board";
 
+  if (view.screen === "splash" || sessionOver) {
+    // Nothing to press before the night or after it: the painting, and what the table waits for.
+    return (
+      <main
+        {...screenMark(DEVICE_SCREEN, view.screen, { save: view.nightSave?.status })}
+        className="bt-device"
+        data-screen={view.screen}
+        data-view-seq={view.seq ?? undefined}
+        data-acked={view.acked ?? undefined}
+      >
+        <Standby
+          kind={sessionOver ? "farewell" : view.deviceId === "pending" ? "joining" : "waiting-tv"}
+          save={view.nightSave}
+        >
+          {/* @bt-visual-ignore: the error banner is an overlay on any look; it has its own code */}
+          {errorBanner ? <DeviceErrorBanner {...errorBanner} /> : null}
+        </Standby>
+        {/* @bt-visual-ignore: the splash has no controls yet; the bar comes with the night */}
+        {sessionOver ? (
+          <ChromeBar
+            wake={wake}
+            live={live}
+            onAct={onAct}
+            helpScreen="session-over"
+            menu={menuContext(view)}
+          />
+        ) : null}
+      </main>
+    );
+  }
+
   if (soundStep) {
     // Pick story opens on the volume step on the connect track (DEC-903). No iPad plays sound.
     return (
@@ -1431,10 +1463,6 @@ export function CoreDeviceScreen({
           )
         ) : freedSkull ? (
           <SkullPlacer pick={freedSkull} live={live} onAct={onAct} />
-        ) : sessionOver ? (
-          <p className="mt-2 text-lg" data-step-instruction="">
-            {view.shows}
-          </p>
         ) : onSessionScreen ? (
           <>
             <p
@@ -1677,7 +1705,7 @@ export function CoreDeviceScreen({
         )}
       </div>
       {/* @bt-visual-ignore: the pinned buttons follow the screen's part, `part` in meta */}
-      {panel || outcome || sessionOver || onSessionScreen || pinned.length === 0 ? null : (
+      {panel || outcome || onSessionScreen || pinned.length === 0 ? null : (
         <div className="bt-pinned flex flex-col gap-3">{pinned.map(renderAction)}</div>
       )}
       <ChromeBar

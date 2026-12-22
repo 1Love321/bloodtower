@@ -11,10 +11,12 @@ import {
   setPageLogSocket,
 } from "../../lib/pageLog.ts";
 import { WAKE_LOCK_REFUSED, WAKE_LOCK_UNAVAILABLE } from "../../lib/pageLogCodes.ts";
+import { keepScreenStamp } from "../../lib/ScreenMark.ts";
 import { ScreenMarkBadge } from "../../lib/ScreenMarkBadge.tsx";
 import {
   DEVICE_TOKEN_KEY,
   deviceHello,
+  forgetStoredToken,
   openSession,
   type SessionClient,
   sessionUrl,
@@ -30,6 +32,7 @@ import {
 import { type DeviceErrorBannerModel, liveDeviceBanner } from "../errors/DeviceErrorBanner.tsx";
 import { CoreDeviceScreen } from "./CoreDeviceScreen";
 import { detectFormFactor } from "./formFactor";
+import { Standby } from "./Standby.tsx";
 
 const WAKE_NOTICE_CSS = `
 .bt-wake-slot { flex: 0 0 auto; }
@@ -116,6 +119,17 @@ function WakeNotice({ code, onDismiss }: { code: string; onDismiss: () => void }
   );
 }
 
+/** A blink of the network is not worth a word; longer than this the iPad says so (#1195). */
+const LOST_AFTER_MS = 1_200;
+
+/** This iPad has no seat at tonight's table: it goes to the join. */
+const leaveForJoin = (nightOver: boolean) => {
+  sessionStorage.removeItem(DEVICE_TOKEN_KEY);
+  window.location.replace(
+    keepScreenStamp(nightOver ? "/join?again=1" : "/join", window.location.search),
+  );
+};
+
 /** The controls for a device that already joined. */
 export function LiveDevice() {
   const [live, setLive] = useState(false);
@@ -132,6 +146,12 @@ export function LiveDevice() {
   const left = useRef(false);
   const mounted = useRef(true);
   const welcomed = useRef(0);
+  /** The view on screen came from this connection. A lost server shows only after a short while. */
+  const [fresh, setFresh] = useState(false);
+  const [lost, setLost] = useState(false);
+  const over = state.screen === "session-over";
+  /** The splash has no bottom bar, and the keep-awake notice sits on the bar: it waits for one. */
+  const waitingForNight = state.screen === "splash";
   const chain = useRef<Promise<void>>(Promise.resolve());
   const askRef = useRef<(force: boolean) => void>(() => undefined);
   const letGoRef = useRef<() => void>(() => undefined);
@@ -219,11 +239,15 @@ export function LiveDevice() {
     }));
     const clearSocket = setPageLogSocket((entry) => client.current?.sendLog(entry) ?? false);
     const token = sessionStorage.getItem(DEVICE_TOKEN_KEY);
-    if (!token)
+    if (!token) {
+      leaveForJoin(false);
       return () => {
         clearSocket();
         clearContext();
       };
+    }
+    // A refusal before the welcome is the answer to this iPad's token: that night is over.
+    let seated = false;
     let hello: ReturnType<typeof deviceHello>;
     try {
       hello = deviceHello({ formFactor: detectFormFactor(navigator.userAgent), token });
@@ -246,9 +270,18 @@ export function LiveDevice() {
     const session = openSession({
       url: sessionUrl(window.location, process.env.NEXT_PUBLIC_WS_URL),
       hello,
-      onLive: setLive,
+      onLive: (next) => {
+        setLive(next);
+        seated = false;
+        if (next) return;
+        setFresh(false);
+        // The night is over: the iPad has left the table (DEC-713), so it does not come back by
+        // itself. It says goodbye for as long as it is open, with the server or without it.
+        if (screenRef.current === "session-over") session.close();
+      },
       onWelcome: (welcome) => {
         if (welcome.role !== "device") return;
+        seated = true;
         setDeviceId(welcome.clientId);
         welcomed.current += 1;
         // The first welcome asks once. A later welcome is a reconnect: ask again
@@ -259,8 +292,16 @@ export function LiveDevice() {
       onDeviceView: (next) => {
         if (screenRef.current !== next.screen) setBanner(null);
         setState(next);
+        setFresh(true);
       },
-      onError: (error) => setBanner(liveDeviceBanner(error)),
+      onError: (error) => {
+        if (forgetStoredToken({ hadStoredToken: true, welcomed: seated, code: error.code })) {
+          session.close();
+          leaveForJoin(true);
+          return;
+        }
+        setBanner(liveDeviceBanner(error));
+      },
       onLocalError: (error) => {
         const context = pageLogContext();
         void reportPageLog({
@@ -295,8 +336,17 @@ export function LiveDevice() {
   }, []);
 
   useEffect(() => {
-    if (state.screen === "session-over") letGoRef.current();
-  }, [state.screen]);
+    if (over) letGoRef.current();
+  }, [over]);
+
+  useEffect(() => {
+    if (fresh || over) {
+      setLost(false);
+      return;
+    }
+    const timer = setTimeout(() => setLost(true), LOST_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [fresh, over]);
 
   useEffect(() => {
     mounted.current = true;
@@ -310,7 +360,7 @@ export function LiveDevice() {
     <>
       <style>{WAKE_NOTICE_CSS}</style>
       <CoreDeviceScreen
-        live={live}
+        live={live || over}
         view={state}
         errorBanner={banner}
         wake={wake}
@@ -321,7 +371,12 @@ export function LiveDevice() {
           client.current?.sendHold(heroId, action);
         }}
       />
-      {!wakeRead && (wake === "refused" || wake === "unavailable") ? (
+      {lost ? (
+        <div className="bt-device bt-standby-cover" data-server-lost="">
+          <Standby kind="lost" />
+        </div>
+      ) : null}
+      {!wakeRead && !waitingForNight && !over && (wake === "refused" || wake === "unavailable") ? (
         <WakeNotice
           code={wake === "refused" ? WAKE_LOCK_REFUSED : WAKE_LOCK_UNAVAILABLE}
           onDismiss={() => setWakeRead(true)}

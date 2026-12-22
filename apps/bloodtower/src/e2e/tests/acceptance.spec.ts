@@ -159,8 +159,10 @@ test("quit from pause lands on session; continue resumes after host restart", as
 
     const board = await context.newPage();
     await board.goto("/board");
-    await finishTonight(page);
     const boardMain = board.locator("main.bt-board");
+    // A TV that opens after the night has ended begins the next one, so this one is here first.
+    await expect(boardMain).toHaveAttribute("data-screen", "session");
+    await finishTonight(page);
     await expect(boardMain).toHaveAttribute("data-screen", "session-over");
     await expect(boardMain).toHaveAttribute("data-board-mode", "startup");
     await expect(boardMain.locator(".bt-dialog-frame")).toHaveCount(0);

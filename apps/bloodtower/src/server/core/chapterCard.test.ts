@@ -138,6 +138,11 @@ const realGame = async (seed: string, options: { tower?: boolean } = {}): Promis
     const again = await boot();
     again.session.rememberAutosave({ gameId: autosave.gameId, packId: autosave.packId, day: 1 });
     if (!(await again.session.resumeSession())) throw new Error("The save was not resumed.");
+    // The restart let go of a tower that was in play: it is asked about first (#1195).
+    if (again.session.state().pause?.cause === "tower-lost") {
+      await again.act(`pause-${again.session.state().pauseSerial}-reconnect`, "reconnect");
+      await again.act("tower-calibrate", "tower-calibrate");
+    }
     await again.act("continue-saved-game", "continue");
     for (const group of again.session.state().play?.groups ?? []) {
       for (const heroId of group.heroIds) {

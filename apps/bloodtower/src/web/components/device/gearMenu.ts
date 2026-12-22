@@ -19,7 +19,8 @@ export const HELP_LINES: Record<string, string> = {
   "glyphs-facing": "Tell the app which glyphs you can see on the tower.",
   "session-screen": "Your saved games are here. Tap Continue for the last one, or New game.",
   "game-stats": "Here's how tonight went. Rate it if you like, then tap Play again.",
-  "session-over": "The game is over and saved. You can close the app for tonight.",
+  "session-over":
+    "The night is over. To play again, open the Story board on the TV and scan its code.",
   "day-on-the-board": "A new day begins. Move your heroes, then choose where to go.",
   "event-scene":
     "Something happened on the road. Make a choice if one is shown; the scene moves on by itself.",

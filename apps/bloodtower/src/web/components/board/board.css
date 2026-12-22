@@ -1081,6 +1081,55 @@
   pointer-events: none;
 }
 
+/* Good night (#1189): it comes up slowly over the painting and fades before the landing returns. */
+.bt-farewell {
+  position: absolute;
+  z-index: 1;
+  left: calc(110 * var(--u));
+  top: calc(330 * var(--u));
+  width: calc(960 * var(--u));
+  color: var(--bt-bone);
+  animation: bt-farewell 9s ease-in-out both;
+}
+
+.bt-farewell p {
+  margin: 0;
+}
+
+.bt-farewell-title {
+  font-family: var(--bt-font-title);
+  font-size: calc(96 * var(--u));
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+.bt-farewell-line {
+  padding-top: calc(28 * var(--u));
+  font-family: var(--bt-font-body);
+  font-size: calc(44 * var(--u));
+  font-style: italic;
+}
+
+@keyframes bt-farewell {
+  0%,
+  6% {
+    opacity: 0;
+  }
+  28%,
+  84% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-farewell {
+    animation: none;
+  }
+}
+
 .bt-board > .bt-board-backdrop::after {
   content: "";
   position: absolute;

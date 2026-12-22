@@ -68,10 +68,20 @@ export const errorMessageSchema = message("error", errorPayloadSchema);
 
 export const loggedMessageSchema = message("logged", loggedPayloadSchema);
 
+/**
+ * The host says it is still there (#1195). A page cannot tell a sleeping Mac or a lost Wi-Fi from a
+ * quiet table: the socket stays open. After `BEAT_LOST_MS` with nothing heard the page takes the
+ * host for lost and tries again.
+ */
+export const BEAT_MS = 4_000;
+export const BEAT_LOST_MS = 13_000;
+export const beatMessageSchema = message("beat", z.strictObject({}));
+
 export const serverMessageSchema = z.discriminatedUnion("type", [
   welcomeMessageSchema,
   errorMessageSchema,
   loggedMessageSchema,
+  beatMessageSchema,
   boardViewMessageSchema,
   deviceViewMessageSchema,
 ]);

@@ -7,8 +7,9 @@ import { type SessionHost, startSessionHost } from "../../../server/hub/host.ts"
 import type { HostLogger } from "../../../server/log/hostLog.ts";
 import { createMockTower, type MockTower } from "../../../server/tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../../../server/tower/testAdapter.ts";
-import { act, actOn, readStatus } from "./device.ts";
+import { act, actByAction, actOn, readStatus } from "./device.ts";
 import { e2ePacksDir } from "./packs.ts";
+import { turnTvOn } from "./tv.ts";
 
 const WEB_ROOT = resolve(import.meta.dirname, "../../../web/out");
 
@@ -78,6 +79,8 @@ export const startAcceptanceHost = async (
     log?: HostLogger;
     /** Join address for the story board. Undefined keeps the loopback warning. */
     lanHost?: () => string | undefined;
+    /** False: no TV is on yet, so the first iPad waits for one (#1195). */
+    tv?: boolean;
   },
 ): Promise<AcceptanceHost> => {
   const config = loadConfig({ env: {} });
@@ -129,6 +132,7 @@ export const startAcceptanceHost = async (
     graceMs: options?.graceMs ?? 100,
     lanHost: options?.lanHost,
   });
+  if (options?.tv !== false) await turnTvOn(host.port);
   const holdNextConnect = () => {
     let release = () => {};
     held = new Promise<void>((resolve) => {
@@ -373,6 +377,23 @@ export const setSoundAndKeep = async (pad: Page) => {
   await actOn(pad, volume);
   await actOn(pad, main.locator('button[data-prompt-id="volume-keep"]'));
   await expect(main.locator('button[data-prompt-id="volume-keep"]')).toHaveCount(0);
+};
+
+/**
+ * A restart before play loses the tower the table chose, and the iPad asks about it at once (#1195).
+ * This answers it. Reconnect is a press, and Calibrate another.
+ */
+export const answerTowerAfterRestart = async (pad: Page, answer: "reconnect" | "go-on-without") => {
+  const main = pad.locator("main.bt-device");
+  await expect(main).toHaveAttribute("data-screen", "pause", { timeout: 20_000 });
+  if (answer === "go-on-without") {
+    await main.locator('button[data-pause-ask="go-on-without"]').click();
+    await actByAction(pad, "go-on-without");
+  } else {
+    await actByAction(pad, "reconnect");
+    await act(pad, "tower-calibrate", "tower-calibrate");
+  }
+  await expect(main).not.toHaveAttribute("data-screen", "pause", { timeout: 20_000 });
 };
 
 /** The Enter without the tower, stopping at the first thing after the tower choice. */

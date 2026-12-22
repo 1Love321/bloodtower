@@ -226,3 +226,71 @@ describe("the end of a night (#1195)", () => {
     }
   });
 });
+
+describe("Done for tonight (#1189)", () => {
+  const finish = async ({ act, pressOpen }: Seat) => {
+    await pressOpen((id) => id === "menu-quit");
+    await act("session-done-tonight", "done-for-tonight");
+    await act("session-done-confirm", "done-for-tonight");
+  };
+
+  it("says the game is saved, and the next night continues it from there", async () => {
+    const { boot } = table();
+    const first = await boot();
+    const seat = await nightOne(first.session);
+    const left = places(first.session);
+    await finish(seat);
+    expect(first.session.projectDevice("device-x")).toMatchObject({
+      screen: "session-over",
+      nightSave: { status: "saved", day: 1 },
+    });
+
+    const second = await boot();
+    expect(second.session.state().screen).toBe("table-join");
+    const next = await sit(second.session);
+    await enter(next);
+    await next.act("continue-saved-game", "continue");
+    expect(places(second.session)).toEqual(left);
+  });
+
+  it("says so when the last save did not work, and the night still ends", async () => {
+    const { boot, store } = table();
+    const { session } = await boot();
+    const seat = await nightOne(session);
+    await seat.pressOpen((id) => id === "menu-quit");
+    await seat.act("session-done-tonight", "done-for-tonight");
+    const write = store.writeCheckpoint;
+    store.writeCheckpoint = () => {
+      throw new Error("disk full");
+    };
+    await seat.act("session-done-confirm", "done-for-tonight");
+    store.writeCheckpoint = write;
+    const view = session.projectDevice("device-x");
+    expect(view.screen).toBe("session-over");
+    expect(view.nightSave?.status).toBe("failed");
+  });
+});
+
+describe("a tower lost before play (#1195)", () => {
+  it("leaves the saved game's log alone", async () => {
+    const { boot, store } = table();
+    const first = await boot();
+    const seat = await sit(first.session);
+    await seat.act("base-board-done", "board-set-up");
+    await seat.act("tower-connect", "tower-connect");
+    await seat.act("tower-calibrate", "tower-calibrate");
+    await toDayOne(first.session, seat);
+    const gameId = first.session.currentGameId();
+    if (!gameId) throw new Error("no game");
+    const rows = store.listEvents(gameId).length;
+
+    // The host dies; the next one asks about the tower on Pick story, with the save waiting.
+    const second = await boot();
+    const next = await sit(second.session);
+    const { pauseSerial, pause } = second.session.state();
+    expect(pause).toEqual({ cause: "tower-lost", returnTo: "pick-story" });
+    await next.act(`pause-${pauseSerial}-go-without`, "go-on-without");
+    expect(second.session.state().screen).toBe("pick-story");
+    expect(store.listEvents(gameId)).toHaveLength(rows);
+  });
+});

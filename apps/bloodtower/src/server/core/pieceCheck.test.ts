@@ -500,10 +500,10 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     expect(third.session.state().screen).toBe("play");
   });
 
-  it("Continue with all heroes held and disconnected tower enters piece-check after Go on without or Reconnect", async () => {
+  it("a restart with the tower gone asks about it once, and Continue then enters piece-check (#1195)", async () => {
     // Save reached play with tower linked, host restarts without Quit (so screen is pick-story),
     // original iPad rejoins with saved token (all heroes held), tower is disconnected,
-    // press Continue -> hits tower-lost pause with returnTo: "piece-check".
+    // the tower is asked about at once; Continue after the answer asks nothing more.
     const runFromPickStory = async (resolution: "go-on-without" | "reconnect") => {
       const { boot, store } = harness();
       const first = await boot();
@@ -542,23 +542,17 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
       second.session.rememberAutosave({ gameId, packId: "test", day: 1 });
       second.session.syncTowerSnapshot();
       await second.session.whenIdle();
-      expect(second.session.state().screen).toBe("pick-story");
+      expect(second.session.state().pause).toEqual({ cause: "tower-lost", returnTo: "pick-story" });
 
       const rejoined = second.session.rejoin(savedDevice.token);
       await second.session.whenIdle();
       if (!rejoined.ok) throw new Error("rejoin refused");
       const act2 = actWith(second.session, rejoined.deviceId);
 
-      // Press Continue while tower is disconnected and all heroes are already held.
-      await act2("continue-saved-game", "continue");
-      expect(second.session.state().screen).toBe("pause");
-      expect(second.session.state().pause).toEqual({
-        cause: "tower-lost",
-        returnTo: "piece-check",
-      });
-
       if (resolution === "go-on-without") {
         await act2(pauseGoWithoutPrompt(second.session.state().pauseSerial), "go-on-without");
+        expect(second.session.state().screen).toBe("pick-story");
+        await act2("continue-saved-game", "continue");
         expect(second.session.state().screen).toBe("piece-check");
         expect(second.session.state().pieceCheck?.steps).toEqual(["hero-minis", "skulls"]);
         await act2(pieceCheckPromptId("hero-minis"), "confirm");
@@ -569,6 +563,8 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
         await act2(pauseReconnectPrompt(second.session.state().pauseSerial), "reconnect");
         expect(second.session.state().screen).toBe("tower-wake");
         await act2("tower-calibrate", "tower-calibrate");
+        expect(second.session.state().screen).toBe("pick-story");
+        await act2("continue-saved-game", "continue");
         expect(second.session.state().screen).toBe("piece-check");
         expect(second.session.state().pieceCheck?.steps).toEqual([
           "hero-minis",

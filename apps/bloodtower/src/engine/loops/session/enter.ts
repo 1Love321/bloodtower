@@ -51,9 +51,16 @@ export const renderEnter = (
   if (enter.step === "calibrate") offer(TOWER_CALIBRATE_PROMPT, "tower-calibrate");
 };
 
-/** The first device to join moves the session on; later iPads may still join (DEC-274). */
+/** An iPad is here and the TV is not: the night has not begun, and the iPad says so (#1195). */
+export const waitingForTv = (state: ShellState): boolean =>
+  state.enter?.step === "join" && !state.tvOpen;
+
+/**
+ * The first device to join moves the session on; later iPads may still join (DEC-274). It takes
+ * both the TV and an iPad, whichever comes last.
+ */
 export const firstDeviceJoined = (state: ShellState): boolean => {
-  if (state.enter?.step !== "join" || state.devices.size === 0) return false;
+  if (state.enter?.step !== "join" || !state.tvOpen || state.devices.size === 0) return false;
   state.enter = { step: "board", failed: false };
   return true;
 };

@@ -34,10 +34,13 @@ const JOIN_MENU: MenuContext = {
 export function JoinScreen({
   live,
   code,
+  again = false,
   onRejoin,
   children,
 }: {
   live: boolean;
+  /** This iPad's night is over (#1195): a new one is joined with the code on the TV. */
+  again?: boolean;
   code: string | null;
   onRejoin?: (token: string) => void;
   children?: ReactNode;
@@ -66,7 +69,9 @@ export function JoinScreen({
           <p className="text-xl text-[var(--bt-muted)]">
             {shown
               ? "This iPad enters the table when the host is ready."
-              : "Type the six-digit join code shown on the Story board, or paste a rejoin token."}
+              : again
+                ? "That night is over. Scan the code on the TV to join the next one, or type it here."
+                : "Type the six-digit join code shown on the Story board, or paste a rejoin token."}
           </p>
         </header>
         {/* @bt-visual-ignore: this line is the "host-unavailable" variant */}

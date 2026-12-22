@@ -244,7 +244,7 @@ test("connect track: the session screen, its confirms, Done for tonight, and a n
     await expect(boardMain(board.page)).toHaveAttribute("data-screen", "session-over");
     await expect(boardMain(board.page).locator(".bt-dialog-frame")).toHaveCount(0);
     await expect(boardMain(board.page).locator(".bt-board-backdrop")).toHaveCount(1);
-    await expect(deviceMain(pad.page)).toContainText("The session is over");
+    await expect(deviceMain(pad.page)).toContainText("The night is over");
     await expect(bodyButtons(pad.page)).toHaveCount(0);
     await noButtons(boardMain(board.page));
     await expect.poll(() => types(tower).filter((type) => type === "idle")).toHaveLength(1);

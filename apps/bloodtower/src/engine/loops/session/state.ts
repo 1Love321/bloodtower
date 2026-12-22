@@ -29,7 +29,14 @@ export const SUPPORTED_CHECKPOINT_VERSIONS: readonly string[] = [SHELL_ENGINE_VE
 export type PauseCause = "disconnect" | "tower-lost";
 
 /** The screen a tower-lost pause came from: Reconnect and Go on without return to it (DEC-711). */
-export type PauseReturn = "play" | "setup" | "piece-check";
+export type PauseReturn =
+  | "play"
+  | "setup"
+  | "piece-check"
+  | "pick-story"
+  | "not-playable"
+  | "game-settings"
+  | "claim-heroes";
 
 /**
  * A Reconnect running after a tower was lost mid-game (DEC-301): the connect, then the tower check
@@ -136,6 +143,11 @@ export type ShellState = {
   /** hero id → device id holding them, or null when unclaimed. */
   holdings: Record<string, string | null>;
   tower: TowerSnapshot;
+  /**
+   * The Story board is open on the TV. The night waits for it as it waits for the first iPad
+   * (#1195). True unless the host says otherwise; it is only read while the join waits.
+   */
+  tvOpen: boolean;
   /** `null` once the Enter has finished. A checkpoint from before C2/05 has none. */
   enter: EnterState | null;
   /** Set when the session screen ran the tower block again; the Enter's end goes there. */
@@ -269,6 +281,7 @@ export const initialShellState = (input: {
     devices: new Set(),
     holdings: boundStory ? initialHoldings(boundStory) : {},
     tower: TOWER_DISCONNECTED,
+    tvOpen: true,
     enter: { step: "join", failed: false },
     enterThen: null,
     towerChoice: "undecided",

@@ -1,5 +1,6 @@
 import type { PromptSlot } from "../../loop/runtime.ts";
 import { bindPlayState } from "../chapter/playState.ts";
+import { isChoosing } from "./screens.ts";
 import type { ShellState } from "./state.ts";
 
 /** The shell state the loop bodies read during `advanceLoops`. Set only for the duration of a step. */
@@ -114,7 +115,7 @@ export const ensurePauseOffers = (state: ShellState): void => {
     offer(`pause-${serial}-reconnect`, "reconnect");
     offer(`pause-${serial}-go-without`, "go-on-without");
   }
-  offer(`pause-${serial}-quit`, "quit-story");
+  if (!isChoosing(state.pause.returnTo)) offer(`pause-${serial}-quit`, "quit-story");
 };
 
 /** The tower check a Reconnect runs asks for one press: Calibrate (MEC-018, as C1 built it). */

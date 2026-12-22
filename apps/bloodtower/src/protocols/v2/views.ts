@@ -1461,6 +1461,17 @@ const deviceHeroSchema = z
   });
 
 /**
+ * The unfinished game when the night ended (#1189), read back from the store. `failed` when its last
+ * save did not go through; `none` when there is nothing to continue.
+ */
+export const nightSaveSchema = z.strictObject({
+  status: z.enum(["saved", "failed", "none"]),
+  story: z.string().min(1).max(120).optional(),
+  day: z.number().int().min(1).optional(),
+});
+export type NightSave = z.infer<typeof nightSaveSchema>;
+
+/**
  * One iPad. Heroes are only the ones this device holds, each with its own private lines.
  * `shows` is the public line the board is showing. Actions are the ones offered to this device.
  */
@@ -1507,6 +1518,8 @@ export const deviceViewPayloadSchema = z
     gear: gearViewSchema.optional(),
     /** Continue's piece check step (C2-11). Present only while screen is "piece-check". */
     pieceCheck: pieceCheckViewSchema.nullable().optional(),
+    /** Session over only (#1189): what the night left for the next one. */
+    nightSave: nightSaveSchema.optional(),
     /** Per-device broadcast counter stamped by the host (CU/17). Starts at 1 per device id in a host process. */
     seq: z.number().int().min(0).optional(),
     /** Count of presses from this device the host has finished handling (CU/17). */

@@ -425,3 +425,62 @@ describe("C2/08 the Menu's Tower item (DEC-229, UI-033)", () => {
     expect(state.towerWithout).toBe(true);
   });
 });
+
+describe("a tower lost while the game is being chosen (#1195)", () => {
+  const atSettings = (seed: string) =>
+    step(start(seed), ...enterConnectEvents(), press("continue-pick-story-test", "continue"));
+  const screens: Array<[string, () => ShellState]> = [
+    ["pick-story", () => step(start("cs1"), ...enterConnectEvents())],
+    ["game-settings", () => atSettings("cs2")],
+    ["claim-heroes", () => step(atSettings("cs3"), press("continue-game-settings", "continue"))],
+  ];
+  const lose = (state: ShellState) =>
+    step(state, { kind: "tower-snapshot", v: 1, tower: TOWER_DISCONNECTED });
+  const open = (state: ShellState) =>
+    state.offered.filter((row) => row.open).map((row) => row.actionId);
+
+  it.each(screens)("%s asks, and Go on without comes back to it", (screen, at) => {
+    const before = at();
+    expect(before.screen).toBe(screen);
+    const lost = lose(before);
+    expect(lost.screen).toBe("pause");
+    expect(lost.pause?.cause).toBe("tower-lost");
+    // No game has begun, so there is nothing to quit.
+    expect(open(lost)).toEqual(["reconnect", "go-on-without"]);
+    expect(projectShellView(lost).gear?.inGame).toBe(false);
+
+    const on = step(lost, press(`pause-${lost.pauseSerial}-go-without`, "go-on-without"));
+    expect(on.screen).toBe(screen);
+    expect(on.stage).toBe("lobby");
+    expect(on.towerChoice).toBe("without");
+    expect(open(on)).toEqual(open(at()));
+    // It is not asked again tonight.
+    expect(lose(on).screen).toBe(screen);
+  });
+
+  it.each(screens)("%s comes back after Reconnect and the tower check", (screen, at) => {
+    const ready = at();
+    const lost = lose(ready);
+    const calling = stepShell(lost, press(`pause-${lost.pauseSerial}-reconnect`, "reconnect"));
+    expect(calling.effects).toContainEqual(
+      expect.objectContaining({ kind: "tower-command", capabilityId: "tower.connect" }),
+    );
+    const back = step(
+      calling.state,
+      { kind: "tower-result", v: 1, capabilityId: "tower.connect", ok: true },
+      press("tower-calibrate", "tower-calibrate"),
+      { kind: "tower-snapshot", v: 1, tower: ready.tower },
+      { kind: "tower-result", v: 1, capabilityId: "tower.calibrate", ok: true },
+    );
+    expect(back.screen).toBe(screen);
+    expect(back.pause).toBeNull();
+    expect(back.towerLinked).toBe(true);
+    expect(open(back)).toEqual(open(ready));
+  });
+
+  it("an iPad leaving while the pause waits does not turn it into a missing player", () => {
+    const lost = lose(step(atSettings("cs4"), press("continue-game-settings", "continue")));
+    const dropped = step(lost, { kind: "device-drop", v: 1, deviceId: "ipad-0" });
+    expect(dropped.pause?.cause).toBe("tower-lost");
+  });
+});

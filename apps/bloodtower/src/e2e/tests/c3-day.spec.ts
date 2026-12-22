@@ -10,6 +10,7 @@ import {
 } from "@playwright/test";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
 import {
+  answerTowerAfterRestart,
   captureFrames,
   enterWithoutTower,
   enterWithoutTowerKeepSound,
@@ -526,13 +527,11 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       await board2.goto("/board");
       await installSessionSocketHook(pad2);
       await pad2.goto(`/join?code=${restarted.host.joinCode}`);
+      // The restarted table has no tower: it asks at once, and the table goes on without it.
+      await answerTowerAfterRestart(pad2, "go-on-without");
       await setSoundAndKeep(pad2);
       await act(pad2, "continue-saved-game", "continue");
       await holdHeroesFromTest(pad2, [...FOUR]);
-      // The restarted table has no tower. The re-pick (CU/16) ends the iPad pause and the tower
-      // pause shows; the table goes on without it, as before this test's Continue.
-      await pad2.locator('button[data-pause-ask="go-on-without"]').click({ timeout: 30_000 });
-      await pad2.locator('button[data-action-id="go-on-without"]').click();
       await finishPieceCheck(pad2);
       await expect(deviceMain(pad2)).toHaveAttribute("data-screen", "play", { timeout: 30_000 });
       await expect(pad2.locator("[data-menu]")).toHaveCount(0);

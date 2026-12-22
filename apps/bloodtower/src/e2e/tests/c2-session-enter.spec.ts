@@ -253,6 +253,14 @@ const restartHost = async (
   });
 };
 
+/** A restart lost the tower the table chose: the iPad asks at once, and Reconnect is a press (#1195). */
+const reconnectAfterRestart = async (page: Page) => {
+  await untilScreen(page, "pause");
+  await expect.poll(() => bodyLabels(page)).toEqual(["Reconnect", "Go on without"]);
+  await actOn(page, deviceMain(page).locator('button[data-action-id="reconnect"]'));
+  await press(page, "tower-calibrate");
+};
+
 for (const track of ["without", "connect"] as const) {
   test(`${track} track: tonight's tower choice survives a restart after the Enter`, async ({
     browser,
@@ -279,6 +287,11 @@ for (const track of ["without", "connect"] as const) {
       restarted = await restartHost(session, seed, tower);
       const again = await openPad(browser, session.baseURL, restarted.joinCode);
       contexts.push(again.context);
+      if (track === "connect") {
+        await untilScreen(again.page, "pause");
+        await holdsFor(1500, () => expect(tower.sent()).toEqual([]));
+        await reconnectAfterRestart(again.page);
+      }
       await untilScreen(again.page, "pick-story");
       await holdsFor(1500, async () => {
         await expect(again.page.locator('button[data-prompt-id="base-board-done"]')).toHaveCount(0);
@@ -296,7 +309,7 @@ for (const track of ["without", "connect"] as const) {
           0,
         );
       }
-      expect(tower.sent()).toEqual([]);
+      expect(sentTypes(tower)).toEqual(track === "connect" ? ["connect", "calibrate"] : []);
     } finally {
       for (const context of contexts) await context.close().catch(() => undefined);
       await restarted?.close().catch(() => undefined);
@@ -611,23 +624,26 @@ test("nothing physical without a press: join, Pick story, reload each iPad, rest
     contexts.push(againA.context);
     const againB = await openPad(browser, session.baseURL, restarted.joinCode);
     contexts.push(againB.context);
+    for (const pad of [againA, againB]) await untilScreen(pad.page, "pause");
+    await holdsFor(2000, () => expect(tower.sent()).toEqual([]));
+
+    // A restart never reconnects the tower by itself. After the press the volume is asked again,
+    // with no sound until a Volume press. Then Continue restores the saved game, still silent.
+    await reconnectAfterRestart(againA.page);
     for (const pad of [againA, againB]) {
       await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "pick-story");
       await expect.poll(() => bodyLabels(pad.page)).toEqual(VOLUME_ROWS);
     }
-    await holdsFor(2000, () => expect(tower.sent()).toEqual([]));
-
-    // A restart never reconnects the tower, so the link is down: a Volume press counts as played
-    // for Keep but sends nothing. Then Continue restores the saved game, still silent.
+    await holdsFor(2000, () => expect(soundCommands(tower)).toEqual([]));
     await press(againA.page, "volume-1");
+    await expect.poll(() => soundCommands(tower).length).toBe(1);
     await expect(againA.page.locator('button[data-prompt-id="volume-keep"]')).toBeEnabled();
     await press(againA.page, "volume-keep");
     await press(againA.page, "continue-saved-game");
-    // The saved game was played with the tower, so it resumes paused until the tower is back.
-    await expect(deviceMain(againA.page)).toHaveAttribute("data-screen", /^(play|pause)$/, {
+    await expect(deviceMain(againA.page)).not.toHaveAttribute("data-screen", "pick-story", {
       timeout: 30_000,
     });
-    await holdsFor(2000, () => expect(tower.sent()).toEqual([]));
+    await holdsFor(2000, () => expect(soundCommands(tower)).toHaveLength(1));
   } finally {
     for (const context of contexts) await context.close().catch(() => undefined);
     await restarted?.close().catch(() => undefined);

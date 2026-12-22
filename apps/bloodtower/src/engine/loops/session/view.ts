@@ -137,6 +137,7 @@ import {
   pieceCheckStepNumber,
 } from "./pieceCheck.ts";
 import { isPlaceBuilding, PLACE_CAPTION, PLACE_STILL_ID } from "./placeCaption.ts";
+import { isChoosing } from "./screens.ts";
 import { soundActions, soundStepOnBoard, VOLUME_LINE } from "./sound.ts";
 import type { HintHold, ShellState, TonightGame } from "./state.ts";
 import { towerReady } from "./tower.ts";
@@ -1566,7 +1567,10 @@ const partyHero = (state: ShellState, heroId: string, name: string) => {
 
 const gearSnapshot = (state: ShellState): GearView => {
   const story = chosenOrBound(state);
-  const inGame = state.screen === "play" || state.screen === "pause" || state.reconnect !== null;
+  // A tower lost while the game is being chosen pauses with no game behind it (#1195).
+  const inGame =
+    !isChoosing(state.pause?.returnTo) &&
+    (state.screen === "play" || state.screen === "pause" || state.reconnect !== null);
   const sessionOver = state.screen === "session-over";
   const sessionScreen = state.screen === "session" || sessionOver;
   const fix = fixPositionSnapshot(state, inGame && !sessionOver);

@@ -12,6 +12,7 @@ import {
 } from "../../engine/loops/game/loop.ts";
 import { seatOnContinue } from "../../engine/loops/session/continueSeats.ts";
 import { type ShellEffect, shellEffectSchema } from "../../engine/loops/session/effects.ts";
+import { waitingForTv } from "../../engine/loops/session/enter.ts";
 import type { ShellEvent } from "../../engine/loops/session/events.ts";
 import type { ShellStory } from "../../engine/loops/session/pack.ts";
 import {
@@ -20,6 +21,7 @@ import {
   dropTowerStepsFromPieceCheck,
   ensurePieceCheckOffers,
 } from "../../engine/loops/session/pieceCheck.ts";
+import { isChoosing } from "../../engine/loops/session/screens.ts";
 import {
   initialShellState,
   SHELL_ENGINE_VERSION,
@@ -39,6 +41,7 @@ import type {
   BoardView,
   DeviceView,
   ErrorCode,
+  NightSave,
   PackedLine,
   StageBeatView,
 } from "../../protocols/v2/index.ts";
@@ -63,6 +66,7 @@ import {
 } from "./demoLine.ts";
 import { runShellEffects } from "./effects.ts";
 import { runNarrate } from "./narrate.ts";
+import { readNightSave, watchSaves } from "./nightSave.ts";
 import { shellCheckpointFromState } from "./shellCheckpoint.ts";
 import {
   continueShellFromCheckpoint,
@@ -73,6 +77,9 @@ import {
 import { createBeatResolver } from "./stageBeat.ts";
 
 export const GRACE_MS = 60_000;
+
+/** An iPad that joined before the TV opened (#1195). */
+export const TV_WAIT_LINE = "Waiting for the TV";
 
 type DeviceRecord = {
   id: string;
@@ -153,6 +160,8 @@ export type CoreSession = {
   /** DEC-208: keep the autosave row visible for Continue without resuming play yet. */
   rememberAutosave: (row: { gameId: string; packId: string; day: number }) => void;
   syncTowerSnapshot: () => void;
+  /** The Story board opened on the TV, or the last one closed. Only the join waits for it (#1195). */
+  storyBoard: (open: boolean) => void;
   /**
    * A rescan of PACKS_DIR found other stories (#952): they replace the list, but only while no
    * game is under way (Pick story and before). Returns whether they were taken.
@@ -186,9 +195,11 @@ export type CoreSession = {
  * so Continue can find it, and its own splash must not be appended onto the saved log.
  */
 const gameIdOf = (state: ShellState) => {
+  // A tower lost before play pauses a game that has not begun: the saved one is not in it (#1195).
+  const from = state.pause?.returnTo;
   const inSavedGame =
     state.screen === "play" ||
-    state.screen === "pause" ||
+    (state.screen === "pause" && from !== "setup" && !isChoosing(from)) ||
     state.screen === "piece-check" ||
     state.resumedFromAutosave;
   if (inSavedGame && state.autosave) return state.autosave.gameId;
@@ -223,7 +234,9 @@ const lastGameNumber = (store: EventStore): number =>
     return Math.max(highest, number);
   }, 0);
 
-export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
+export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
+  const saves = watchSaves(input.store);
+  const options: CoreSessionOptions = { ...input, store: saves.store };
   const graceMs = options.graceMs ?? GRACE_MS;
   let state = initialShellState({
     sessionId: options.sessionId,
@@ -509,6 +522,37 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
     forward: () => string | undefined;
   };
 
+  /** What the iPads say about the save once the night is over (#1189), or null before it is. */
+  let nightSave: NightSave | null = null;
+
+  /**
+   * Done for tonight: the night's last record is written before any iPad hears about it, so the
+   * closing view says what the store holds. A failed write is logged, and the view says so.
+   */
+  const closeNight = () => {
+    let written = true;
+    try {
+      persistSessionMarker();
+    } catch (error: unknown) {
+      written = false;
+      const detail = error instanceof Error ? error.message : String(error);
+      options.log.error("night-end", `The end of the night was not saved: ${detail}`);
+    }
+    try {
+      nightSave = readNightSave(
+        options.store,
+        (gameId) => saves.behind(gameId) || !written,
+        state.autosave?.gameId ?? null,
+        (packId) => state.stories.find((story) => story.card.id === packId)?.card.title ?? null,
+        (gameId) => state.games.findLast((game) => game.gameId === gameId)?.day ?? null,
+      );
+    } catch (error: unknown) {
+      const detail = error instanceof Error ? error.message : String(error);
+      options.log.error("night-end", `The saved game could not be read back: ${detail}`);
+      nightSave = { status: "failed" };
+    }
+  };
+
   /** Set once the night's last record is written: nothing after it may write a newer one. */
   let nightOver = false;
 
@@ -717,6 +761,8 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
     } else if (continued && state.screen === "piece-check") {
       ensurePieceCheckOffers(state);
     }
+    // Before the effects: the tower settling to idle already shows the goodbye.
+    if (state.sessionEnded && nightSave === null) closeNight();
     let outcomes: Awaited<ReturnType<typeof runShellEffects>>;
     try {
       outcomes = await runShellEffects(
@@ -851,7 +897,7 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
     if (!forwardedAck) ack?.bump();
     options.onChange();
     persistLobbyCheckpoint();
-    persistSessionMarker();
+    if (!state.sessionEnded) persistSessionMarker();
     scheduleHintEnd();
     scheduleEffectsWait();
     scheduleBattleSilence();
@@ -1224,7 +1270,16 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
         ],
       };
     },
-    projectDevice: (deviceId) => project(projectShellView(state), { kind: "device", deviceId }),
+    projectDevice: (deviceId) => {
+      const view = project(projectShellView(state), { kind: "device", deviceId });
+      // The TV is not open yet: the iPad waits for it, as the TV waits for the first iPad (#1195).
+      if (waitingForTv(state)) return { ...view, screen: "splash", shows: TV_WAIT_LINE };
+      return nightSave ? { ...view, nightSave } : view;
+    },
+    storyBoard: (open) => {
+      if (state.enter?.step !== "join") return;
+      enqueue({ kind: "story-board", v: 1, open }, null);
+    },
     ackedFor: (deviceId) => ackedByDevice.get(deviceId) ?? 0,
     channelsFor: (deviceId) => heldHeroes(deviceId).map((hero) => `ipad:${hero}`),
     roster: () => ({
@@ -1383,7 +1438,7 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
           state = {
             ...adoptLobby(migratedResumed, state),
             devices: new Set(),
-            towerLinked: false,
+            towerLinked: migratedResumed.towerChoice === "connect",
           };
           for (const frame of state.loops.stack) {
             if (frame.loopId !== "game") continue;
@@ -1403,6 +1458,7 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
             ...state,
             enter: null,
             towerChoice: migratedResumed.towerChoice,
+            towerLinked: migratedResumed.towerChoice === "connect",
             games: migratedResumed.games,
             screen: landSession ? "session" : "pick-story",
             // The focused door comes back if that story is still loaded, else the default.
@@ -1423,6 +1479,12 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
         persistSessionMarker();
       });
       await applyQueue;
+      // The restart let go of a tower the table chose. While the game is being chosen that is asked
+      // about at once, as any lost tower is (#1195); nothing connects without a press.
+      if (isChoosing(state.screen) || state.screen === "setup") {
+        enqueue({ kind: "tower-snapshot", v: 1, tower: options.tower.snapshot() }, null);
+        await applyQueue;
+      }
       return true;
     },
     syncTowerSnapshot: () => {

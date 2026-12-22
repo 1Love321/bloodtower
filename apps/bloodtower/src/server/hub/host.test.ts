@@ -44,6 +44,7 @@ const sockets: WebSocket[] = [];
 afterEach(async () => {
   for (const socket of sockets) socket.close();
   sockets.length = 0;
+  tvs.clear();
   for (const host of hosts) await host.close();
   hosts.length = 0;
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
@@ -143,10 +144,20 @@ const helloBoard = async (port: number) => {
   return client;
 };
 
+/** The night waits for the TV as well as an iPad (#1195), so a table here has its TV on. */
+const tvs = new Set<number>();
+const withTv = async (port: number) => {
+  if (tvs.has(port)) return;
+  tvs.add(port);
+  await helloBoard(port);
+};
+
 const helloDevice = async (
   port: number,
   payload: { formFactor: "ipad" | "phone"; joinCode?: string; token?: string },
+  tv = true,
 ) => {
+  if (tv) await withTv(port);
   const client = await connect(port);
   send(client.socket, "hello", {
     role: "device",
@@ -1058,5 +1069,101 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
       expect("seq" in frame.payload).toBe(false);
       expect("acked" in frame.payload).toBe(false);
     }
+  });
+});
+
+const lastView = (client: Device) => deviceViews(client).at(-1)?.payload;
+
+const whenScreen = async (client: Device, screen: string) =>
+  until(client.inbox, client.log, () => lastView(client)?.screen === screen);
+
+describe("a night begins and ends (#1195, #1189)", () => {
+  it("an iPad that joins before the TV waits for it, and the night begins when it opens", async () => {
+    const host = await start();
+    const pad = await helloDevice(
+      host.port,
+      { formFactor: "ipad", joinCode: host.joinCode },
+      false,
+    );
+    await whenScreen(pad, "splash");
+    expect(lastView(pad)?.actions).toEqual([]);
+
+    await helloBoard(host.port);
+    await whenScreen(pad, "base-board");
+    await whenOffered(pad, "base-board-done");
+  });
+
+  it("a TV that opened and closed before anyone joined is waited for again", async () => {
+    const host = await start();
+    const tv = await helloBoard(host.port);
+    tv.socket.close();
+    await new Promise((resolve) => tv.socket.once("close", resolve));
+    const pad = await helloDevice(
+      host.port,
+      { formFactor: "ipad", joinCode: host.joinCode },
+      false,
+    );
+    await whenScreen(pad, "splash");
+  });
+
+  const doneForTonight = async (pad: Device) => {
+    await press(pad, "menu-quit", "quit-story");
+    await press(pad, "session-done-tonight", "done-for-tonight");
+    await press(pad, "session-done-confirm", "done-for-tonight");
+    await whenScreen(pad, "session-over");
+  };
+
+  it("Done for tonight ends the night, and the next begins at the join on the same host", async () => {
+    const host = await start();
+    const pad = await helloDevice(host.port, { formFactor: "ipad", joinCode: host.joinCode });
+    const welcome = pad.log.find((m) => m.type === "welcome");
+    if (welcome?.type !== "welcome") throw new Error("no welcome");
+    await playToBegin(pad);
+    await doneForTonight(pad);
+    expect(lastView(pad)?.nightSave?.status).toBe("saved");
+
+    // An iPad that looks again before the next night still gets the goodbye.
+    const again = await helloDevice(host.port, {
+      formFactor: "ipad",
+      token: welcome.payload.token,
+    });
+    await whenScreen(again, "session-over");
+    expect(lastView(again)?.nightSave?.status).toBe("saved");
+
+    // The TV opens the Story board again: the join, with nobody seated.
+    const tv = await helloBoard(host.port);
+    expect(boardViews(tv).at(-1)?.payload.screen).toBe("table-join");
+
+    // Last night's seat is gone; the code still works.
+    const stale = await connect(host.port);
+    send(stale.socket, "hello", {
+      role: "device",
+      clientLabel: "iPad",
+      formFactor: "ipad",
+      token: welcome.payload.token,
+    });
+    await until(stale.inbox, stale.log, (messages) => messages.some((m) => m.type === "error"));
+    const next = await helloDevice(host.port, { formFactor: "ipad", joinCode: host.joinCode });
+    await press(next, "base-board-done", "board-set-up");
+    await press(next, "play-without-tower", "play-without-tower");
+    // Settings and heroes are asked again; the unfinished game is there to go on with.
+    await press(next, "continue-saved-game", "continue");
+    await until(next.inbox, next.log, () => {
+      const screen = lastView(next)?.screen;
+      return screen === "pause" || screen === "play" || screen === "piece-check";
+    });
+  });
+
+  it("two arrivals at once start one new night", async () => {
+    const host = await start();
+    const pad = await helloDevice(host.port, { formFactor: "ipad", joinCode: host.joinCode });
+    await playToBegin(pad);
+    await doneForTonight(pad);
+    const [tv, next] = await Promise.all([
+      helloBoard(host.port),
+      helloDevice(host.port, { formFactor: "ipad", joinCode: host.joinCode }, false),
+    ]);
+    await whenScreen(next, "base-board");
+    await until(tv.inbox, tv.log, () => boardViews(tv).at(-1)?.payload.screen === "base-board");
   });
 });

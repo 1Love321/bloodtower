@@ -9,6 +9,7 @@ import {
   test,
 } from "@playwright/test";
 import {
+  answerTowerAfterRestart,
   enterWithoutTower,
   enterWithoutTowerKeepSound,
   enterWithTower,
@@ -692,6 +693,7 @@ test.describe("CU/15 the game of chance: the Spin and the starting purse", {
       await installSessionSocketHook(pad);
       await grantWakeLock(pad);
       await pad.goto(`/join?code=${restarted.host.joinCode}`);
+      await answerTowerAfterRestart(pad, "go-on-without");
       await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", "starting-purse", {
         timeout: 20_000,
       });

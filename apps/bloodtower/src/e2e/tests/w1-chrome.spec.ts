@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
+  answerTowerAfterRestart,
   enterWithoutTower,
   enterWithTower,
   finishPieceCheck,
@@ -894,7 +895,8 @@ const HELP_STOPS: Record<string, string> = {
   play: "The game is on. Follow the prompts on this iPad and the Story board.",
   "tower-lost": "The tower stopped answering and the game waits. Tap Reconnect, or Go on without.",
   "session-screen": "Your saved games are here. Tap Continue for the last one, or New game.",
-  "session-over": "The game is over and saved. You can close the app for tonight.",
+  "session-over":
+    "The night is over. To play again, open the Story board on the TV and scan its code.",
 };
 
 const checkHelp = async (page: Page, helpId: string) => {
@@ -997,17 +999,16 @@ const finishFromClaim = async (page: Page) => {
   await advanceOpenings(page);
 };
 
-const resumeSavedGame = async (page: Page, options: { goOnWithoutTower?: boolean } = {}) => {
+const resumeSavedGame = async (
+  page: Page,
+  options: { tower?: "reconnect" | "go-on-without" } = {},
+) => {
+  if (options.tower) await answerTowerAfterRestart(page, options.tower);
   await setSoundAndKeep(page);
   await act(page, "continue-saved-game", "continue");
   // Continue seats the saved party on the iPads joined now (CU/16): a fresh browser is a new iPad,
   // so it picks the heroes, then play goes on.
   await holdHeroesFromTest(page, [...HERO_IDS]);
-  if (options.goOnWithoutTower) {
-    // The restarted table has no tower: once the heroes are picked its pause shows (ask, confirm).
-    await page.locator('button[data-pause-ask="go-on-without"]').click({ timeout: 20_000 });
-    await actByAction(page, "go-on-without");
-  }
   await finishPieceCheck(page);
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
 };
@@ -1155,7 +1156,7 @@ test(
       await board2.goto("/board");
       await installSessionSocketHook(again);
       await again.goto(`/join?code=${restarted.host.joinCode}`);
-      await resumeSavedGame(again);
+      await resumeSavedGame(again, { tower: "reconnect" });
       await openGear(again, "current-party");
       const party = board2.locator('[data-panel="current-party"]');
       await expect(party.locator('[data-hero="hero-a"]')).toBeVisible();
@@ -1328,7 +1329,7 @@ test(
       await board2.goto("/board");
       await installSessionSocketHook(again);
       await again.goto(`/join?code=${restarted.host.joinCode}`);
-      await resumeSavedGame(again, { goOnWithoutTower: true });
+      await resumeSavedGame(again, { tower: "go-on-without" });
       await expect(board2.locator("[data-panel]")).toHaveCount(0);
       await expect(board2.locator("main.bt-board")).toHaveAttribute("data-paused", "false");
       await expectToolbar(again);

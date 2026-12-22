@@ -120,9 +120,16 @@ describe("the Enter and a host restart", () => {
 
     const second = await boot();
     expect(await second.session.resumeSession()).toBe(true);
+    // The table chose the tower and the restart let go of it: that is asked about, never done (#1195).
+    const state = second.session.state();
+    expect(state.towerChoice).toBe("connect");
+    expect(state.pause).toEqual({ cause: "tower-lost", returnTo: "pick-story" });
+    expect(second.tower.sent()).toEqual([]);
+
+    const back = await joinPad(second.session);
+    await pressAs(second.session, back, `pause-${state.pauseSerial}-go-without`, "go-on-without");
     expect(second.session.state().screen).toBe("pick-story");
-    expect(second.session.state().towerChoice).toBe("connect");
-    expect(second.session.state().towerLinked).toBe(false);
+    expect(second.session.state().towerChoice).toBe("without");
     expect(second.tower.sent()).toEqual([]);
   });
 

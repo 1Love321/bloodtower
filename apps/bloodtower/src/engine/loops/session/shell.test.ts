@@ -445,10 +445,11 @@ describe("quit story and session screen", () => {
 
   it("pauses on Continue when the autosave resumes but the tower is not ready (MEC-018)", () => {
     let state = runPresses(withAutosave(), enterConnectEvents());
+    // Connected, but its calibration was lost: a tower that is gone pauses before Continue (#1195).
     state = stepShell(state, {
       kind: "tower-snapshot",
       v: 1,
-      tower: TOWER_DISCONNECTED,
+      tower: { ...state.tower, calibrated: { state: "known", calibrated: false } },
     }).state;
     expect(state.offered.some((o) => o.promptId === "continue-saved-game" && o.open)).toBe(true);
     state = runPresses(state, [press("ipad-0", "continue-saved-game", "continue")]);
