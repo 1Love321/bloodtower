@@ -509,7 +509,11 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
     forward: () => string | undefined;
   };
 
+  /** Set once the night's last record is written: nothing after it may write a newer one. */
+  let nightOver = false;
+
   const apply = async (raw: ShellEvent, deviceId: string | null, ack?: PressAck) => {
+    if (nightOver) return;
     const before = state;
     let event = raw;
     // The Tower panel's Done carries the pick its owner confirmed, so the log (and a replay) holds it.
@@ -949,9 +953,6 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
   };
 
   let applyQueue: Promise<void> = Promise.resolve();
-  /** Set once the night's last record is written: nothing after it may write a newer one. */
-  let nightOver = false;
-
   const enqueue = (event: ShellEvent, deviceId: string | null, ackDeviceId?: string): void => {
     let settled = false;
     const ack: PressAck | undefined = ackDeviceId
@@ -969,7 +970,7 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
         }
       : undefined;
     applyQueue = applyQueue
-      .then(() => (nightOver ? undefined : apply(event, deviceId, ack)))
+      .then(() => apply(event, deviceId, ack))
       .catch((error: unknown) => {
         const detail = error instanceof Error ? error.message : String(error);
         options.log.error(

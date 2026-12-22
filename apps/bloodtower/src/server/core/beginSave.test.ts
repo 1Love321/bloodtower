@@ -3,7 +3,7 @@ import type { ShellEvent } from "../../engine/loops/session/events.ts";
 import { TEST_STORY } from "../../engine/loops/session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
 import { initialShellState, type ShellState } from "../../engine/loops/session/state.ts";
-import { refreshOffersAfterRestore, stepShell } from "../../engine/loops/session/stepShell.ts";
+import { stepShell } from "../../engine/loops/session/stepShell.ts";
 import { openDatabase } from "../db/client.ts";
 import { createEventStore } from "../events/store.ts";
 import { shellCheckpointFromState } from "./shellCheckpoint.ts";
@@ -89,7 +89,6 @@ const restore = (later: ShellEvent[]) => {
 describe("a save on the old Begin screen (#1186)", () => {
   it("waits on the last setup step, and its Done starts the story once", () => {
     const state = restore([]);
-    refreshOffersAfterRestore(state);
     const last = state.setupSteps.at(-1)?.id;
     expect(state.screen).toBe("setup");
     expect(state.openingIndex).not.toBe(0);
@@ -106,5 +105,15 @@ describe("a save on the old Begin screen (#1186)", () => {
     const state = restore([press("continue-begin"), press("continue-opening-grey-stair-01")]);
     expect(state.screen).toBe("play");
     expect(state.openingIndex).toBe(1);
+  });
+
+  it("replays the Begin press when something else was logged between it and the save", () => {
+    const state = restore([
+      { kind: "device-join", v: 1, deviceId: "ipad-1" },
+      { kind: "device-drop", v: 1, deviceId: "ipad-1" },
+      press("continue-begin"),
+    ]);
+    expect(state.screen).toBe("play");
+    expect(state.openingIndex).toBe(0);
   });
 });

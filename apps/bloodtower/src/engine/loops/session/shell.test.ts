@@ -1046,6 +1046,38 @@ describe("the party the setup chose (#1182)", () => {
     expect(late().screen).toBe("play");
   });
 
+  it("a pick that arrives after Back, or during setup, changes nothing; the table picks again before the story", () => {
+    const back = runPresses(claiming("n-2", "ipad-0"), [
+      press("ipad-0", "back-claim-heroes", "back"),
+      takeHero("ipad-0", "hero-a"),
+    ]);
+    expect(back.screen).toBe("game-settings");
+    expect(held(back)).toEqual([]);
+
+    let state = runPresses(claiming("n-2", "ipad-0", "ipad-1"), [
+      takeHero("ipad-0", "hero-a"),
+      takeHero("ipad-1", "hero-b"),
+      press("ipad-0", "continue-claim-heroes", "continue"),
+      { kind: "device-drop", v: 1, deviceId: "ipad-1" },
+      takeHero("ipad-0", "hero-c"),
+    ]);
+    expect(state.screen).toBe("setup");
+    expect(held(state)).toEqual([["hero-a", "ipad-0"]]);
+    for (const step of state.setupSteps) {
+      if (step.id === "starting-purse")
+        state = runPresses(state, [press("ipad-0", `spin-setup-${step.id}`, "spin")]);
+      state = runPresses(state, [press("ipad-0", `continue-setup-${step.id}`, "continue")]);
+    }
+    // The seat is still empty, so the last Done goes back to the picks, not on to the story.
+    expect(state.screen).toBe("claim-heroes");
+    expect(state.openingIndex).toBe(-1);
+    state = runPresses(state, [
+      { kind: "device-join", v: 1, deviceId: "ipad-1" },
+      takeHero("ipad-1", "hero-b"),
+    ]);
+    expect(projectShellView(state).levels.at(-1)?.shows).toBe("2 of 2 picked");
+  });
+
   it("a party made smaller than its picks picks again", () => {
     const state = runPresses(claiming("n-2", "ipad-0"), [
       takeHero("ipad-0", "hero-a"),
@@ -1127,7 +1159,7 @@ describe("place stills", () => {
 
 describe("hero claims", () => {
   it("greys out a hero for other devices once claimed", () => {
-    let state = chooseStoryForTest();
+    let state: ReturnType<typeof start> = { ...chooseStoryForTest(), screen: "claim-heroes" };
     state = stepShell(state, { kind: "device-join", v: 1, deviceId: "ipad-a" }).state;
     state = stepShell(state, {
       kind: "hero-hold",

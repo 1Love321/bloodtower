@@ -472,14 +472,11 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
     if (!story?.heroes.some((hero) => hero.id === e.heroId)) {
       return withEffects(state, effects);
     }
-    // A pick changes while the party is chosen or picked again. A press that arrives after that must
-    // not empty a seat or change who plays.
+    // Heroes are picked on Party Join and in the pause for a missing player, nowhere else. A press
+    // that arrives late must not fill, empty or change a seat; only Party Join swaps.
     const choosing = next.screen === "claim-heroes";
     const pickingAgain = next.stage === "paused" && next.pause?.cause === "disconnect";
-    if (
-      (e.action === "swap" && !choosing) ||
-      (e.action === "release" && !choosing && !pickingAgain)
-    ) {
+    if (!choosing && (!pickingAgain || e.action === "swap")) {
       return withEffects(state, effects);
     }
     // An iPad with one hero changes its mind when the party is full: one press, one hero for another.

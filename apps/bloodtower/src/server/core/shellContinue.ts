@@ -6,7 +6,7 @@ import {
 import { goOnWithout } from "../../engine/loops/session/reconnect.ts";
 import type { ShellState } from "../../engine/loops/session/state.ts";
 import { SHELL_ENGINE_VERSION } from "../../engine/loops/session/state.ts";
-import { refreshOffersAfterRestore, stepShell } from "../../engine/loops/session/stepShell.ts";
+import { stepShell } from "../../engine/loops/session/stepShell.ts";
 import { parseHostPayload } from "../events/kinds.ts";
 import type { AppendEventInput, EventStore, GameMeta } from "../events/store.ts";
 import type { HostLogger } from "../log/hostLog.ts";
@@ -73,10 +73,7 @@ export const openingPressAsWait = (event: ShellEvent): ShellEvent =>
 const oldBeginAsSetupDone = (state: ShellState, event: ShellEvent): ShellEvent => {
   if (event.kind !== "press" || event.promptId !== "continue-begin") return event;
   const step = state.screen === "setup" ? state.setupSteps[state.setupAt] : undefined;
-  if (!step) return event;
-  // The save still offers the Begin press that is gone.
-  refreshOffersAfterRestore(state);
-  return { ...event, promptId: `continue-setup-${step.id}` };
+  return step ? { ...event, promptId: `continue-setup-${step.id}` } : event;
 };
 
 /** A logged event as this version reads it, for a log written before #1186. */

@@ -164,6 +164,16 @@ describe("C3/20 EV-01 the host runs the effects wait", () => {
     expect(openEffectsWait(session.state().loops.stack)).toBeNull();
     expect(waitEnds(store, session)).toEqual([{ waitId: "effects-day-1", cause: "audio-end" }]);
   });
+
+  it("a line that ends after the night was ended moves nothing on (#1195)", async () => {
+    const { session, pad, store } = await bootToPlay("seed~test-effects-line:effects.line-1");
+    await toEffectsWait(session, pad);
+    await session.endNight();
+    session.narrationEnded("effects.line-1");
+    await session.whenIdle();
+    expect(openEffectsWait(session.state().loops.stack)).not.toBeNull();
+    expect(waitEnds(store, session)).toEqual([]);
+  });
 });
 
 describe("C3/20 EV-06 the live seed is a test-only door", () => {

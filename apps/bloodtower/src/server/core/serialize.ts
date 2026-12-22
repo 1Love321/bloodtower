@@ -23,6 +23,7 @@ import {
   type ShellState,
   type TonightGame,
 } from "../../engine/loops/session/state.ts";
+import { refreshOffersAfterRestore } from "../../engine/loops/session/stepShell.ts";
 import { restoreTombFrame, type TombLocal } from "../../engine/loops/tomb/loop.ts";
 import { restoreTowerFrame, type TowerLocal } from "../../engine/loops/tower/loop.ts";
 import { OPENING_MOMENTS } from "../../protocols/opening.ts";
@@ -140,7 +141,7 @@ const withoutBegin = (
   };
 };
 
-export const deserializeShellState = ({
+const readShellState = ({
   dayClock,
   eventState: savedEvents,
   picks,
@@ -230,3 +231,10 @@ export const deserializeShellState = ({
   playContent: row.playContent ? rehydratePlayContent(row.playContent) : null,
   play: row.play ? rehydratePlay(row.play, dayClock, picks, quests, savedEvents, chapters) : null,
 });
+
+export const deserializeShellState = (row: SerializedShellState): ShellState => {
+  const state = readShellState(row);
+  // The save still offers the Begin press that is gone: offer the setup step's own presses.
+  if ((row.screen as string) === "begin") refreshOffersAfterRestore(state);
+  return state;
+};
