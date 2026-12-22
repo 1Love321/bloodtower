@@ -496,6 +496,27 @@ body {
   line-height: 1.15;
 }
 
+/* A button's second line stands under its name, not beside it. */
+button:has(> :is(.bt-lead-name, .bt-why)) {
+  flex-wrap: wrap;
+}
+
+/* #1192: the quest on a space, under the space's own name. */
+.bt-lead-name {
+  display: block;
+  flex: 1 0 100%;
+  font-size: 0.85em;
+  font-style: italic;
+}
+
+/* Why a battle action is shut, under its name. */
+.bt-why {
+  display: block;
+  flex: 1 0 100%;
+  font-size: 0.8em;
+  font-style: italic;
+}
+
 .bt-moves-left {
   text-align: center;
 }

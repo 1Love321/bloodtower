@@ -641,14 +641,14 @@ test.describe("C4/12 the Tomb on screen", { tag: "@ipad-only" }, () => {
       );
       await go(pad, found, "listen");
       await expect(tombLine(board, "listen-hint")).toHaveText(
-        "You hear something behind the door.",
+        "You listen at the door. A breath of wind, where no wind should be.",
       );
       const cue = board.locator("audio[data-tomb-cue]");
       await expect(cue).toHaveAttribute("data-tomb-cue", "snd.listen-trap");
       await expect(cue).toHaveAttribute("data-cue-plays", "1");
       expect((await sound).ok()).toBe(true);
       await expect(deviceMain(pad).locator("[data-tomb-listen-line]")).toHaveText(LISTEN_LINE);
-      await expect(deviceMain(pad).getByText("You hear something behind the door.")).toHaveCount(0);
+      await expect(deviceMain(pad).getByText("A breath of wind")).toHaveCount(0);
       await expect(corridor(pad, found).locator("[data-tomb-struck] s")).toHaveText("Bold");
       await expect(corridor(pad, found).locator('[data-tomb-press="bold"]')).toHaveCount(0);
       await expect(corridor(pad, found).locator('[data-tomb-press="guard"]')).toBeEnabled();

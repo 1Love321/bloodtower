@@ -5,6 +5,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Brief: ./plan.md
 - Mockup: ./mockup.html (to be drawn from ./screen-spec.md)
 - Done-when: EV-01 … EV-20; survival evals last (EV-16 … EV-18).
+- Amended 2026-12-22 (Bob, #1192): EV-08 quotes the new listen line for a trap.
 - Amended 2026-12-02 (docs cleanup, Bob via Warden): EV-08 uses the pack's hyphenated listen id; EV-05 notes #680; EV-20 added. Needs Bob's approval row.
 - Amended 2026-11-27 (Bob, via Warden): EV-19 is the threshold state, On guard or Leave (QD-04).
 
@@ -64,7 +65,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Requirement: DEC-586.
 - Method: playwright
 - How: press Listen on Ahead toward a trap room, seed giving a true hint.
-- Pass evidence: the board shows `You hear something behind the door.` (it names no room kind, so the iPad-only no-hint-text rule holds) and plays `snd.listen-trap` on the board speakers (the id in `packs/base/pack.yaml`; its `path:` entry is served by the `by-id` route that #825 checks); the iPad shows only "You listen down the corridor."; Bold is struck out on the Ahead card.
+- Pass evidence: the board shows `You listen at the door. A breath of wind, where no wind should be.` (the sound in words, so it can mislead as the sound can; Bob, 2026-12-22, #1192) and plays `snd.listen-trap` on the board speakers (the id in `packs/base/pack.yaml`; its `path:` entry is served by the `by-id` route that #825 checks); the iPad shows only "You listen down the corridor."; Bold is struck out on the Ahead card.
 - Fails if: no hint, or Bold still live.
 
 ### EV-09 — The toolbar is on every state

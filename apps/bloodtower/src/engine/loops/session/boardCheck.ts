@@ -26,7 +26,7 @@ const QUEST_NAMES: Record<string, string> = {
   "last-stand": "The Last Stand",
 };
 
-const questName = (id: string): string => QUEST_NAMES[id] ?? id;
+export const questName = (id: string): string => QUEST_NAMES[id] ?? id;
 
 /** The groups now inside the Tower: a group there stands on no space of the Board. */
 const groupsInTower = (state: ShellState): Set<string> =>

@@ -17,5 +17,10 @@ export const PLACE_CAPTION: Record<PlaceBuilding, string> = {
   sanctuary: "A low stone sanctuary. The door is shut, but the threshold is dry.",
 };
 
+/** #1192: the same place while its quest waits there, by quest id. */
+export const QUEST_WAITS_CAPTION: Record<string, string> = {
+  herald: "Quiet roofs. A few shut doors. One man stands at the well, watching the forest road.",
+};
+
 export const isPlaceBuilding = (value: string | undefined): value is PlaceBuilding =>
   value != null && (PLACE_BUILDINGS as readonly string[]).includes(value);

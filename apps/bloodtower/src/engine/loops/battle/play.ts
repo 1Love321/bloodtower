@@ -18,7 +18,7 @@ import { ensureQuests, tallyBattle, tryQuests } from "../quest/store.ts";
 import { recordOffer, requestTowerCommand, shellState } from "../session/shellRef.ts";
 import { DEFAULT_TOWER_VOLUME } from "../session/sound.ts";
 import { type BattleClose, type BattleContext, closeBattle, DAY_CLOSE_CONTEXT } from "./close.ts";
-import { foeEntry, foeInput, WARDEN, wardenInput } from "./foes.ts";
+import { foeEntry, foeInput, GUARDIAN_NAMES, WARDEN, wardenInput } from "./foes.ts";
 import {
   type Action,
   BATTLE_LOOP_ID,
@@ -35,6 +35,7 @@ import {
   pick,
   pickFor,
   resumeClock,
+  revealedCard,
   type SpellId,
   type SpendCard,
   startBattle,
@@ -1105,6 +1106,40 @@ const bossViewOf = (
   };
 };
 
+/** DEC-979: the card already face-up, as the screens may show it. Reads the state; draws nothing. */
+export const attackOf = (s: BattleState): Pick<BattleScene, "attack"> => {
+  const card = s.node === "actions" ? revealedCard(s) : null;
+  if (!card) return {};
+  const room = s.foe.boss ? s.foe.boss.start - s.foe.wounds : Number.POSITIVE_INFINITY;
+  return {
+    attack: {
+      name: card.name,
+      kind: card.kind,
+      strikes: card.strikes,
+      regrows: Math.min(card.regrow ?? 0, room) > 0,
+      consequence: card.consequence?.kind ?? null,
+    },
+  };
+};
+
+/** #1192: the stance's own blow, read back from the log, until the first round lands. */
+export const firstStrikeOf = (s: BattleState): Pick<BattleScene, "firstStrike"> => {
+  const at = s.log.findIndex((row) => row.kind === "battle.stance");
+  const row = s.log[at];
+  if (!row || s.log.some((entry) => entry.kind === "round.result")) return {};
+  if (row.data.stance === "bold")
+    return { firstStrike: { by: "party", cut: Number(row.data.cut) } };
+  if (row.data.stance !== "on-guard") return {};
+  // The stance's hits are the rows right after it (`applyHits`), before anything else is noted.
+  const hits: { heroId: string; hit: number }[] = [];
+  for (const next of s.log.slice(at + 1)) {
+    if (next.kind === "hero.hit")
+      hits.push({ heroId: String(next.data.heroId), hit: Number(next.data.amount) });
+    else if (next.kind !== "hero.fall") break;
+  }
+  return { firstStrike: { by: "foe", hits } };
+};
+
 /** The battle as the board and the iPads read it. Null when the stack holds no battle. */
 export const battleSceneOf = (
   play: PlayState,
@@ -1140,7 +1175,7 @@ export const battleSceneOf = (
     guard: s.node === "retreat-guard" ? (s.retreatGuard ?? null) : null,
     foe: {
       id: s.foe.id,
-      name: local.foeName,
+      name: (local.guardianOf && GUARDIAN_NAMES[local.guardianOf]) || local.foeName,
       level: s.foe.level,
       ...(local.foeAs === undefined ? {} : { as: local.foeAs }),
       ...(local.guardianOf ? { guardianOf: local.guardianOf } : {}),
@@ -1149,6 +1184,7 @@ export const battleSceneOf = (
       traits: local.traits.slice(0, 2),
       ...(s.foe.boss ? { boss: bossViewOf(s, beat, play) } : {}),
     },
+    ...(beat ? {} : { ...attackOf(s), ...firstStrikeOf(s) }),
     heroes: s.heroes.map((hero) => {
       const sheet = clock ? heroSheet(clock, hero.id) : null;
       // The battle's own list holds a held item's standing bonus too; an older save has none.

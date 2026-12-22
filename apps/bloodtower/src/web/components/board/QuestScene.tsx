@@ -5,6 +5,7 @@ import { type CSSProperties, type ReactNode, useState } from "react";
 import { questItemName } from "../../../engine/views/questItems.ts";
 import { packStillImageUrl } from "../../lib/packAsset.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
+import { questPrompt } from "../../lib/questLeads.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { DialogFrame } from "./DialogFrame";
 import { OutcomeVoice } from "./OutcomeVoice.tsx";
@@ -34,6 +35,8 @@ type QuestCopy = {
   /** The Ambush only: the toll when the purse was short. */
   outcomeShort?: string;
   endHook: string;
+  /** The Herald only: the end hook when the Ambush was dealt with before he was met. */
+  endHookRoadClear?: string;
 };
 
 /** Copy table, C3/14 (Loremaster 2026-11-12), by quest id. Words in braces are filled in by the app. */
@@ -49,6 +52,8 @@ export const QUEST_COPY: Record<string, QuestCopy> = {
       "ask-pay-first": "Tomas counts ten gold out of the village box. It doesn't take long.",
     },
     endHook: '"The forest road," Tomas says. "That\'s where they wait."',
+    endHookRoadClear:
+      '"So you\'ve met them on the road already," Tomas says. "Then it\'s the keep. That\'s where the carts go."',
   },
   ambush: {
     title: "The Ambush",
@@ -133,12 +138,10 @@ export const QUEST_SCENE_COPY = {
   /** DEC-827 (BE-03): the quest pays the group once. Loremaster line (`quest.gold`). */
   questGold: (n: number) => `${n} gold shared by the group`,
   auto: "Moves on by itself.",
-  /** Copy table `choice.prompt` (Loremaster): the question over the options. */
-  choicePrompt: "Will you help?",
 } as const;
 
 /** The quest's words for this step, one line each (SCR-014: every story line shows on the board). */
-export function questWords(quest: Quest): string[] {
+export function questWords(quest: Quest, roadClear = false): string[] {
   const copy = QUEST_COPY[quest.questId];
   switch (quest.phase) {
     case "choose":
@@ -154,8 +157,10 @@ export function questWords(quest: Quest): string[] {
       const line = short ? copy?.outcomeShort : copy?.outcome[quest.optionId ?? ""];
       return line ? [line] : [];
     }
-    case "end":
-      return copy?.endHook ? [copy.endHook] : [];
+    case "end": {
+      const hook = (roadClear && copy?.endHookRoadClear) || copy?.endHook;
+      return hook ? [hook] : [];
+    }
   }
 }
 
@@ -182,32 +187,12 @@ const ITEM_ART: Record<string, string> = {
   "oath-blade": "item.oath-blade",
 };
 
-/** The painting's well keeps the art's 16:9 and leaves the Scroll under it on the board. */
-const PAINTING_WELL: CSSProperties = {
-  position: "relative",
-  width: "min(100%, 80vh)",
-  height: "auto",
-  aspectRatio: "16 / 9",
-  overflow: "hidden",
-};
-
 const PAINTING_IMAGE: CSSProperties = {
   position: "absolute",
   inset: 0,
   width: "100%",
   height: "100%",
   objectFit: "cover",
-};
-
-/** The prompt sits at the foot of the painting, on a dark band so it reads over the art. */
-const PROMPT_ON_ART: CSSProperties = {
-  position: "absolute",
-  right: 0,
-  bottom: 0,
-  left: 0,
-  padding: "0.4rem 1rem",
-  background: "rgb(20 16 13 / 78%)",
-  textAlign: "center",
 };
 
 const ITEM_IMAGE: CSSProperties = {
@@ -285,11 +270,14 @@ function Track({ done, total }: { done: number; total: number }) {
  */
 export function QuestScene({
   quest,
+  roadClear = false,
   holdMs = 4000,
   volume = 1,
   onLineEnd,
 }: {
   quest: Quest;
+  /** The Ambush is already off the Board, so nobody sends the party back to it (#1192). */
+  roadClear?: boolean;
   /** The building panel's hold: how long a line that cannot play holds the step. */
   holdMs?: number;
   /** The board's voice level, 0 to 1. */
@@ -348,11 +336,7 @@ export function QuestScene({
           />
         </figure>
       ) : (
-        <figure
-          className="bt-quest-painting"
-          data-quest-painting=""
-          style={painting && quest.questId !== "herald" ? PAINTING_WELL : undefined}
-        >
+        <figure className="bt-quest-painting" data-quest-painting="">
           <QuestPicture
             assetId={painting}
             style={PAINTING_IMAGE}
@@ -365,12 +349,7 @@ export function QuestScene({
           />
           {/* A choice that offers Fight is asked by its buttons (C4/14 mockup). */}
           {quest.phase === "choose" && !quest.options.some((option) => option.fight) ? (
-            <p
-              data-quest-prompt=""
-              style={painting && quest.questId !== "herald" ? PROMPT_ON_ART : undefined}
-            >
-              {QUEST_SCENE_COPY.choicePrompt}
-            </p>
+            <p data-quest-prompt="">{questPrompt(quest.questId)}</p>
           ) : null}
         </figure>
       )}
@@ -386,7 +365,7 @@ export function QuestScene({
           {copy?.title ?? quest.questId}
         </h2>
         <Track done={quest.track.done} total={quest.track.total} />
-        {questWords(quest).map((line) => (
+        {questWords(quest, roadClear).map((line) => (
           <p key={line} data-dialog-line="">
             {line}
           </p>
