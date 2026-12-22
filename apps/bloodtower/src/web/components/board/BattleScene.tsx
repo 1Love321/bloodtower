@@ -4,6 +4,7 @@ import type { BattleScene as Scene } from "bloodtower-protocols";
 import { useEffect, useRef, useState } from "react";
 import { packedFileUrl } from "../../lib/audio/packedLine.ts";
 import { BATTLE_TICK_COPY, isEndBeat } from "../../lib/battleEnd.ts";
+import { attackWords, firstStrikeWords } from "../../lib/battleWords.ts";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { BattleReward } from "./BattleReward";
@@ -286,6 +287,8 @@ export function BattleScene({
   onLineEnd?: ((lineId: string) => boolean) | undefined;
 }) {
   const lines = stepLines(scene);
+  const attack = scene.attack ? attackWords(scene.attack, Boolean(scene.foe.boss)) : null;
+  const firstStrike = firstStrikeWords(scene);
   const lastRound = useLastRound(scene);
   const cursed = scene.heroes.filter((hero) => hero.cursed && !hero.out);
   const endBeat = scene.beat !== null && isEndBeat(scene.beat.kind);
@@ -320,6 +323,16 @@ export function BattleScene({
       <div className="bt-battle-stage" role="status">
         <FoePanel scene={scene} heading={onTop ? drawn : undefined}>
           <div className="bt-battle-lines" data-battle-lines="">
+            {/* DEC-979: the attack coming this round, before the iPads are asked. */}
+            {/* @bt-visual-ignore: the attack stands on the "actions" look */}
+            {attack ? (
+              <div className="bt-battle-attack" data-battle-attack={scene.attack?.kind}>
+                <p data-attack-name="">{attack.name}</p>
+                <p data-attack-consequence="">{attack.consequence}</p>
+              </div>
+            ) : null}
+            {/* @bt-visual-ignore: the first strike is optional copy over the first choice */}
+            {firstStrike ? <p data-first-strike={scene.firstStrike?.by}>{firstStrike}</p> : null}
             {/* @bt-visual-ignore: the last round's line is optional copy over the choice */}
             {scene.stage === "choice" && !scene.beat && lastRound ? (
               <p data-last-round={lastRound.kind}>{lastRound.text}</p>

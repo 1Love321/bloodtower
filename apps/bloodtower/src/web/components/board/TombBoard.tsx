@@ -19,7 +19,12 @@ export const TOMB_COPY = {
     doors === 0
       ? "A cold corridor. No door leads on."
       : `A cold corridor. ${["One door waits", "Two doors wait", "Three doors wait"][doors - 1]}.`,
-  listenHint: "You hear something behind the door.",
+  /** What the listen's own sound is, by asset (DEC-618). It can mislead, and never names what waits. */
+  heard: {
+    "snd.listen-nothing": "You listen at the door. Only the dark, humming.",
+    "snd.listen-trap": "You listen at the door. A breath of wind, where no wind should be.",
+    "snd.listen-battle": "You listen at the door. Something shifts its weight.",
+  },
   trap: "A trap.",
   battle: "Something wakes in the dark.",
   exit: "The Exit is open.",
@@ -56,13 +61,18 @@ export const TOMB_COPY = {
   hitPoints: (hp: { hp: number; max: number } | null) => (hp ? `${hp.hp}/${hp.max} HP` : null),
 } as const;
 
-type TombWords = { title: string; exit: string };
+type TombWords = { title: string; exit: string; descent?: string; threshold?: string };
 
 /** A pack's own words for its Tomb, by quest id (Copy rows `pack.board.*`). */
 const SKINS: Record<string, TombWords> = {
   barrow: {
     title: "The barrow.",
     exit: "The way out is open.",
+    threshold:
+      "A sealed door, with the shield's missing crest on it. Behind it, something stands up.",
+    // The Barrow's own opening (research/stories/ruined-keep/script.md).
+    descent:
+      "The keep's gate hangs open. Steps go down under it, and the air that comes up is cold.",
   },
 };
 
@@ -265,25 +275,51 @@ function Trap({ trap }: { trap: NonNullable<TombScene["trap"]> }) {
   );
 }
 
+/** The way down is told in the first room, until the party looks past it: the first time in only. */
+const descentLine = (tomb: TombScene): string | undefined =>
+  tomb.roomsFound === 1 && !tomb.heard ? tombWords(tomb.questId).descent : undefined;
+
 /** What the room in front of the group shows (DEC-584, DEC-592), filling the frame. */
 function TombView({ tomb, battle }: { tomb: TombScene; battle: ReactNode }) {
+  const descent = tomb.view === "corridors" ? descentLine(tomb) : undefined;
   return (
-    <div className="bt-tomb-view" data-view={tomb.view}>
+    <div
+      className="bt-tomb-view"
+      data-view={tomb.view}
+      data-descent={descent === undefined ? undefined : ""}
+    >
       {tomb.view === "corridors" ? (
         <>
           <Corridors tomb={tomb} />
           {tomb.heard ? (
             <div className="bt-tomb-words">
-              <p data-tomb-line="listen-hint">{TOMB_COPY.listenHint}</p>
+              <p data-tomb-line="listen-hint">{TOMB_COPY.heard[tomb.heard.sound]}</p>
+            </div>
+          ) : descent ? (
+            <div className="bt-tomb-words" role="status">
+              <p data-tomb-line="descent">{descent}</p>
             </div>
           ) : null}
         </>
       ) : null}
       {tomb.view === "threshold" ? (
-        <TombPicture assetId="painting.keep-sealed-door" className="bt-tomb-still" />
+        <>
+          <TombPicture assetId="painting.keep-sealed-door" className="bt-tomb-still" />
+          {tombWords(tomb.questId).threshold ? (
+            <div className="bt-tomb-words" role="status">
+              <p data-tomb-line="threshold">{tombWords(tomb.questId).threshold}</p>
+            </div>
+          ) : null}
+        </>
       ) : null}
       {tomb.view === "trap" && tomb.trap ? <Trap trap={tomb.trap} /> : null}
-      {tomb.view === "battle" ? battle : null}
+      {/* The foe comes out of the crypt's own dark, not out of the country it is painted in. */}
+      {tomb.view === "battle" ? (
+        <>
+          <ScenePainting file={EXIT_PAINTING} code={TOMB_PICTURE} grade="crypt" />
+          {battle}
+        </>
+      ) : null}
       {tomb.view === "signet" && tomb.signet ? (
         <>
           <ScenePainting file={EXIT_PAINTING} code={TOMB_PICTURE} grade="dark" />
@@ -318,7 +354,12 @@ function TombState({ tomb }: { tomb: TombScene }) {
         {tombWords(tomb.questId).title}{" "}
         <span className="bt-tomb-rooms">{TOMB_COPY.rooms(tomb.roomsFound)}</span>
       </span>{" "}
-      <span data-undead-advantage={tomb.advantage}>{TOMB_COPY.undead(tomb.advantage)}</span>
+      <span
+        className={tomb.advantage === 0 ? "bt-visually-hidden" : undefined}
+        data-undead-advantage={tomb.advantage}
+      >
+        {TOMB_COPY.undead(tomb.advantage)}
+      </span>
       {tomb.view === "corridors" ? (
         <>
           {" "}

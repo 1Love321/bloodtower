@@ -8,6 +8,7 @@ import {
   type PieceCheckView,
 } from "bloodtower-protocols";
 import { Fragment, useState } from "react";
+import { leadAt } from "../../lib/questLeads.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { VOLUME_LINE } from "../../lib/volumeTest.ts";
 import type { WakeStatus } from "../../lib/wakeLock.ts";
@@ -1106,6 +1107,11 @@ export function CoreDeviceScreen({
   const towerRoll = body.find((action) => action.promptId.startsWith("tower-spin-"));
   const renderAction = (action: OfferedAction) => {
     const icon = action.actionId === "walk" ? "" : iconFor(action.actionId);
+    // #1192: a space with a quest on it says which, on the way there and at its door.
+    const lead =
+      action.actionId === "walk" || action.actionId === "enter"
+        ? leadAt(view.table?.leads, action.actionId === "walk" ? action.label : acting?.spaceName)
+        : null;
     const connectChoice = body.some((row) => row.actionId === "play-without-tower");
     const primary = connectChoice
       ? action.actionId === "tower-connect"
@@ -1130,6 +1136,11 @@ export function CoreDeviceScreen({
           </span>
         ) : null}
         {action.label}
+        {lead ? (
+          <span className="bt-lead-name" data-lead={lead.questId}>
+            {lead.name}
+          </span>
+        ) : null}
       </button>
     );
   };
@@ -1610,6 +1621,7 @@ export function CoreDeviceScreen({
             {view.screen === "play" && view.table?.building ? (
               <PlaceMenu
                 building={view.table.building}
+                lead={leadAt(view.table.leads, acting?.spaceName)?.name}
                 heldHeroIds={view.heroes.map((hero) => hero.id)}
                 live={live}
                 offered={view.actions.some(

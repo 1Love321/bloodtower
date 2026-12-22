@@ -182,7 +182,7 @@ export function CoreStoryBoard({
     ? [hint?.text ?? ""]
     : offers.length === 2
       ? [`Which would serve us better — ${offers.join(" or ")}?`]
-      : visibleQuest?.questId === "herald"
+      : visibleQuest
         ? []
         : prologue && momentId !== "grey-stair.03"
           ? [prologue]
@@ -463,6 +463,7 @@ export function CoreStoryBoard({
         {visibleQuest ? (
           <QuestScene
             quest={visibleQuest}
+            roadClear={!table?.leads?.some((lead) => lead.questId === "ambush")}
             holdMs={table?.building?.holdMs}
             volume={voiceVolume}
             onLineEnd={onNarrationEnd}

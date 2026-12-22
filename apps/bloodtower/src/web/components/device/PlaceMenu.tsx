@@ -1,5 +1,6 @@
 import type { DeviceView } from "bloodtower-protocols";
 import { questItemName } from "../../../engine/views/questItems.ts";
+import { questPrompt } from "../../lib/questLeads.ts";
 import { FightHeading } from "./TowerMark.tsx";
 
 type BuildingPanel = NonNullable<NonNullable<DeviceView["table"]>["building"]>;
@@ -12,7 +13,12 @@ type QuestOption = NonNullable<NonNullable<BuildingPanel["quest"]>["options"]>[n
 
 /** Copy table, C3/14 (Loremaster 2026-11-12): the iPad's quest lines. */
 export const QUEST_PAD_COPY = {
-  prompt: "Will you help?",
+  /** #1192: what a choice costs or gives beyond gold and items, by quest and option (DEC-838). */
+  outcome: {
+    "shrine/leave-the-shrine": "Everyone here heals fully. You leave without the blade.",
+    "lock/walk-away": "Ends your turn. The gate waits.",
+    "last-stand/rally-the-guard": "Ends your turn. They hold the field.",
+  } as Record<string, string>,
   needs: (item: string) => `Needs ${item}`,
   use: (item: string) => `Use ${item}`,
   cost: (n: number) => `cost: ${n} gold`,
@@ -76,6 +82,8 @@ const offersFight = (quest: BuildingPanel["quest"] | null): boolean =>
 
 type Props = {
   building: BuildingPanel;
+  /** The quest waiting on this space, by name (#1192), or null. */
+  lead?: string | null;
   /** Hero ids this iPad holds. Only the acting group's iPads get the buttons (UI-043). */
   heldHeroIds: string[];
   live: boolean;
@@ -90,7 +98,7 @@ type Props = {
  * are buttons here and the words of each result are on the Story board (SCR-014); a result with no
  * Next moves on by itself (EV-15), so the iPad shows only that line and "Moves on by itself.".
  */
-export function PlaceMenu({ building, heldHeroIds, live, offered, onAct }: Props) {
+export function PlaceMenu({ building, lead = null, heldHeroIds, live, offered, onAct }: Props) {
   const mine =
     building.heroIds.some((id) => heldHeroIds.includes(id)) ||
     (heldHeroIds.length === 0 && offered);
@@ -115,7 +123,7 @@ export function PlaceMenu({ building, heldHeroIds, live, offered, onAct }: Props
       ? [...building.options].sort((a, b) => heroOf(a.promptId).localeCompare(heroOf(b.promptId)))
       : building.options;
   const stepLabel = questStepLabel(quest);
-  const prompt = quest?.phase === "choose" ? QUEST_PAD_COPY.prompt : building.prompt;
+  const prompt = quest?.phase === "choose" ? questPrompt(quest.questId) : building.prompt;
   return (
     <section
       className="bt-place-menu mt-4"
@@ -179,6 +187,10 @@ export function PlaceMenu({ building, heldHeroIds, live, offered, onAct }: Props
               !(row.cost.purse !== null && row.cost.purse < row.cost.amount);
             const cost = row && !paidToll ? questCostLine(row) : null;
             const gain = row && !fighting ? questGainLine(row) : null;
+            const outcome = row
+              ? QUEST_PAD_COPY.outcome[`${quest?.questId}/${row.optionId}`]
+              : null;
+            const names = lead && !quest && option.label === "Quest" ? lead : null;
             const itemLine = row?.needsItem
               ? row.held
                 ? QUEST_PAD_COPY.use(questItemName(row.needsItem))
@@ -200,6 +212,11 @@ export function PlaceMenu({ building, heldHeroIds, live, offered, onAct }: Props
               >
                 <span className="flex flex-col items-center">
                   <span data-building-label="">{option.label}</span>
+                  {names ? (
+                    <span className="block text-sm" data-building-lead="">
+                      {names}
+                    </span>
+                  ) : null}
                   {option.detail ? (
                     <span className="block text-sm text-[var(--bt-muted)]" data-building-cost="">
                       {option.detail}
@@ -213,6 +230,11 @@ export function PlaceMenu({ building, heldHeroIds, live, offered, onAct }: Props
                   {cost ? (
                     <span className="block text-sm text-[var(--bt-muted)]" data-quest-cost="">
                       {cost}
+                    </span>
+                  ) : null}
+                  {outcome ? (
+                    <span className="block text-sm text-[var(--bt-muted)]" data-quest-outcome="">
+                      {outcome}
                     </span>
                   ) : null}
                   {gain ? (

@@ -3,6 +3,7 @@ import type { BoardView } from "bloodtower-protocols";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { questPrompt } from "../../lib/questLeads.ts";
 import { QuestScene, questWords } from "./QuestScene.tsx";
 
 type Quest = NonNullable<NonNullable<NonNullable<BoardView["table"]>["building"]>["quest"]>;
@@ -30,7 +31,7 @@ describe("#825 the quest scene's pictures", () => {
     const html = render({ ...base, questId });
     expect(html).toMatch(new RegExp(`<img[^>]* src="[^"]*/packs/test/assets/${asset}\\.webp"`));
     expect(html).not.toContain("PLACEHOLDER");
-    expect(html).toContain("Will you help?");
+    expect(html).toContain(questPrompt(questId));
   });
 
   it.each([

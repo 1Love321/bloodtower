@@ -30,10 +30,25 @@ const TERRAIN_PAINTINGS: Record<string, Painting> = {
 
 const OPEN_ROAD: Painting = { file: "painting.ch1-the-roads.webp" };
 
-/** What the TV shows behind a group: the building it stands at, else its terrain. */
+/**
+ * #1192: the story's own painting of a place, while its quest waits there. Only where the quest is
+ * the place itself: the Ambush's shows the raiders, who have not stepped out yet.
+ */
+const QUEST_GROUND: Record<string, string> = {
+  barrow: "painting.ch2-the-keep.webp",
+  shrine: "painting.quest-shrine.webp",
+  lock: "painting.keep-sealed-door.webp",
+  "last-stand": "painting.quest-last-stand.webp",
+};
+
+/** What the TV shows behind a group: its quest's place, else its building, else its terrain. */
 export const travelPainting = (
   group: Pick<TravelGroup, "spaceId" | "building" | "fallen">,
+  leads: Table["leads"] = undefined,
 ): Painting => {
+  const quest = leads?.find((lead) => lead.spaceId === group.spaceId);
+  const ground = quest && !group.fallen ? QUEST_GROUND[quest.questId] : undefined;
+  if (ground) return { file: ground };
   if (group.building) {
     const file = placeStillFile(`place.${group.building}`);
     return group.fallen ? { file, grade: "fallen" } : { file };

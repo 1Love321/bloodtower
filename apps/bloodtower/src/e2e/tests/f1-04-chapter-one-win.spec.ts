@@ -200,7 +200,9 @@ test.describe("F1/04 chapter 1 won through Enter on the wild marker", { tag: "@i
       // Muted Forest: the wild marker holds the Ambush.
       await walkToEnter(pad, FOREST, waitClock);
       // The label is "Enter"; the button carries a leading icon glyph in its text.
-      await expect(pad.locator('button[data-action-id="enter"]').first()).toHaveText(/Enter$/);
+      await expect(pad.locator('button[data-action-id="enter"]').first()).toHaveText(
+        /Enter\s*The Ambush$/,
+      );
       await actByAction(pad, "enter");
       await expect(deviceMain(pad).locator("section[data-building]")).toBeVisible({
         timeout: 20_000,

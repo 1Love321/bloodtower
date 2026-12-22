@@ -1,4 +1,5 @@
 import type { BoardView } from "bloodtower-protocols";
+import { leadDistance, signOnTheRoad } from "../../lib/questLeads.ts";
 import { followedGroup, movesText, terrainOf, travelPainting } from "../../lib/travelScene.ts";
 import { joinNames } from "./FoePanel.tsx";
 import { ScenePainting } from "./ScenePainting.tsx";
@@ -43,11 +44,12 @@ export function TravelScene({
       </div>
     ) : null;
   }
-  const { file, grade } = travelPainting(group);
+  const { file, grade } = travelPainting(group, table.leads);
   const terrain = terrainOf(group.spaceId);
   const light = table.phase ? LIGHT[table.phase] : undefined;
   const moves = movesText(table.movesLeft);
   const names = joinNames(group.heroes?.map((hero) => hero.heroName) ?? [group.heroName]);
+  const sign = plate ? signOnTheRoad(table.leads) : null;
   const where = [
     group.kingdomLabel,
     ...(group.building
@@ -56,6 +58,8 @@ export function TravelScene({
         ? [terrain]
         : []),
   ].map(capital);
+  const leads = plate ? (table.leads ?? []).slice(0, 3) : [];
+  const foes = plate ? (table.standingFoes ?? []).slice(0, 2) : [];
   return (
     <div
       className="bt-travel"
@@ -65,6 +69,32 @@ export function TravelScene({
       data-plate={plate ? "" : undefined}
     >
       <ScenePainting file={file} code={TRAVEL_PAINTING} grade={grade} />
+      {/* @bt-visual-ignore: the quests on the Board are optional copy on the travelling look */}
+      {leads.length + foes.length > 0 ? (
+        <ul className="bt-list bt-travel-leads" data-travel-leads="" aria-label="On the Board">
+          {leads.map((lead) => (
+            <li
+              key={lead.questId}
+              data-lead={lead.questId}
+              data-lead-spaces={lead.spaces ?? "unavailable"}
+              data-lead-here={lead.spaces === 0 ? "" : undefined}
+            >
+              <b>{lead.name}</b>
+              <span>
+                {lead.spaceName}, {lead.kingdomLabel} · {leadDistance(lead.spaces)}
+              </span>
+            </li>
+          ))}
+          {foes.map((foe) => (
+            <li key={`${foe.foeId}-${foe.spaceId}-${foe.level}`} data-road-foe={foe.foeId}>
+              <b>{foe.name}</b>
+              <span>
+                {foe.spaceName} · level {foe.level}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {plate ? (
         <div className="bt-travel-plate" data-travel-plate="">
           <div className="bt-travel-where">
@@ -74,6 +104,12 @@ export function TravelScene({
             <p className="bt-travel-name" data-travel-place="">
               {group.spaceName}
             </p>
+            {/* @bt-visual-ignore: a quest's sign is optional copy on the plate */}
+            {sign ? (
+              <p className="bt-travel-sign" data-travel-sign={sign.at} data-sign-of={sign.questId}>
+                {sign.text}
+              </p>
+            ) : null}
             {table.waitingFor ? (
               <WaitingLine text={table.waitingFor} />
             ) : (

@@ -74,13 +74,21 @@ function GroupsCardPanel({ card }: { card: GroupsCard }) {
 /** `foes` is false in a battle: the foe on the TV is the one that counts, and the strip is short. */
 export function DayBandExtras({ table, foes = true }: { table: Table; foes?: boolean }) {
   const left = table.daysLeft;
+  const standing = foes ? (table.standingFoes ?? []) : [];
   return (
     <>
       <span data-days-left={left ?? "unavailable"}>
         {left == null ? "days left unavailable" : `${left} days left`}
       </span>
-      {(foes ? (table.standingFoes ?? []) : []).map((foe) => (
+      {/* The strip counts them, so the chapter keeps its name; the road says which and where. */}
+      {standing.length > 0 ? (
+        <span data-standing-foes={standing.length}>
+          {standing.length} {standing.length === 1 ? "foe" : "foes"} loose
+        </span>
+      ) : null}
+      {standing.map((foe) => (
         <span
+          className="bt-visually-hidden"
           // The foe, and where it stands: one foe may be left on two spaces, and two on one space,
           // one per level (a disaster's beside an earlier one).
           key={`${foe.foeId}-${foe.spaceId}-${foe.level}`}
