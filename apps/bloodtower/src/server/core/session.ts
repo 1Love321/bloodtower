@@ -401,7 +401,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
 
   /**
    * Marks that the Enter finished, where the evening stands (the session screen or not, how many
-   * games tonight, the focused Pick story door), and that the evening ended. A host restart
+   * games tonight, the focused Pick story door, the kingdom the Tower last faced), and that the evening ended. A host restart
    * reads the latest checkpoint: after the Enter it resumes without one, after Done for tonight
    * it starts a new one.
    */
@@ -409,7 +409,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     const marker = state.sessionEnded
       ? "ended"
       : state.enter === null && state.towerChoice !== "undecided"
-        ? `entered-${state.towerChoice}-${state.games.length}-${state.games.map((game) => `${game.outcome}:${JSON.stringify(game.ratings)}`).join("")}-${isOnOutcome(state.loops.stack) ? "outcome" : state.screen === "session" ? "session" : "game"}-${state.focusStoryId}`
+        ? `entered-${state.towerChoice}-${state.games.length}-${state.games.map((game) => `${game.outcome}:${JSON.stringify(game.ratings)}`).join("")}-${isOnOutcome(state.loops.stack) ? "outcome" : state.screen === "session" ? "session" : "game"}-${state.focusStoryId}-${state.facing.kingdom}`
         : "";
     if (marker === "" || marker === savedMarker) return;
     writeStateCheckpoint();
@@ -1529,6 +1529,8 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
               ? migratedCheck.towerWithout || migratedCheck.towerLinked
               : false,
             towerChoice: playWithout ? "without" : migratedResumed.towerChoice,
+            // Tonight's last answer, to be confirmed again: the replay above would call it known.
+            facing: { ...migratedResumed.facing, confirmed: false },
             games: migratedResumed.games,
             pieceCheck: {
               ...midCheck.pieceCheck,

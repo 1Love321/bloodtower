@@ -102,8 +102,9 @@ export const createBloodtowerTower = (options: TowerHostOptions = {}): Bloodtowe
     const stage = end?.stage;
     if (stage === "confirmed") return "ok";
     const reason = end?.reason?.trim() ?? "";
-    // A drum that did not confirm its turn counts as failed, answered or not.
-    if (capabilityId === "mechanics.rotate-drum") {
+    // A drum that did not confirm its turn counts as failed, answered or not. So does the light a
+    // player is asked to find (#1184): each one changes a light, so the tower owes an answer.
+    if (capabilityId === "mechanics.rotate-drum" || capabilityId === "lighting.set") {
       log.error(
         "tower-command-failed",
         reason ||

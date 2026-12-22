@@ -5,7 +5,7 @@ import { emptyLoopRuntime } from "../../loop/runtime.ts";
 import type { LoopRegistry } from "../../loop/types.ts";
 import type { ViewState } from "../../views/state.ts";
 import type { PlayContent, PlayState } from "../chapter/playState.ts";
-import type { FacingStep, TowerFacing } from "./facing.ts";
+import type { FacingStep, SideLight, TowerFacing } from "./facing.ts";
 import type { ShellStory } from "./pack.ts";
 import {
   DRUM_HOME,
@@ -48,6 +48,8 @@ export type ReconnectState = {
   origin: "pause" | "menu";
   /** The Tower did not light for the facing question. */
   failed?: boolean;
+  /** The last light the facing question asked the Tower for. */
+  light?: SideLight;
 };
 
 /** Where the session Enter is (MEC-039). `null` on the state once the Enter has finished. */
@@ -64,6 +66,8 @@ export type EnterState = {
   step: EnterStep;
   /** The last connect, calibrate or light failed; the step it went back to says so. */
   failed: boolean;
+  /** The last light the facing question asked the Tower for. */
+  light?: SideLight;
 };
 
 /** Tonight's tower choice. It lasts the session (DEC-152). */

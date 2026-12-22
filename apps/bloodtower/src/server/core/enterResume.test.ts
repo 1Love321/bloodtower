@@ -288,7 +288,7 @@ describe("the facing question and the Tower (#1184)", () => {
     tower.failNextLights();
     await pressAs(session, pad, "tower-facing-light", "tower-light-side");
     expect(errors).toEqual(["tower-command-failed: The Tower did not light. Nothing was retried."]);
-    expect(session.state().enter).toEqual({ step: "facing", failed: true });
+    expect(session.state().enter).toMatchObject({ step: "facing", failed: true });
     expect(tower.sent().map((row) => row.type)).toEqual(["connect", "calibrate"]);
 
     await pressAs(session, pad, "tower-facing-light", "tower-light-side");
@@ -300,6 +300,31 @@ describe("the facing question and the Tower (#1184)", () => {
       "tower-command-failed: The Tower's light did not go out. Nothing was retried.",
     );
     expect(tower.sent().map((row) => row.type)).toEqual(["connect", "calibrate", "lights"]);
+  });
+
+  it("a changed answer is the one a restart offers", async () => {
+    const { boot } = harness();
+    const { session, tower } = await boot();
+    const pad = await joinPad(session);
+    await pressAs(session, pad, "base-board-done", "board-set-up");
+    await pressAs(session, pad, "tower-connect", "tower-connect");
+    const answer = async (kingdom: string) => {
+      await pressAs(session, pad, "tower-calibrate", "tower-calibrate");
+      await pressAs(session, pad, "tower-facing-light", "tower-light-side");
+      await pressAs(session, pad, `tower-facing-${kingdom}`, "tower-facing");
+    };
+    await answer("N");
+    tower.loseConnection();
+    session.syncTowerSnapshot();
+    await session.whenIdle();
+    const { pauseSerial } = session.state();
+    await pressAs(session, pad, `pause-${pauseSerial}-reconnect`, "reconnect");
+    await answer("E");
+    expect(session.state().facing).toEqual({ kingdom: "E", confirmed: true });
+
+    const second = await boot();
+    expect(await second.session.resumeSession()).toBe(true);
+    expect(second.session.state().facing).toEqual({ kingdom: "E", confirmed: false });
   });
 
   it("a checkpoint from before the question loads as never answered", () => {

@@ -347,6 +347,33 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     expect(second.session.state().pieceCheck?.confirmed).toEqual(["hero-minis"]);
   });
 
+  it("a restart mid-check offers the kingdom the Tower was last confirmed to face, unconfirmed (#1184)", async () => {
+    const { boot } = harness();
+    const first = await boot();
+    const { act } = await playAndQuitWithSeed(first.session, "");
+    await act("continue-saved-game", "continue");
+    await act(pieceCheckPromptId("hero-minis"), "confirm");
+    expect(first.session.state().facing).toEqual({ kingdom: "N", confirmed: true });
+
+    // The Tower drops and comes back turned: the answer is another kingdom.
+    first.tower.loseConnection();
+    first.session.syncTowerSnapshot();
+    await first.session.whenIdle();
+    expect(first.session.state().facing).toEqual({ kingdom: "N", confirmed: false });
+    await act(pauseReconnectPrompt(first.session.state().pauseSerial), "reconnect");
+    await act("tower-calibrate", "tower-calibrate");
+    await act("tower-facing-light", "tower-light-side");
+    await act("tower-facing-E", "tower-facing");
+    expect(first.session.state().screen).toBe("piece-check");
+    expect(first.session.state().facing).toEqual({ kingdom: "E", confirmed: true });
+
+    const second = await boot();
+    expect(await second.session.resumeSession()).toBe(true);
+    expect(board(second.session).pieceCheck?.stepId).toBe("skulls");
+    expect(second.session.state().facing).toEqual({ kingdom: "E", confirmed: false });
+    expect(second.tower.sent()).toEqual([]);
+  });
+
   it("EV-24: restart on the quest-tokens step resumes there with minis, skulls, foes, and seals confirmed", async () => {
     const { boot } = harness();
     const first = await boot();

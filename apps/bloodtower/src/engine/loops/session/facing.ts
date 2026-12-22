@@ -49,15 +49,21 @@ export const towerSideFacing = (facing: TowerFacing, kingdom: KingdomId): DrumSi
 };
 
 /**
- * Every light on the Tower, named once: the north doorways on, or all of them off. The rest are
+ * How the side is lit. The Tower answers only a write that changes a light (GAP-HW-010), so each
+ * press takes the other one: "Light it again" is then answered, and is easier to find.
+ */
+export type SideLight = "on" | "breathe";
+
+/**
+ * Every light on the Tower, named once: the north doorways lit, or all of them off. The rest are
  * named too, so no light left from play can be taken for the lit side.
  */
-export const sideLights = (lit: boolean): Record<string, unknown> => ({
+export const sideLights = (light: SideLight | "off"): Record<string, unknown> => ({
   doorway: DRUM_SIDES.flatMap((position) =>
     (["top", "middle", "bottom"] as const).map((level) => ({
       position,
       level,
-      style: lit && position === "north" ? "on" : "off",
+      style: position === "north" ? light : "off",
     })),
   ),
   ledge: ["northeast", "southeast", "southwest", "northwest"].map((position) => ({
@@ -71,14 +77,14 @@ export const sideLights = (lit: boolean): Record<string, unknown> => ({
 
 /** Whether a `lighting.set` was the question's own light, and not the one that puts it out. */
 export const lightsASide = (params: Record<string, unknown>): boolean =>
-  JSON.stringify(params) === JSON.stringify(sideLights(true));
+  JSON.stringify(params) !== JSON.stringify(sideLights("off"));
 
-const sendLights = (effects: Effects, lit: boolean): void => {
+const sendLights = (effects: Effects, light: SideLight | "off"): void => {
   effects.push({
     kind: "tower-command",
     v: 1,
     capabilityId: "lighting.set",
-    params: sideLights(lit),
+    params: sideLights(light),
   });
 };
 
@@ -91,9 +97,19 @@ export const facingAt = (state: ShellState): { step: FacingStep; failed: boolean
   return { step: at.step, failed: at.failed ?? false };
 };
 
-const moveTo = (state: ShellState, step: FacingStep, failed = false): void => {
-  if (state.reconnect) state.reconnect = { ...state.reconnect, step, failed };
-  else state.enter = { step, failed };
+/** The last light this question asked the Tower for, whether or not it was answered. */
+const askedLight = (state: ShellState): SideLight | undefined =>
+  (state.reconnect ?? state.enter)?.light;
+
+const moveTo = (
+  state: ShellState,
+  step: FacingStep,
+  failed = false,
+  light = askedLight(state),
+): void => {
+  const at = { step, failed, ...(light ? { light } : {}) };
+  if (state.reconnect) state.reconnect = { ...state.reconnect, ...at };
+  else state.enter = at;
 };
 
 export const askFacing = (state: ShellState): void => moveTo(state, "facing");
@@ -135,8 +151,9 @@ export const pressFacing = (
   const at = facingAt(state);
   if (!at || at.step === "lighting") return "none";
   if (promptId === FACING_LIGHT_PROMPT && actionId === FACING_LIGHT_ACTION) {
-    moveTo(state, "lighting");
-    sendLights(effects, true);
+    const light = askedLight(state) === "on" ? "breathe" : "on";
+    moveTo(state, "lighting", false, light);
+    sendLights(effects, light);
     return "waiting";
   }
   const picked =
@@ -147,16 +164,23 @@ export const pressFacing = (
     at.step === "facing" && promptId === FACING_SAME_PROMPT && actionId === FACING_SAME_ACTION;
   const without = promptId === FACING_WITHOUT && actionId === FACING_WITHOUT;
   if (!picked && !same && !without) return "none";
-  // The answer to the lit side also puts its light out.
-  if (at.step === "facing-pick") sendLights(effects, false);
+  // Every way out of the question puts the lit side out.
+  putOutFacingLight(state, effects);
   if (without) return "without";
   state.facing = { kingdom: picked ?? state.facing.kingdom, confirmed: true };
   return "confirmed";
 };
 
-/** Puts the lit side out when the question ends with no answer (the Menu's Cancel). */
+/**
+ * Puts the side out as the question ends, however it ends. After a light that failed nobody knows
+ * whether the side is lit, and the Tower does not answer a write that changes nothing: all-off is
+ * the command that takes that silence for dark.
+ */
 export const putOutFacingLight = (state: ShellState, effects: Effects): void => {
-  if (facingAt(state)?.step === "facing-pick") sendLights(effects, false);
+  const at = facingAt(state);
+  if (!at || !askedLight(state)) return;
+  if (at.step === "facing-pick") sendLights(effects, "off");
+  else effects.push({ kind: "tower-command", v: 1, capabilityId: "lighting.all-off", params: {} });
 };
 
 /** The Tower lit its side, or did not: then the question is asked again, with nothing retried. */

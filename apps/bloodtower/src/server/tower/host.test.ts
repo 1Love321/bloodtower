@@ -14,6 +14,7 @@ import { type BloodtowerTower, createBloodtowerTower } from "./host.ts";
  */
 const seams = vi.hoisted(() => ({
   write: "pass" as "pass" | "drop" | "throw" | "hang",
+  failConnect: undefined as "not-found" | undefined,
   submits: [] as { commandId: string; capabilityId: string }[],
 }));
 
@@ -22,7 +23,8 @@ vi.mock("@dark-tower/tower/runtime", async (importOriginal) => {
   return {
     ...real,
     createMockTower: (...args: Parameters<typeof real.createMockTower>) => {
-      const mock = real.createMockTower(...args);
+      const [options, ...rest] = args;
+      const mock = real.createMockTower({ ...options, failConnect: seams.failConnect }, ...rest);
       const write = mock.adapter.writeCharacteristic;
       mock.adapter.writeCharacteristic = async (data) => {
         if (seams.write === "throw") throw new Error("The write broke.");
@@ -64,6 +66,7 @@ const logged = () => lines.map(({ level, code, message }) => ({ level, code, mes
 beforeEach(() => {
   vi.useFakeTimers();
   seams.write = "pass";
+  seams.failConnect = undefined;
   seams.submits.length = 0;
   dataDir = mkdtempSync(join(tmpdir(), "bt-tower-host-"));
   log = createHostLogger({ dataDir, mirror: false });
@@ -87,7 +90,30 @@ describe("tower host command outcomes", () => {
     expect(lines.filter((line) => line.level === "error")).toEqual([]);
   });
 
-  it("reports a connect and a calibrate the tower never finishes as failed, with why (#1184)", async () => {
+  it("reports a connect that finds no tower as failed, with why (#1184)", async () => {
+    await settled(tower.close());
+    seams.failConnect = "not-found";
+    tower = createBloodtowerTower({ mock: true });
+    expect(await run("tower.connect")).toBe("failed");
+    expect(tower.snapshot().connection).not.toBe("connected");
+    expect(lines.at(-1)).toMatchObject({ level: "error", code: "tower-command-failed" });
+    expect(lines.at(-1)?.message).not.toBe("");
+  });
+
+  it("reports a side the tower never says it lit as failed, once (#1184)", async () => {
+    await connect();
+    expect(await run("tower.calibrate")).toBe("ok");
+    seams.write = "drop";
+    expect(await run("lighting.set", sideLights("on"))).toBe("failed");
+    expect(logged()).toMatchObject([{ level: "error", code: "tower-command-failed" }]);
+    expect(seams.submits).toHaveLength(1);
+    // The next press is a change whatever the tower did, and leaving turns it dark.
+    seams.write = "pass";
+    expect(await run("lighting.set", sideLights("breathe"))).toBe("ok");
+    expect(await run("lighting.all-off")).toBe("ok");
+  });
+
+  it("reports a calibrate the tower never finishes as failed, with why (#1184)", async () => {
     // Not connected: the session keeps the reason in its status and does not throw.
     expect(await run("tower.calibrate")).toBe("failed");
     expect(tower.snapshot().calibrated).not.toEqual({ state: "known", calibrated: true });
@@ -106,10 +132,15 @@ describe("tower host command outcomes", () => {
   it("calibrates, and takes the light that shows one side (#1184)", async () => {
     await connect();
     expect(await run("tower.calibrate")).toBe("ok");
-    expect(await run("lighting.set", sideLights(true))).toBe("ok");
-    expect(await run("lighting.set", sideLights(false))).toBe("ok");
+    expect(await run("lighting.set", sideLights("on"))).toBe("ok");
+    expect(await run("lighting.set", sideLights("breathe"))).toBe("ok");
+    expect(await run("lighting.set", sideLights("off"))).toBe("ok");
     expect(lines.filter((line) => line.level === "error")).toEqual([]);
-    expect(seams.submits.map((row) => row.capabilityId)).toEqual(["lighting.set", "lighting.set"]);
+    expect(seams.submits.map((row) => row.capabilityId)).toEqual([
+      "lighting.set",
+      "lighting.set",
+      "lighting.set",
+    ]);
   });
 
   it("reports a rejected light sequence as failed and logs why", async () => {

@@ -106,7 +106,7 @@ describe("which way the Tower stands (#1184, MEC-017)", () => {
     expect(offers(state)).toEqual(["Light one side"]);
 
     const lit = run(state, LIGHT);
-    expect(lit.lights).toEqual([sideLights(true)]);
+    expect(lit.lights).toEqual([sideLights("on")]);
     expect(lit.state.enter?.step).toBe("lighting");
     expect(offers(lit.state)).toEqual([]);
   });
@@ -121,7 +121,7 @@ describe("which way the Tower stands (#1184, MEC-017)", () => {
     expect(done.state.enter).toBeNull();
     expect(done.state.towerChoice).toBe("connect");
     expect(done.state.facing).toEqual({ kingdom, confirmed: true });
-    expect(done.lights).toEqual([sideLights(true), sideLights(false)]);
+    expect(done.lights).toEqual([sideLights("on"), sideLights("off")]);
     for (const [asks, side] of Object.entries(sides)) {
       expect(towerSideFacing(done.state.facing, asks as keyof typeof sides)).toBe(side);
     }
@@ -147,7 +147,7 @@ describe("which way the Tower stands (#1184, MEC-017)", () => {
   it("a light that fails is asked again, with nothing retried", () => {
     const failed = run(asked(), LIGHT, result("lighting.set", false));
     expect(failed.lights).toHaveLength(1);
-    expect(failed.state.enter).toEqual({ step: "facing", failed: true });
+    expect(failed.state.enter).toMatchObject({ step: "facing", failed: true });
     expect(facingLine(failed.state)).toContain("The Tower did not light.");
     expect(offers(failed.state)).toEqual(["Light one side"]);
   });
@@ -158,7 +158,42 @@ describe("which way the Tower stands (#1184, MEC-017)", () => {
     expect(done.state.enter).toBeNull();
     expect(done.state.towerChoice).toBe("without");
     expect(done.state.facing.confirmed).toBe(false);
-    expect(done.lights.at(-1)).toEqual(sideLights(false));
+    expect(done.lights.at(-1)).toEqual(sideLights("off"));
+  });
+
+  it("each light is a change the Tower answers: Light it again lights it the other way", () => {
+    const lit = result("lighting.set");
+    const thrice = run(asked(), LIGHT, lit, LIGHT, result("lighting.set", false), LIGHT, lit);
+    expect(thrice.lights).toEqual([sideLights("on"), sideLights("breathe"), sideLights("on")]);
+    expect(sideLights("breathe")).not.toEqual(sideLights("on"));
+    expect(thrice.state.enter?.step).toBe("facing-pick");
+  });
+
+  it("every way out after a light that failed turns the Tower dark, whatever it did", () => {
+    const failed = [LIGHT, result("lighting.set", false)];
+    const relit = [LIGHT, result("lighting.set"), ...failed];
+    const without = press("play-without-tower", "play-without-tower");
+    const cancel = press("reconnect-cancel", "reconnect-cancel");
+    const { reconnect, ...rest } = askedAgain();
+    if (!reconnect) throw new Error("no reconnect");
+    const menu: ShellState = { ...rest, reconnect: { ...reconnect, origin: "menu" } };
+    for (const lights of [failed, relit]) {
+      for (const [state, leave] of [
+        [asked(), without],
+        [askedAgain(), SAME],
+        [askedAgain(), without],
+        [menu, cancel],
+      ] as const) {
+        const { commands } = run(state, ...lights, leave);
+        expect(commands.at(-1)).toBe("lighting.all-off");
+        expect(commands.filter((id) => id === "lighting.all-off")).toHaveLength(1);
+      }
+    }
+  });
+
+  it("a question that lit nothing puts nothing out", () => {
+    expect(run(asked(), press("play-without-tower", "play-without-tower")).commands).toEqual([]);
+    expect(run(askedAgain(), SAME).commands).toEqual([]);
   });
 
   it("a link lost while it asks goes back to the tower choice", () => {
@@ -208,7 +243,7 @@ describe("which way the Tower stands (#1184, MEC-017)", () => {
     const menu: ShellState = { ...state, reconnect: { ...state.reconnect, origin: "menu" } };
     const lit = run(menu, LIGHT, result("lighting.set"));
     const cancelled = run(lit.state, press("reconnect-cancel", "reconnect-cancel"));
-    expect(cancelled.lights).toEqual([sideLights(false)]);
+    expect(cancelled.lights).toEqual([sideLights("off")]);
     expect(cancelled.state.reconnect).toBeNull();
     expect(cancelled.state.facing.confirmed).toBe(false);
   });
