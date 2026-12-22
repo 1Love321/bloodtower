@@ -1,6 +1,6 @@
 # Review guide
 
-These are the passes a Bloodtower reviewer runs: Full and Low reviews by a non-author coding agent (AGENTS.md, "Who does what"), and the `adversary-bugs` instructions a reviewer may follow. A reviewer reads and reports. It never edits or pushes.
+These are the passes a Bloodtower reviewer runs: Full and Low reviews by a non-author coding agent (AGENTS.md, "Who does what"). A reviewer reads and reports. It never edits or pushes.
 
 The reviews have different jobs:
 
@@ -54,6 +54,6 @@ Follow-ups:
 
 - Write `Blockers: none` when there are none. `REQUEST_CHANGES` only when the Blockers list isn't empty.
 - Nits go under Non-blocking, at most 5, most useful first; none in a Low review. Spec holes for Bob or Gamewright go there too.
-- Keep it to about 1,500 characters, and say what was not reviewed, and why. [.agents/roles/adversary-bugs.md](.agents/roles/adversary-bugs.md), "Post on the PR", has the rest of the format.
+- Keep it to about 1,500 characters, and say what was not reviewed, and why. [.agents/roles/reviewer.md](.agents/roles/reviewer.md) and [.agents/skills/review/reviewer.md](.agents/skills/review/reviewer.md) have the rest of the format.
 
 Older PRs end their reviews with `Blocking: none` or `Blocking: <count>`. That line is retired: a PR merges when CI is green and every review the matrix requires is APPROVE on the same head, for plan PRs and for any other PR. Bob merges `merge:bob` PRs; the merge-policy workflow merges `merge:auto` and `merge:trial` PRs.

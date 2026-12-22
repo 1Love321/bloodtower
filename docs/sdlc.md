@@ -106,12 +106,7 @@ REVIEW.md                       # review passes: bugs, physical-action safety, s
 .agents/hooks/*.mjs, format.sh  # shared guards (incl. pr-body-guard), Antigravity adapters (run-guards, protect-env, format), and guards.test.mjs + hooks.test.mjs run by pnpm check
 .claude/settings.json           # Claude Code hooks (run from .agents/hooks/) + permissions
 .claude/skills, .claude/agents  # relative symlinks to .agents/skills and .agents/roles
-.agents/roles/verifier.md      # retired for bt-build: do not launch. Feature evals are the named tests in eval.md. The file stays for history.
-.agents/roles/adversary-bugs.md  # optional instructions a Review B reviewer may follow: adversarial PR review, all REVIEW.md passes; fix-check in rounds 2-3 (model: sonnet)
-.agents/roles/adversary-prd.md   # optional extra check when a step claims PRD/AT/SC ids: checks them against the diff (model: haiku)
-.agents/roles/developer.md     # builds one plan step in its own worktree with tests, pushes, opens the PR (model: sonnet; Opus only when the step says `Model: opus`)
-.agents/roles/coordinator.md   # runs one approved batch of an older app plan (not a `Plan:` milestone): worktrees, developers, the reviews AGENTS.md requires, PRs reported ready to merge, in order; stops at Bob's gates (model: sonnet)
-.agents/roles/requirement-review.md  # reviews one step's requirements before build: conflicts, gaps, untestable criteria, open rulings, out-of-scope Touches (model: sonnet)
+.agents/roles/reviewer.md       # Forgekit-managed independent reviewer role (reads REVIEW.md and review skill brief)
 .agents/skills/new-app/SKILL.md            # scaffold apps/<name>/ with README, intent, tier
 .agents/skills/bugfix/SKILL.md             # failing test first
 .agents/skills/plan-write/SKILL.md         # forgekit: turn an idea or spec into a `Plan:` milestone of issues
