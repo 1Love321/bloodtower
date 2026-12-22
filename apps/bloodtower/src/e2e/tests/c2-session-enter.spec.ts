@@ -242,6 +242,8 @@ test("a failed connect or calibrate asks again; nothing physical happens without
       .poll(() => bodyLabels(pad.page))
       .toEqual([...answers, "Light it again", "Play without Tower"]);
     await expect(boardMain(board.page)).toContainText("Which kingdom does it face?");
+    await expect(boardMain(board.page)).toContainText("Waiting for an iPad to name the kingdom.");
+    await expect(pad.page.locator("[data-error-code]")).toHaveCount(0);
     expect(tower.sent().at(-1)).toEqual({ type: "lights", sides: ["north"] });
     await shot(board.page, "tower-facing-board", testInfo);
     await shot(pad.page, "tower-facing-ipad", testInfo);
@@ -699,7 +701,9 @@ test("connect track: a volume plays Dungeon Complete on the tower only on its pr
     contexts.push(pad.context);
     await enterWithTowerKeepSound(pad.page);
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "pick-story");
-    await holdsFor(3000, () => expect(sentTypes(tower)).toEqual(["connect", "calibrate"]));
+    // The two lights are the facing question's own presses (#1184).
+    const entered = ["connect", "calibrate", "lights", "lights"];
+    await holdsFor(3000, () => expect(sentTypes(tower)).toEqual(entered));
 
     const keep = pad.page.locator('button[data-prompt-id="volume-keep"]');
     await expect(keep).toBeDisabled();

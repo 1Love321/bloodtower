@@ -21,6 +21,7 @@ import {
   type SessionClient,
   sessionUrl,
 } from "../../lib/session";
+import { asksKingdom } from "../../lib/startupBoard.ts";
 import {
   releaseScreenWakeLock,
   requestScreenWakeLock,
@@ -142,6 +143,7 @@ export function LiveDevice() {
   const client = useRef<SessionClient | null>(null);
   const deviceIdRef = useRef<string | null>(null);
   const screenRef = useRef(state.screen);
+  const litRef = useRef(false);
   const hold = useRef<ScreenWakeSentinel | null>(null);
   const left = useRef(false);
   const mounted = useRef(true);
@@ -290,7 +292,10 @@ export function LiveDevice() {
       },
       onBoardView: () => undefined,
       onDeviceView: (next) => {
-        if (screenRef.current !== next.screen) setBanner(null);
+        // The Tower lit on another press, on the same screen: its last failure is over (#1184).
+        const lit = asksKingdom(next);
+        if (screenRef.current !== next.screen || (lit && !litRef.current)) setBanner(null);
+        litRef.current = lit;
         setState(next);
         setFresh(true);
       },

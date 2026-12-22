@@ -5,6 +5,7 @@ import { joinWarning } from "../../lib/boardView";
 import { JoinQr } from "../../lib/qr";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import {
+  asksFacing,
   baseBoardSteps,
   CORNER_QR_SCREENS,
   claimAsk,
@@ -240,14 +241,10 @@ function TowerChoicePanel({ view }: { view: BoardView }) {
   );
 }
 
-/** The facing question waits for people, so nothing on the TV reads as progress (#1184). */
-const asksFacing = (view: BoardView): boolean =>
-  view.actions.some((action) => action.open && action.promptId.startsWith("tower-facing-"));
-
 function TowerWakePanel({ view }: { view: BoardView }) {
   return (
     <div data-startup-panel="tower-wake">
-      <p className="bt-kicker">Optional</p>
+      <p className="bt-kicker">{asksFacing(view) ? "On the Board" : "Optional"}</p>
       <h1 className="bt-startup-title">The tower</h1>
       <p className="bt-startup-cue" data-tower-progress="">
         {publicLine(view)}
