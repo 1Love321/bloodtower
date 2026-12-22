@@ -1027,7 +1027,7 @@
 @keyframes bt-descend {
   0% {
     filter: brightness(0);
-    transform: scale(1.18) translateY(-6%);
+    transform: scale(0.88);
   }
   35% {
     filter: brightness(0.1);
