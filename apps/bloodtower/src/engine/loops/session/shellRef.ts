@@ -1,5 +1,6 @@
 import type { PromptSlot } from "../../loop/runtime.ts";
 import { bindPlayState } from "../chapter/playState.ts";
+import { facingOffers } from "./facing.ts";
 import { isChoosing } from "./screens.ts";
 import type { ShellState } from "./state.ts";
 
@@ -118,7 +119,7 @@ export const ensurePauseOffers = (state: ShellState): void => {
   if (!isChoosing(state.pause.returnTo)) offer(`pause-${serial}-quit`, "quit-story");
 };
 
-/** The tower check a Reconnect runs asks for one press: Calibrate (MEC-018, as C1 built it). */
+/** A Reconnect's presses: Calibrate (MEC-018), then the facing question (MEC-017). */
 export const ensureReconnectOffers = (state: ShellState): void => {
   const running = state.reconnect;
   if (!running) return;
@@ -128,8 +129,10 @@ export const ensureReconnectOffers = (state: ShellState): void => {
     }
   };
   if (running.step === "calibrate") offer("tower-calibrate", "tower-calibrate");
+  for (const row of facingOffers(state)) offer(row.promptId, row.actionId);
   // Only the Menu's Reconnect can be cancelled; the pause's has no body button (EV-13).
-  if (running.origin === "menu" && running.step !== "calibrating") {
+  const busy = running.step === "calibrating" || running.step === "lighting";
+  if (running.origin === "menu" && !busy) {
     offer("reconnect-cancel", "reconnect-cancel");
   }
 };

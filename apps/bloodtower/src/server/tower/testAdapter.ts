@@ -1,3 +1,4 @@
+import { lightsParamsSchema } from "@dark-tower/tower";
 import type { TowerSnapshot as ShellTowerSnapshot } from "../../engine/loops/session/tower.ts";
 import type { BloodtowerTower } from "./host.ts";
 import type { MockTower } from "./mock.ts";
@@ -50,6 +51,21 @@ export const bloodtowerTowerFromMock = (mock: MockTower): BloodtowerTower => ({
       );
       if (taken === "failed") {
         log.error("tower-command-failed", "Tower command lighting.sequence failed.");
+        return "failed";
+      }
+      return "ok";
+    }
+    if (capabilityId === "lighting.set") {
+      // The real command's own check, so a bad request cannot pass here and fail on a Tower.
+      const parsed = lightsParamsSchema.safeParse(params);
+      const lit = parsed.success
+        ? (parsed.data.doorway ?? []).filter((light) => light.style !== "off")
+        : [];
+      const taken = parsed.success
+        ? await mock.setLights([...new Set(lit.map((light) => light.position))])
+        : "failed";
+      if (taken === "failed") {
+        log.error("tower-command-failed", "Tower command lighting.set failed.");
         return "failed";
       }
       return "ok";

@@ -155,6 +155,8 @@ const realGame = async (seed: string, options: { tower?: boolean } = {}): Promis
   if (options.tower) {
     await game.act("tower-connect", "tower-connect");
     await game.act("tower-calibrate", "tower-calibrate");
+    await game.act("tower-facing-light", "tower-light-side");
+    await game.act("tower-facing-N", "tower-facing");
     await game.act("volume-1", "volume-play");
     await game.act("volume-keep", "volume-keep");
   } else {

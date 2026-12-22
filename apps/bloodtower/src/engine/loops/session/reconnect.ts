@@ -1,6 +1,7 @@
 import type { EngineEffect } from "../../effects.ts";
 import type { GameLocal } from "../game/loop.ts";
 import type { ShellEffect } from "./effects.ts";
+import { forgetFacing } from "./facing.ts";
 import { dropTowerStepsFromPieceCheck } from "./pieceCheck.ts";
 import { reofferLoopPrompts } from "./reoffer.ts";
 import { CHOOSING_SCREENS } from "./screens.ts";
@@ -57,6 +58,7 @@ export const goOnWithout = (state: ShellState): void => {
   state.towerWithout = true;
   state.towerLinked = false;
   state.towerChoice = "without";
+  forgetFacing(state);
   if (state.pause?.cause === "tower-lost") resumeAfterTowerPause(state);
   if (state.pieceCheck) dropTowerStepsFromPieceCheck(state);
 };
@@ -86,6 +88,7 @@ export const startReconnect = (
 export const cancelMenuReconnect = (state: ShellState, deviceId: string): void => {
   if (state.reconnect?.origin !== "menu") return;
   state.towerLinked = false;
+  forgetFacing(state);
   resumeAfterTowerPause(state);
   state.gearPanel = "tower";
   state.gearOwner = deviceId;

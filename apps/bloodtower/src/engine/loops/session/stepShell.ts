@@ -60,13 +60,16 @@ import { type ShellEffect, USE_ITEM_REFUSED } from "./effects.ts";
 import {
   applyTowerResult,
   BOARD_SET_UP_PROMPT,
+  failFacing,
   finishEnter,
+  finishFacing,
   firstDeviceJoined,
   PLAY_WITHOUT_TOWER_PROMPT,
   TOWER_CALIBRATE_PROMPT,
   TOWER_CONNECT_PROMPT,
 } from "./enter.ts";
 import { type ShellEvent, shellEventSchema } from "./events.ts";
+import { facingLost, forgetFacing, pressFacing, putOutFacingLight } from "./facing.ts";
 import {
   applyFixPosition,
   applyGear,
@@ -430,6 +433,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
 
   if (e.kind === "tower-snapshot") {
     const next = { ...state, tower: e.tower, eventSeq: eventSeq + 1 };
+    if (facingLost(next, e.tower)) failFacing(next);
     pauseIfNeeded(next);
     rebindShell(next);
     resumeLoopsOrPauseOffers(next, eventSeq, effects);
@@ -465,7 +469,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
   if (e.kind === "tower-result") {
     const next: ShellState = { ...state, eventSeq: eventSeq + 1 };
     rebindShell(next);
-    applyTowerResult(next, e.capabilityId, e.ok, effects);
+    applyTowerResult(next, e.capabilityId, e.ok, effects, e.askFacing);
     resumeLoopsOrPauseOffers(next, eventSeq, effects);
     clearShellState();
     effects.push({ kind: "view-refresh", v: 1 });
@@ -978,7 +982,19 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
     bindShellState(next);
     const top = next.loops.stack.at(-1) as LoopFrame | undefined;
 
-    if (e.promptId === BOARD_SET_UP_PROMPT && next.enter?.step === "board") {
+    const facing = pressFacing(next, e.promptId, e.actionId, effects);
+    if (facing === "confirmed") {
+      finishFacing(next, effects);
+    } else if (facing === "without") {
+      if (next.reconnect) goOnWithout(next);
+      else {
+        next.towerChoice = "without";
+        next.towerLinked = false;
+        finishEnter(next, effects);
+      }
+    } else if (facing === "waiting") {
+      // The Tower's answer moves the question on.
+    } else if (e.promptId === BOARD_SET_UP_PROMPT && next.enter?.step === "board") {
       next.enter = { step: "choice", failed: false };
     } else if (
       e.promptId === TOWER_CONNECT_PROMPT &&
@@ -994,6 +1010,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       next.enter?.step === "calibrate"
     ) {
       next.enter = { step: "calibrating", failed: false };
+      forgetFacing(next);
       effects.push({ kind: "tower-command", v: 1, capabilityId: "tower.calibrate", params: {} });
     } else if (
       e.promptId === PLAY_WITHOUT_TOWER_PROMPT &&
@@ -1009,12 +1026,14 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       next.reconnect?.step === "calibrate"
     ) {
       next.reconnect = { ...next.reconnect, step: "calibrating" };
+      forgetFacing(next);
       effects.push({ kind: "tower-command", v: 1, capabilityId: "tower.calibrate", params: {} });
     } else if (
       e.promptId === RECONNECT_CANCEL_PROMPT &&
       e.actionId === "reconnect-cancel" &&
       next.reconnect?.origin === "menu"
     ) {
+      putOutFacingLight(next, effects);
       cancelMenuReconnect(next, e.deviceId);
     } else if (
       e.actionId === "quit-story" &&

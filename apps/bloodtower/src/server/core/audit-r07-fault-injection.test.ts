@@ -141,6 +141,8 @@ const reachPlay = async (h: Harness, track: Track): Promise<Table> => {
   if (track === "connect") {
     await act("tower-connect", "tower-connect");
     await act("tower-calibrate", "tower-calibrate");
+    await act("tower-facing-light", "tower-light-side");
+    await act("tower-facing-N", "tower-facing");
     session.syncTowerSnapshot();
     await session.whenIdle();
   } else {

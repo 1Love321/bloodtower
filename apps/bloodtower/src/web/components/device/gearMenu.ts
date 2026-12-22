@@ -7,6 +7,8 @@ export const HELP_LINES: Record<string, string> = {
     "Lay out the board and pieces as shown. Tap Board is set up when the table is ready.",
   "tower-choice": "Tap Connect Tower to play with the tower, or Play without Tower for tonight.",
   connecting: "The app is reaching the tower. Keep it switched on and close by.",
+  "tower-facing":
+    "Tap Light one side, then find the lit side of the Tower and tap the kingdom it faces.",
   "tower-failed":
     "The tower didn't answer. Check it's on, then tap Connect Tower or Play without Tower.",
   volume: "Set how loud the tower is. Press a volume to hear it, then tap Keep.",

@@ -102,6 +102,8 @@ const playAndQuitWithSeed = async (session: CoreSession, markers: string) => {
   await act("base-board-done", "board-set-up");
   await act("tower-connect", "tower-connect");
   await act("tower-calibrate", "tower-calibrate");
+  await act("tower-facing-light", "tower-light-side");
+  await act("tower-facing-N", "tower-facing");
   session.syncTowerSnapshot();
   await session.whenIdle();
   await act("continue-pick-story-test", "continue");
@@ -345,6 +347,33 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     expect(second.session.state().pieceCheck?.confirmed).toEqual(["hero-minis"]);
   });
 
+  it("a restart mid-check offers the kingdom the Tower was last confirmed to face, unconfirmed (#1184)", async () => {
+    const { boot } = harness();
+    const first = await boot();
+    const { act } = await playAndQuitWithSeed(first.session, "");
+    await act("continue-saved-game", "continue");
+    await act(pieceCheckPromptId("hero-minis"), "confirm");
+    expect(first.session.state().facing).toEqual({ kingdom: "N", confirmed: true });
+
+    // The Tower drops and comes back turned: the answer is another kingdom.
+    first.tower.loseConnection();
+    first.session.syncTowerSnapshot();
+    await first.session.whenIdle();
+    expect(first.session.state().facing).toEqual({ kingdom: "N", confirmed: false });
+    await act(pauseReconnectPrompt(first.session.state().pauseSerial), "reconnect");
+    await act("tower-calibrate", "tower-calibrate");
+    await act("tower-facing-light", "tower-light-side");
+    await act("tower-facing-E", "tower-facing");
+    expect(first.session.state().screen).toBe("piece-check");
+    expect(first.session.state().facing).toEqual({ kingdom: "E", confirmed: true });
+
+    const second = await boot();
+    expect(await second.session.resumeSession()).toBe(true);
+    expect(board(second.session).pieceCheck?.stepId).toBe("skulls");
+    expect(second.session.state().facing).toEqual({ kingdom: "E", confirmed: false });
+    expect(second.tower.sent()).toEqual([]);
+  });
+
   it("EV-24: restart on the quest-tokens step resumes there with minis, skulls, foes, and seals confirmed", async () => {
     const { boot } = harness();
     const first = await boot();
@@ -512,6 +541,8 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
       await act("base-board-done", "board-set-up");
       await act("tower-connect", "tower-connect");
       await act("tower-calibrate", "tower-calibrate");
+      await act("tower-facing-light", "tower-light-side");
+      await act("tower-facing-N", "tower-facing");
       first.session.syncTowerSnapshot();
       await first.session.whenIdle();
       await act("continue-pick-story-test", "continue");
@@ -563,9 +594,13 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
         await act2(pauseReconnectPrompt(second.session.state().pauseSerial), "reconnect");
         expect(second.session.state().screen).toBe("tower-wake");
         await act2("tower-calibrate", "tower-calibrate");
+        await act2("tower-facing-light", "tower-light-side");
+        await act2("tower-facing-N", "tower-facing");
         expect(second.session.state().screen).toBe("pick-story");
         await act2("continue-saved-game", "continue");
         expect(second.session.state().screen).toBe("piece-check");
+        // #1184: the saved game takes the facing a player confirmed tonight.
+        expect(second.session.state().facing).toEqual({ kingdom: "N", confirmed: true });
         expect(second.session.state().pieceCheck?.steps).toEqual([
           "hero-minis",
           "skulls",
@@ -738,6 +773,8 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     await act("base-board-done", "board-set-up");
     await act("tower-connect", "tower-connect");
     await act("tower-calibrate", "tower-calibrate");
+    await act("tower-facing-light", "tower-light-side");
+    await act("tower-facing-N", "tower-facing");
     first.session.syncTowerSnapshot();
     await first.session.whenIdle();
     await act("continue-pick-story-test", "continue");

@@ -183,6 +183,8 @@ const realGame = async (
       // Tower-linked game: reconnect the tower on Continue's tower block.
       await again.act("tower-connect", "tower-connect");
       await again.act("tower-calibrate", "tower-calibrate");
+      await again.act("tower-facing-light", "tower-light-side");
+      await again.act("tower-facing-N", "tower-facing");
     }
     for (const group of again.session.state().play?.groups ?? []) {
       for (const heroId of group.heroIds) {
@@ -198,6 +200,8 @@ const realGame = async (
   if (options.tower) {
     await game.act("tower-connect", "tower-connect");
     await game.act("tower-calibrate", "tower-calibrate");
+    await game.act("tower-facing-light", "tower-light-side");
+    await game.act("tower-facing-N", "tower-facing");
     await game.act("volume-1", "volume-play");
     await game.act("volume-keep", "volume-keep");
   } else {
@@ -585,6 +589,8 @@ describe("C3/16 outcome scene (win or loss)", () => {
     if (rebooted.session.state().enter) {
       await rebooted.act("tower-connect", "tower-connect");
       await rebooted.act("tower-calibrate", "tower-calibrate");
+      await rebooted.act("tower-facing-light", "tower-light-side");
+      await rebooted.act("tower-facing-N", "tower-facing");
     }
     await rebooted.act("hero-hold", "take", { heroId: "hero-a" });
     await passPieceCheck(rebooted);

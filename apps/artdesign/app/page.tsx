@@ -57,6 +57,7 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
         <div className="alert" role="alert">
           <b>{ERROR_CODES[code]}</b> <span className="code">{code}</span>
           <p className="mono">{errorText(error)}</p>
+          {one(params.visit) && <p>Check the pack and ask T3 for a fresh link.</p>}
         </div>
         {packs.length > 0 && (
           <ul className="pack-links">

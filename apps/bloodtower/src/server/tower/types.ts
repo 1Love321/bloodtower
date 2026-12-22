@@ -10,6 +10,8 @@ export interface TowerSent {
   /** For `rotate-drum`: drum index (0 top, 1 middle, 2 bottom) and target side (0..3) (C2-11). */
   drumIndex?: number;
   position?: number;
+  /** For `lights` (`lighting.set`): the Tower sides it lit. Empty when it put them all out. */
+  sides?: string[];
 }
 
 /** How one tower sound ended. `written` means the write completed; no sound end is awaited. */
