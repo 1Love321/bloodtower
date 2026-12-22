@@ -24,7 +24,7 @@ for (const [range, status, contentRange, body] of [
   ["bytes=1-2,4-5", 200, null, "abcdef"],
   ["", 200, null, "abcdef"],
 ] as const) {
-  it.fails(`serves media for range ${range || "absent"}`, async () => {
+  it(`serves media for range ${range || "absent"}`, async () => {
     const response = await GET(
       new Request("http://localhost/api/media?pack=base&file=assets/voice.m4a", {
         headers: range ? { range } : {},
