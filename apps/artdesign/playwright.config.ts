@@ -41,6 +41,9 @@ export default defineConfig({
     env: {
       // Every config variable is set, so no default under the home folder is used.
       HOME: ws.home,
+      BLOODTOWER_HOME: ws.home,
+      GEMINI_API_KEY: "",
+      OPENAI_API_KEY: "",
       ARTDESIGN_PACKS_ROOT: ws.packsRoot,
       ARTDESIGN_BASE_DIR: "",
       ARTDESIGN_PACK: "base",

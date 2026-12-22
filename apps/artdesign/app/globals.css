@@ -1115,3 +1115,25 @@ table.matrix td.selected {
 .draft-strip:empty {
   display: none;
 }
+
+.candidates {
+  padding: 14px 16px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.candidates summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.candidates input {
+  display: block;
+  margin-block: 8px;
+  max-width: 100%;
+}
+.candidates > div {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.candidates p {
+  margin: 6px 0 10px;
+}
