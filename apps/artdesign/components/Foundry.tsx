@@ -4,7 +4,7 @@
 // item list, the Center Stage, and the inspector. Studio work slides over from the right.
 // Client code: imports only pure modules (never lib/server/ or the pack-core compiler).
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { AiStatus } from "../lib/ai-types.ts";
 import type { Authoring, AuthoringOp } from "../lib/authoring.ts";
 import type { AutoCompile, CompileReport, ReportIssue } from "../lib/compile-report.ts";
@@ -155,7 +155,10 @@ export function Foundry(props: Props) {
   const [selected, setSelected] = useState<string | null>(props.initialRow);
   /** The beat a bound asset was opened from, so "Back to beat" returns to it. */
   const [returnTo, setReturnTo] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [working, setWorking] = useState(false);
+  /** A write's reload: until it lands, the editor still holds the saved edit as an unsaved one. */
+  const [reloading, startReload] = useTransition();
+  const busy = working || reloading;
   const [notice, setNotice] = useState<Notice | null>(null);
   const [stored, setCompiled] = useState<Compiled>(() => notCompiled(props.packId));
   const compiled = stored.pack === props.packId ? stored : notCompiled(props.packId);
@@ -281,7 +284,7 @@ export function Foundry(props: Props) {
   };
 
   const run = async (where: string, job: () => Promise<void>): Promise<boolean> => {
-    setBusy(true);
+    setWorking(true);
     setNotice(null);
     try {
       await job();
@@ -290,7 +293,7 @@ export function Foundry(props: Props) {
       fail(where, error);
       return false;
     } finally {
-      setBusy(false);
+      setWorking(false);
     }
   };
 
@@ -309,7 +312,7 @@ export function Foundry(props: Props) {
 
   const afterWrite = (result: { compile?: AutoCompile | undefined }) => {
     showCompile(result.compile);
-    router.refresh();
+    startReload(() => router.refresh());
   };
 
   const checkAi = useCallback(async (model: string) => {
