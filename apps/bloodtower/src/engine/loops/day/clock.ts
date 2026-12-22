@@ -111,10 +111,11 @@ const blankClock = (tuning: DayTuning): DayClock => ({
 export const takeSeedKingdom = (clock: DayClock): KingdomId | null =>
   clock.seedKingdoms?.shift() ?? null;
 
+/** The play's day clock. A new game's starts on its pack's own numbers (#1219); a save keeps its own. */
 export const ensureClock = (play: PlayState): DayClock => {
   const existing = clocks.get(play);
   if (existing) return existing;
-  const created = blankClock(dayTuningFrom());
+  const created = blankClock(dayTuningFrom(play.content.tuning));
   clocks.set(play, created);
   return created;
 };

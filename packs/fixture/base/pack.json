@@ -2278,7 +2278,7 @@
         "chapter_1": 1,
         "per_chapter": 1
       },
-      "skull_supply": 24
+      "skull_supply": 22
     },
     "day": {
       "move_roll": {
@@ -2314,7 +2314,7 @@
       }
     },
     "skulls": {
-      "supply": 24,
+      "supply": 22,
       "drops_a_night": {
         "heroes_1_to_2": 1,
         "heroes_3_to_4": {
