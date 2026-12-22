@@ -100,7 +100,7 @@ Bloodtower is a workspace of small apps around the *Return to Dark Tower* physic
 
 ### How we work together
 
-- **Builds & process:** Use [bt-build](.agents/skills/bt-build/SKILL.md) and [docs/build-tools.md](docs/build-tools.md) for plan/issue builds (`merge:auto` and `merge:trial` auto-merge via `.github/workflows/merge-policy.yml`; `merge:bob` waits for Bob). Full SDLC, review risk matrix, revert-first, and asset-check details live in [docs/sdlc.md](docs/sdlc.md).
+- **Builds & process:** Use [bt-build](.agents/skills/bt-build/SKILL.md) and [docs/build-tools.md](docs/build-tools.md) for plan/issue builds (`merge:auto` and `merge:trial` auto-merge via `.github/workflows/merge-policy.yml`; `merge:bob` waits for Bob). A build does not sit on CI or reviews while eligible work remains, and watches every still-pending owned PR once none remains. Full SDLC, review risk matrix, revert-first, and asset-check details live in [docs/sdlc.md](docs/sdlc.md).
 - **Providers & reviews:** Stick to Bob's chosen provider/model (no silent switches; Codex requires explicit selection). Delegate only independent reviews ([reviewer selection](.agents/skills/bt-build/references/reviewers.md)); Wright (Review A) reads [docs/review-a.md](docs/review-a.md) from the base branch. Do not launch a verifier — feature evals are named tests.
 - **Specs & plans:** Read the app's `spec.md` and active plan/brief before coding; if work deviates, update that doc in the same commit. Never create GitHub issues or `plan:hitl` tasks for playtesting — Bob playtests end-to-end and logs issues as they appear.
 - **PRs & checks:** Run `pnpm check` before pushing and fill in `.github/pull_request_template.md` (`## For Bob`).

@@ -72,8 +72,11 @@ const deny = (reason) => {
 };
 
 const allow = () => {
-  if (!claudeMode && !cursorMode)
+  if (cursorMode) {
+    process.stdout.write(`${JSON.stringify({ permission: "allow" })}\n`);
+  } else if (!claudeMode) {
     process.stdout.write(`${JSON.stringify({ decision: "allow" })}\n`);
+  }
   process.exit(0);
 };
 
@@ -648,7 +651,7 @@ export const cursorPayloads = (input) => {
   }
 
   if (event === "beforeReadFile" || (!input.tool_name && typeof input.file_path === "string")) {
-    if (typeof input.file_path !== "string") {
+    if (typeof input.file_path !== "string" || !input.file_path) {
       throw new Error("beforeReadFile payload has no file_path string");
     }
     return [{ tool_name: "Read", cwd, tool_input: { file_path: input.file_path } }];
@@ -657,32 +660,35 @@ export const cursorPayloads = (input) => {
   if (typeof input.tool_name === "string") {
     const tool = input.tool_name;
     const ti = input.tool_input ?? {};
+    const requirePath = () => {
+      const p = ti.file_path ?? ti.path ?? ti.target_file ?? ti.filePath ?? "";
+      if (typeof p !== "string" || !p) {
+        throw new Error(`${tool} payload has no file path`);
+      }
+      return p;
+    };
     if (tool === "Shell" || tool === "Bash") {
       const command = ti.command ?? "";
       if (typeof command !== "string") throw new Error(`${tool} payload has no command string`);
       return [{ tool_name: "Bash", cwd, tool_input: { command } }];
     }
     if (tool === "Read") {
-      const file_path = ti.file_path ?? ti.path ?? "";
-      return [{ tool_name: "Read", cwd, tool_input: { file_path } }];
+      return [{ tool_name: "Read", cwd, tool_input: { file_path: requirePath() } }];
     }
     if (tool === "Write") {
-      const file_path = ti.file_path ?? ti.path ?? "";
       const content = ti.content ?? ti.contents ?? "";
-      return [{ tool_name: "Write", cwd, tool_input: { file_path, content } }];
+      return [{ tool_name: "Write", cwd, tool_input: { file_path: requirePath(), content } }];
     }
     if (tool === "Delete") {
-      const file_path = ti.file_path ?? ti.path ?? "";
-      return [{ tool_name: "Write", cwd, tool_input: { file_path, content: "" } }];
+      return [{ tool_name: "Write", cwd, tool_input: { file_path: requirePath(), content: "" } }];
     }
     if (tool === "Edit" || tool === "StrReplace") {
-      const file_path = ti.file_path ?? ti.path ?? "";
       return [
         {
           tool_name: "Edit",
           cwd,
           tool_input: {
-            file_path,
+            file_path: requirePath(),
             old_string: ti.old_string ?? "",
             new_string: ti.new_string ?? "",
             replace_all: Boolean(ti.replace_all),
@@ -691,9 +697,8 @@ export const cursorPayloads = (input) => {
       ];
     }
     if (tool === "MultiEdit") {
-      const file_path = ti.file_path ?? ti.path ?? "";
       const edits = Array.isArray(ti.edits) ? ti.edits : [];
-      return [{ tool_name: "MultiEdit", cwd, tool_input: { file_path, edits } }];
+      return [{ tool_name: "MultiEdit", cwd, tool_input: { file_path: requirePath(), edits } }];
     }
     throw new Error(`unsupported Cursor tool_name: ${tool}`);
   }

@@ -1261,7 +1261,7 @@ export const auditSafeguards = (root, options = {}) => {
         );
       } else {
         const hooks = parsed.value?.hooks ?? {};
-        const hasCursorGuard = (list, toolClass) =>
+        const hasCursorGuard = (list, toolClass, requiredTools = []) =>
           Array.isArray(list) &&
           list.some(
             (entry) =>
@@ -1270,14 +1270,25 @@ export const auditSafeguards = (root, options = {}) => {
               entry.command.includes(` ${toolClass} --cursor`) &&
               entry.command.includes("CURSOR_AGENT") &&
               entry.command.includes("|| exit 2") &&
-              entry.failClosed === true,
+              entry.failClosed === true &&
+              requiredTools.every((tool) => matcherCoversTool(entry.matcher, tool)),
           );
         const missing = [];
         if (!hasCursorGuard(hooks.beforeReadFile, "read")) missing.push("beforeReadFile (read)");
         if (!hasCursorGuard(hooks.beforeShellExecution, "shell")) {
           missing.push("beforeShellExecution (shell)");
         }
-        if (!hasCursorGuard(hooks.preToolUse, "write")) missing.push("preToolUse (write)");
+        if (
+          !hasCursorGuard(hooks.preToolUse, "write", [
+            "Write",
+            "Edit",
+            "StrReplace",
+            "Delete",
+            "MultiEdit",
+          ])
+        ) {
+          missing.push("preToolUse (write)");
+        }
         if (missing.length > 0) {
           addGap(
             gaps,

@@ -55,6 +55,7 @@ describe(".cursor/hooks.json", () => {
       workspace_roots: [REPO],
     });
     assert.equal(ok.status, 0);
+    assert.deepEqual(JSON.parse(ok.stdout), { permission: "allow" });
   });
 
   it("blocks agent merges and force pushes via beforeShellExecution even without CURSOR_AGENT set", () => {
@@ -71,6 +72,7 @@ describe(".cursor/hooks.json", () => {
       cwd: REPO,
     });
     assert.equal(ok.status, 0);
+    assert.deepEqual(JSON.parse(ok.stdout), { permission: "allow" });
   });
 
   it("blocks protected intent edits via preToolUse and allows ordinary writes", () => {
@@ -93,6 +95,15 @@ describe(".cursor/hooks.json", () => {
       cwd: REPO,
     });
     assert.equal(ok.status, 0);
+    assert.deepEqual(JSON.parse(ok.stdout), { permission: "allow" });
+
+    const missingPath = runHook("preToolUse", {
+      hook_event_name: "preToolUse",
+      tool_name: "Write",
+      tool_input: { content: "x" },
+      cwd: REPO,
+    });
+    assert.equal(missingPath.status, 2);
   });
 });
 
