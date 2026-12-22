@@ -67,8 +67,8 @@ export async function connection(
       await rename(path, consumed);
       await unlink(consumed);
     } else if (action === "disconnect" || ticket.expires <= Date.now()) await unlink(path);
-    if (ticket.expires <= Date.now()) throw invalid();
     if (action === "disconnect") return null;
+    if (ticket.expires <= Date.now()) throw invalid();
     const expires = action === "pair" ? Date.now() + 8 * 3600000 : ticket.expires;
     const session = action === "pair" ? await save(root, "tab", { ...ticket, expires }) : key;
     return { session, thread: ticket.thread, expires };

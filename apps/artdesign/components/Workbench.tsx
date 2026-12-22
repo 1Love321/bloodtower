@@ -134,14 +134,20 @@ export function Workbench({ pack, row }: { pack: string; row: string }) {
       {busy && <p role="status">Working…</p>}
       {error && <p role="alert">{error}</p>}
       <ul>
-        {items.map((item) => (
-          <li key={item.id}>
-            {item.source} · {item.width} × {item.height}{" "}
-            {item.missing && (
-              <strong role="alert">GF_MEDIA_READ · File missing or incomplete</strong>
-            )}
-          </li>
-        ))}
+        {items.map((item) =>
+          "unreadable" in item && item.unreadable ? (
+            <li role="alert" key={item.id}>
+              GF_DROP_INVALID · Cannot read candidate {item.id.slice(0, 8)}. Check its local files.
+            </li>
+          ) : (
+            <li key={item.id}>
+              {item.source} · {item.width} × {item.height}{" "}
+              {item.missing && (
+                <strong role="alert">GF_MEDIA_READ · File missing or incomplete</strong>
+              )}
+            </li>
+          ),
+        )}
       </ul>
       <h3>Image tools</h3>
       {tools.map((t) => (
@@ -149,9 +155,7 @@ export function Workbench({ pack, row }: { pack: string; row: string }) {
           <strong>
             {t.tool} · {t.model || "No model selected"}
           </strong>
-          <p>
-            {t.state} · {t.note}
-          </p>
+          <p>{t.note}</p>
           <p>{t.cost}</p>
           {t.state !== "unavailable" && (
             <button

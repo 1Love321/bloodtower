@@ -87,17 +87,35 @@ export async function candidates(root: string, target: Target) {
     ids
       .filter((id) => /^[a-f0-9-]{36}$/.test(id))
       .map(async (id) => {
-        const path = join(dir, id);
-        const item: Candidate = JSON.parse(await readFile(join(path, "info.json"), "utf8"));
-        if (item.id !== id || item.pack !== target.pack || item.row !== target.row)
-          throw new GfError("GF_DROP_INVALID", "Candidate record does not match this asset.");
-        const size = await stat(join(path, "image"))
-          .then((s) => s.size)
-          .catch((error) => {
-            if (error.code === "ENOENT") return null;
-            throw error;
-          });
-        return { ...item, missing: size !== item.size };
+        try {
+          const path = join(dir, id);
+          const item: Candidate = JSON.parse(await readFile(join(path, "info.json"), "utf8"));
+          if (
+            typeof item.created !== "string" ||
+            typeof item.source !== "string" ||
+            !Number.isSafeInteger(item.width) ||
+            !Number.isSafeInteger(item.height) ||
+            !Number.isSafeInteger(item.size) ||
+            item.id !== id ||
+            item.pack !== target.pack ||
+            item.row !== target.row
+          )
+            throw new GfError("GF_DROP_INVALID", "Candidate record does not match this asset.");
+          const size = await stat(join(path, "image"))
+            .then((s) => s.size)
+            .catch((error) => {
+              if (error.code === "ENOENT") return null;
+              throw error;
+            });
+          return { ...item, missing: size !== item.size };
+        } catch (error) {
+          console.error(
+            "[GF_DROP_INVALID] Cannot read candidate",
+            id,
+            error instanceof Error ? error.name : "Unknown error",
+          );
+          return { id, created: "", unreadable: true as const };
+        }
       }),
   );
   return records.sort((a, b) => b.created.localeCompare(a.created));

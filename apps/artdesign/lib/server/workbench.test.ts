@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -101,4 +102,39 @@ it("only checks explicit models and never substitutes or returns credentials", a
   const result = await capability("Gemini", true, env, request);
   expect(result.state).toBe("unknown");
   expect(JSON.stringify(result)).not.toContain("private-value");
+});
+
+it("disconnects cleanly after expiry", async () => {
+  vi.useFakeTimers();
+  const tab = await pair(await ticket());
+  vi.advanceTimersByTime(8 * 3600000 + 1);
+  expect(await connection(root, "disconnect", tab?.session ?? "", origin, "", "")).toBeNull();
+});
+it("reads persisted records in a fresh process and isolates corrupt metadata", async () => {
+  const good = await addCandidate(root, target, "good.png", null, image);
+  const bad = await addCandidate(root, target, "bad.png", null, image);
+  const dir = join(root, "candidates");
+  writeFileSync(join(dir, readdirSync(dir)[0] ?? "", bad.id, "info.json"), "{");
+  const output = execFileSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      'import {candidates} from "./candidates.ts"; console.log(JSON.stringify(await candidates(process.argv[1],JSON.parse(process.argv[2]))))',
+      root,
+      JSON.stringify(target),
+    ],
+    { cwd: new URL(".", import.meta.url), encoding: "utf8", stdio: "pipe" },
+  );
+  expect(JSON.parse(output)).toEqual([
+    { ...good, missing: false },
+    expect.objectContaining({ id: bad.id, unreadable: true }),
+  ]);
+});
+it("distinguishes timeouts from other connection errors", async () => {
+  const env = { GEMINI_API_KEY: "test", ARTDESIGN_GEMINI_MODEL: "study" };
+  const report = await capability("Gemini", true, env, async () => {
+    throw new DOMException("timeout", "TimeoutError");
+  });
+  expect(report.note).toContain("timed out");
 });

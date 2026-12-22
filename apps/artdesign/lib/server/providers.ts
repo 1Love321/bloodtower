@@ -28,7 +28,7 @@ export async function capability(
   if (!key) return result("unavailable", "Missing API key.");
   if (!/^[\w.-]+$/.test(model) || model === "." || model === "..")
     return result("unavailable", "Set an image model.");
-  if (!check) return result("configured", "Connection unchecked.");
+  if (!check) return result("configured", "Connection not checked yet.");
   const gemini = tool === "Gemini";
   const endpoint = gemini
     ? "https://generativelanguage.googleapis.com/v1beta/models/"
@@ -50,8 +50,13 @@ export async function capability(
     if (gemini ? data.name !== `models/${model}` : data.id !== model)
       return result("unknown", "Model could not be confirmed.");
     return result("verified", "Model connection verified.");
-  } catch {
-    return result("unknown", "Model check timed out or could not connect.");
+  } catch (error) {
+    // Never relay raw provider errors, which can include credentials.
+    if (error instanceof Error && error.name === "TimeoutError")
+      return result("unknown", "Connection timed out. Try again.");
+    if (error instanceof SyntaxError)
+      return result("unknown", "The provider sent an unreadable response.");
+    return result("unknown", "Could not connect. Check your network and try again.");
   }
 }
 export function requireVerified(report: Capability, tool: Tool, model: string) {
