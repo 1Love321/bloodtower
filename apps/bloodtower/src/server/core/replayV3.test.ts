@@ -8,6 +8,7 @@ import { initialShellState, type ShellState } from "../../engine/loops/session/s
 import { stepShell } from "../../engine/loops/session/stepShell.ts";
 import { FIXTURE_PACKS_DIR } from "../pack/fixture.ts";
 import { loadStoryCatalog } from "./loadStories.ts";
+import { openingPressAsWait } from "./shellContinue.ts";
 
 /*
  * #952/#954: the v2 reference replay of The Ruined Keep (recorded before pack-v2 was removed)
@@ -47,7 +48,7 @@ const replay = () => {
   const beats: string[] = [];
   const checkpoints: { afterEvent: number; digest: string }[] = [];
   reference.events.forEach((event, index) => {
-    const result = stepShell(state, event);
+    const result = stepShell(state, openingPressAsWait(event));
     state = result.state;
     for (const effect of result.effects as ShellEffect[]) {
       if (effect.kind === "beat")
@@ -64,9 +65,10 @@ describe("the v2 reference replay on the pack-v3 fixture", () => {
   const first = replay();
 
   it("matches every v2 checkpoint's play state", () => {
-    expect(first.checkpoints.map((row) => row.afterEvent)).toEqual(
-      reference.checkpoints.map((row) => row.afterEvent),
-    );
+    // The story starts on the last setup press now, one event before the Begin press v2 recorded
+    // (#1186), so the first save, from before the play state, is one event earlier.
+    const [start = 0, ...played] = reference.checkpoints.map((row) => row.afterEvent);
+    expect(first.checkpoints.map((row) => row.afterEvent)).toEqual([start - 1, ...played]);
     expect(first.checkpoints.map((row) => row.digest)).toEqual(
       reference.checkpoints.map((row) => row.playDigest),
     );

@@ -12,6 +12,8 @@ import {
 import { BoardAudio, installBtAudioHook } from "./boardAudio.ts";
 import type { Layers } from "./layers.ts";
 import { type Channel, DEFAULT_LEVELS, type Levels, readLevels, writeLevels } from "./levels.ts";
+import { macPointer } from "./macPointer.ts";
+import { readSoundOn, writeSoundOn } from "./soundOn.ts";
 
 /** Landing page and Story board. iPad routes (`/device`, `/join`) are not here. */
 export const isStoryAudioRoute = (pathname: string): boolean => {
@@ -58,6 +60,13 @@ export function OpenBoard({ open, children }: { open: () => void; children: Reac
 
 export interface StoryAudioApi {
   levels: Levels;
+  /** The sound switch is off. Every sound this page makes obeys it, not only the shared player. */
+  muted: boolean;
+  /** The player is running. False with the switch on means the browser wants a click first. */
+  running: boolean;
+  setMuted: (muted: boolean) => void;
+  /** Lowers the whole mix (1 is none), as the intro movie does to have the room to itself. */
+  duck: (level: number) => void;
   reload: () => void;
   setLevel: (channel: Channel, level: number) => void;
   unlock: () => void;
@@ -73,11 +82,13 @@ export const useStoryAudio = (): StoryAudioApi => {
   return api;
 };
 
-function AudioProvider({ children }: { children: ReactNode }) {
+function AudioProvider({ board, children }: { board: boolean; children: ReactNode }) {
   storyAudioProviderRenders += 1;
   const [levels, setLevels] = useState<Levels>(DEFAULT_LEVELS);
   const levelsRef = useRef(levels);
   levelsRef.current = levels;
+  const [muted, setMutedState] = useState(false);
+  const [running, setRunning] = useState(false);
 
   useEffect(() => {
     const saved = readLevels(window.localStorage);
@@ -86,11 +97,44 @@ function AudioProvider({ children }: { children: ReactNode }) {
     const audio = storyBoardAudio(saved);
     audio.setLevels(saved);
     installBtAudioHook(audio);
+    const on = readSoundOn(window.localStorage);
+    audio.setMuted(!on);
+    setMutedState(!on);
+    audio.onState(() => setRunning(audio.running));
+    if (on && macPointer()) audio.tryStart();
+    setRunning(audio.running);
+    return () => audio.onState(null);
   }, []);
+
+  // A TV that reloads on `/board` has no landing click to start from: its first click or key does it.
+  useEffect(() => {
+    if (!board || muted || running || !macPointer()) return;
+    const start = (event: Event) => {
+      if (event.isTrusted) storyBoardAudio(levelsRef.current).unlock();
+    };
+    window.addEventListener("click", start);
+    window.addEventListener("keydown", start);
+    return () => {
+      window.removeEventListener("click", start);
+      window.removeEventListener("keydown", start);
+    };
+  }, [board, muted, running]);
 
   const api = useMemo<StoryAudioApi>(
     () => ({
       levels,
+      muted,
+      running,
+      setMuted: (next) => {
+        writeSoundOn(window.localStorage, !next);
+        setMutedState(next);
+        const audio = storyBoardAudio(levelsRef.current);
+        audio.setMuted(next);
+        installBtAudioHook(audio);
+      },
+      duck: (level) => {
+        storyBoardAudio(levelsRef.current).setDuck(level);
+      },
       reload: () => {
         const saved = readLevels(window.localStorage);
         levelsRef.current = saved;
@@ -121,7 +165,7 @@ function AudioProvider({ children }: { children: ReactNode }) {
         storyBoardAudio(levelsRef.current).update(layers);
       },
     }),
-    [levels],
+    [levels, muted, running],
   );
 
   return <StoryAudioContext.Provider value={api}>{children}</StoryAudioContext.Provider>;
@@ -139,5 +183,6 @@ export function StoryAudioFrame({
   children?: ReactNode;
 }) {
   if (!isStoryAudioRoute(pathname)) return children;
-  return <AudioProvider>{children}</AudioProvider>;
+  const board = pathname.startsWith("/board");
+  return <AudioProvider board={board}>{children}</AudioProvider>;
 }

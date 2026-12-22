@@ -2,7 +2,7 @@ import { RUINED_KEEP_ROUTE } from "@dark-tower/pack-core";
 import { describe, expect, it } from "vitest";
 // By path, not by package name: the engine has no tower dependency, only this test reads the catalog.
 import { validateCommand } from "../../../../../../packages/tower/src/protocols/command.ts";
-import { OPENING_MOMENTS, openingPromptId } from "../../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../../protocols/opening.ts";
 import { deserializeShellState, serializeShellState } from "../../../server/core/serialize.ts";
 import type { PressEvent } from "../../events.ts";
 import { removeCorruption } from "../../rules/corruption/index.ts";
@@ -82,9 +82,7 @@ const reachPlay = (together = true): ShellState => {
     if (setup.id === "starting-purse") state = step(state, press(`spin-setup-${setup.id}`, "spin"));
     state = step(state, press(`continue-setup-${setup.id}`, "continue"));
   }
-  state = step(state, press("continue-begin", "continue"));
-  for (const momentId of OPENING_MOMENTS)
-    state = step(state, press(openingPromptId(momentId), "continue"));
+  state = step(state, press(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION));
   return state;
 };
 

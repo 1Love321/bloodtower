@@ -1,6 +1,6 @@
 /** TEST ONLY (C4/04): a game through the shell, driven to an event or a quest with Fight on. */
 
-import { OPENING_MOMENTS, openingPromptId } from "../../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../../protocols/opening.ts";
 import type { PressEvent } from "../../events.ts";
 import { tuningRoot } from "../battle/fixtures.ts";
 import { TEST_SEAT_TOGETHER } from "../chapter/playState.ts";
@@ -64,9 +64,7 @@ export const reachRoll = (): ShellState => {
     if (setup.id === "starting-purse") state = step(state, press(`spin-setup-${setup.id}`, "spin"));
     state = step(state, press(`continue-setup-${setup.id}`, "continue"));
   }
-  state = step(state, press("continue-begin", "continue"));
-  for (const momentId of OPENING_MOMENTS)
-    state = step(state, press(openingPromptId(momentId), "continue"));
+  state = step(state, press(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION));
   if (!state.play) throw new Error("No play state.");
   state.play.content = {
     ...state.play.content,

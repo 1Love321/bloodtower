@@ -1,5 +1,5 @@
 import { createRng, type Rng } from "@dark-tower/rng";
-import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import { formatGroupAction } from "../loops/group-turn/loop.ts";
 import { enterConnectEvents } from "../loops/session/enterKit.ts";
 import type { ShellEvent } from "../loops/session/events.ts";
@@ -85,16 +85,13 @@ const SETUP_EVENTS = (seed: string): ShellEvent[] => [
     promptId: "continue-setup-starting-purse",
     actionId: "continue",
   },
-  { kind: "press", v: 1, deviceId: "sim-pad", promptId: "continue-begin", actionId: "continue" },
-  ...OPENING_MOMENTS.map(
-    (momentId): ShellEvent => ({
-      kind: "press",
-      v: 1,
-      deviceId: "sim-pad",
-      promptId: openingPromptId(momentId),
-      actionId: "continue",
-    }),
-  ),
+  {
+    kind: "press",
+    v: 1,
+    deviceId: "sim-pad",
+    promptId: OPENING_SKIP_PROMPT,
+    actionId: OPENING_SKIP_ACTION,
+  },
 ];
 
 const setupThroughPlay = (seed: string): ShellState => {

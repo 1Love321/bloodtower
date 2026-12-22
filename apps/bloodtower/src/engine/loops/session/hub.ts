@@ -153,6 +153,7 @@ export const toPickStory = (state: ShellState): void => {
   state.stage = "lobby";
   state.pause = null;
   state.play = null;
+  state.party = null;
   state.drums = { ...DRUM_HOME };
   state.pieceCheck = null;
   state.unconfirmedPieces = [];
@@ -221,6 +222,7 @@ export const beginPlayAgain = (
   state.tally = emptyTally();
   state.pause = null;
   state.play = null;
+  state.party = null;
   state.drums = { ...DRUM_HOME };
   state.pieceCheck = null;
   state.unconfirmedPieces = [];

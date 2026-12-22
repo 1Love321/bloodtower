@@ -7,7 +7,7 @@ import { ensureClock, heroSheet } from "../../engine/loops/day/clock.ts";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
 import { refreshOffersAfterRestore } from "../../engine/loops/session/stepShell.ts";
 import { projectShellView } from "../../engine/loops/session/view.ts";
-import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import { openDatabase } from "../db/client.ts";
 import { createSessionStore } from "../db/store.ts";
 import { createEventStore } from "../events/store.ts";
@@ -171,8 +171,7 @@ const realGame = async (seed: string, options: { tower?: boolean } = {}): Promis
     if (step.id === "starting-purse") await game.act(`spin-setup-${step.id}`, "spin");
     await game.act(`continue-setup-${step.id}`, "continue");
   }
-  await game.act("continue-begin", "continue");
-  for (const moment of OPENING_MOMENTS) await game.act(openingPromptId(moment), "continue");
+  await game.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
   return game;
 };
 

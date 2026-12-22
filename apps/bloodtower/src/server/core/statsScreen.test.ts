@@ -12,7 +12,7 @@ import {
 import { ensureQuests } from "../../engine/loops/quest/store.ts";
 import { TEST_STORY } from "../../engine/loops/session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
-import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import { boardViewPayloadSchema } from "../../protocols/v2/index.ts";
 import { openDatabase } from "../db/client.ts";
 import { createSessionStore } from "../db/store.ts";
@@ -245,9 +245,8 @@ const playGame = async (
     if (step.id === "starting-purse") await pad.act(`spin-setup-${step.id}`, "spin");
     await pad.act(`continue-setup-${step.id}`, "continue");
   }
-  await pad.act("continue-begin", "continue");
   clock.advance(minutes * MIN);
-  for (const moment of OPENING_MOMENTS) await pad.act(openingPromptId(moment), "continue");
+  await pad.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
   armChapters(session, ending);
   let idle = 0;
   for (let guard = 0; guard < 600 && session.state().screen !== "session"; guard += 1) {
@@ -405,8 +404,7 @@ describe("the game stats screen reads the stored record (C3/17)", () => {
       if (step.id === "starting-purse") await pad.act(`spin-setup-${step.id}`, "spin");
       await pad.act(`continue-setup-${step.id}`, "continue");
     }
-    await pad.act("continue-begin", "continue");
-    for (const moment of OPENING_MOMENTS) await pad.act(openingPromptId(moment), "continue");
+    await pad.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
     clock.advance(10 * MIN);
     await pad.act("menu-quit", "quit-story");
     expect(session.state().games.map((game) => game.outcome)).toEqual(["quit"]);
@@ -460,8 +458,7 @@ describe("the stats read is cached and its failures are logged once each (#637)"
       if (step.id === "starting-purse") await pad.act(`spin-setup-${step.id}`, "spin");
       await pad.act(`continue-setup-${step.id}`, "continue");
     }
-    await pad.act("continue-begin", "continue");
-    for (const moment of OPENING_MOMENTS) await pad.act(openingPromptId(moment), "continue");
+    await pad.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
     await pad.act("menu-quit", "quit-story");
     expect(session.state().games.map((game) => game.outcome)).toEqual(["won", "quit"]);
   };
@@ -525,9 +522,8 @@ describe("the stats read is cached and its failures are logged once each (#637)"
       if (step.id === "starting-purse") await pad.act(`spin-setup-${step.id}`, "spin");
       await pad.act(`continue-setup-${step.id}`, "continue");
     }
-    await pad.act("continue-begin", "continue");
     clock.advance(minutes * MIN);
-    for (const moment of OPENING_MOMENTS) await pad.act(openingPromptId(moment), "continue");
+    await pad.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
     armChapters(session, ending);
     let idle = 0;
     for (let guard = 0; guard < 600 && session.state().screen !== "session"; guard += 1) {

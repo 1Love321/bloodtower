@@ -26,7 +26,6 @@ const PORTRAIT = { viewport: { width: 768, height: 1024 }, hasTouch: true as con
 const BOARD_SIZE = { width: 1920, height: 1080 };
 const SEED = "c504-ev05~test-event:none";
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
-const OPENING_IDS = ["grey-stair-01", "grey-stair-02", "grey-stair-03", "grey-stair-04"] as const;
 
 type Chapters = {
   current: number;
@@ -69,8 +68,7 @@ const startGame = async (pad: Page) => {
     if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
     await act(pad, `continue-setup-${id}`, "continue");
   }
-  await act(pad, "continue-begin", "continue");
-  for (const id of OPENING_IDS) await act(pad, `continue-opening-${id}`, "continue");
+  await act(pad, "skip-opening", "skip");
 };
 
 /** The chapter beat in the last save written, or undefined before a save holds chapters. */

@@ -36,7 +36,7 @@ import { stepShell } from "../../engine/loops/session/stepShell.ts";
 import { doorsAt, type TombLocal } from "../../engine/loops/tomb/loop.ts";
 import { tombRecordOf } from "../../engine/loops/tomb/record.ts";
 import { towerOpenAt } from "../../engine/loops/tower/unlock.ts";
-import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
+import { OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 
 export const ALLOWED_HERO_COUNTS = [2, 3, 4] as const;
 export type TuningHeroCount = (typeof ALLOWED_HERO_COUNTS)[number];
@@ -166,10 +166,7 @@ const setupGame = (
     if (setup.id === "starting-purse") state = pressSuffix(state, `spin-setup-${setup.id}`);
     state = pressSuffix(state, `continue-setup-${setup.id}`);
   }
-  state = pressSuffix(state, "continue-begin");
-  for (const moment of OPENING_MOMENTS) {
-    state = pressSuffix(state, openingPromptId(moment));
-  }
+  state = pressSuffix(state, OPENING_SKIP_PROMPT);
   return state;
 };
 

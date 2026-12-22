@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OPENING_MOMENTS, openingPromptId } from "../../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../../protocols/opening.ts";
 import type { PressEvent } from "../../events.ts";
 import { project } from "../../views/project.ts";
 import { enterConnectEvents, enterWithoutEvents } from "./enterKit.ts";
@@ -163,7 +163,7 @@ describe("enter runs MEC-039 in order", () => {
 });
 
 describe("game setup has no tower step", () => {
-  it("runs pick-story, game-settings, claim-heroes, setup, begin with no tower command after the Enter", () => {
+  it("runs pick-story, game-settings, claim-heroes, setup, play with no tower command after the Enter", () => {
     let state = trace(start(), enterConnectEvents()).state;
     const screens = new Set<string>();
     const commands: string[] = [];
@@ -190,8 +190,8 @@ describe("game setup has no tower step", () => {
       if (step.id === "starting-purse") run([press(`spin-setup-${step.id}`, "spin")]);
       run([press(`continue-setup-${step.id}`, "continue")]);
     }
-    expect(state.screen).toBe("begin");
-    expect([...screens]).toEqual(["pick-story", "game-settings", "claim-heroes", "setup", "begin"]);
+    expect(state.screen).toBe("play");
+    expect([...screens]).toEqual(["pick-story", "game-settings", "claim-heroes", "setup", "play"]);
     // Setup asks nothing of the tower on its own; the one command is the starting purse's Spin (CU/15).
     expect(commands).toEqual(["lighting.sequence"]);
     expect(state.setupSteps.map((step) => step.id)).toEqual([
@@ -227,8 +227,7 @@ describe("without the tower is kept for the session", () => {
       if (step.id === "starting-purse") run([press(`spin-setup-${step.id}`, "spin")]);
       run([press(`continue-setup-${step.id}`, "continue")]);
     }
-    run([press("continue-begin", "continue")]);
-    for (const moment of OPENING_MOMENTS) run([press(openingPromptId(moment), "continue")]);
+    run([press(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION)]);
     run([press("menu-quit", "quit-story")]);
     expect(state.screen).toBe("session");
 

@@ -14,7 +14,7 @@ import { ensureQuests } from "../../engine/loops/quest/store.ts";
 import { applyQuestTestSeed } from "../../engine/loops/quest/testSeed.ts";
 import { TEST_STORY } from "../../engine/loops/session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
-import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import { openDatabase } from "../db/client.ts";
 import { createSessionStore } from "../db/store.ts";
 import { projectGameRecords } from "../events/gameStats.ts";
@@ -162,8 +162,7 @@ const realGame = async (
     if (step.id === "starting-purse") await pad.act(`spin-setup-${step.id}`, "spin");
     await pad.act(`continue-setup-${step.id}`, "continue");
   }
-  await pad.act("continue-begin", "continue");
-  for (const moment of OPENING_MOMENTS) await pad.act(openingPromptId(moment), "continue");
+  await pad.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
   await pastChapterBeats(session);
   return { session, pad, store, restart };
 };

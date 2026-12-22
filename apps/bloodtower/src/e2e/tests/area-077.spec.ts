@@ -79,9 +79,8 @@ const settle = async (page: Page, before: string) => {
 };
 
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
-const OPENING_IDS = ["grey-stair.01", "grey-stair.02", "grey-stair.03", "grey-stair.04"] as const;
 
-/** Done on the three setup steps, Begin, then Continue through the four opening moments. No walk. */
+/** Done on the three setup steps, which starts the story, then Skip. No walk. */
 const finishSetup = async (page: Page) => {
   for (const id of SETUP_IDS) {
     await expect(deviceMain(page)).toHaveAttribute("data-screen", "setup", { timeout: 20_000 });
@@ -89,12 +88,8 @@ const finishSetup = async (page: Page) => {
     if (id === "starting-purse") await act(page, "spin-setup-starting-purse", "spin");
     await act(page, `continue-setup-${id}`, "continue");
   }
-  await expect(deviceMain(page)).toHaveAttribute("data-screen", "begin", { timeout: 20_000 });
-  await act(page, "continue-begin", "continue");
-  for (const id of OPENING_IDS) {
-    await expect(page.locator('button[data-action-id="walk"]')).toHaveCount(0);
-    await act(page, `continue-opening-${id.replace(".", "-")}`, "continue");
-  }
+  await expect(page.locator('button[data-action-id="walk"]')).toHaveCount(0);
+  await act(page, "skip-opening", "skip");
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
   await expect(page.locator('button[data-action-id="walk"]')).toHaveCount(0);
 };
@@ -727,7 +722,7 @@ test("AREA-077 a refused idle ends the session anyway and toasts once", async ({
   }
 });
 
-test("AREA-077 New game keeps the quit autosave until Begin and sends no idle", async ({
+test("AREA-077 New game keeps the quit autosave until the story starts and sends no idle", async ({
   browser,
 }, testInfo) => {
   test.setTimeout(180_000);

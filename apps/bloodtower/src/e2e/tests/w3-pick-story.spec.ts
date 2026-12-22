@@ -510,7 +510,6 @@ test("a not-ready visit does not resume the Count", async ({ browser }, testInfo
 // C2-14 (GC1-06): Pick story always shows every loaded story and waits for a press.
 const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
-const OPENING_IDS = ["grey-stair-01", "grey-stair-02", "grey-stair-03", "grey-stair-04"] as const;
 const PICK_WAIT_MS = 5000;
 
 /**
@@ -568,9 +567,7 @@ const playToQuit = async (device: Page) => {
     if (id === "starting-purse") await act(device, "spin-setup-starting-purse", "spin");
     await act(device, `continue-setup-${id}`, "continue");
   }
-  await expect(deviceMain(device)).toHaveAttribute("data-screen", "begin", { timeout: 20_000 });
-  await act(device, "continue-begin", "continue");
-  for (const id of OPENING_IDS) await act(device, `continue-opening-${id}`, "continue");
+  await act(device, "skip-opening", "skip");
   await expect(deviceMain(device)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
   const dismissWake = device.locator('[data-action="dismiss-wake-notice"]');
   if ((await dismissWake.count()) > 0) await dismissWake.click();

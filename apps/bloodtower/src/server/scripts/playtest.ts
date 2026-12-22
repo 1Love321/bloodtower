@@ -259,8 +259,8 @@ export const CHECKS: readonly Check[] = [
     id: "H3",
     section: "H",
     who: "iPad",
-    do: "Press Done on every step, then Begin the story.",
-    expect: "Play starts on the board.",
+    do: "Press Done on every step. The last one reads “Begin the story”.",
+    expect: "The opening plays on the board by itself.",
   },
   {
     id: "I1",
@@ -697,7 +697,8 @@ const main = async (args: Args) => {
     // Only the process group this script started; never other dev servers (CLAUDE.md).
     if (child?.pid && child.exitCode === null) {
       try {
-        process.kill(-child.pid, "SIGTERM");
+        // Ending the playtest is a deliberate stop, so it ends the night as Ctrl-C does (#1195).
+        process.kill(-child.pid, "SIGINT");
       } catch {}
     }
   };

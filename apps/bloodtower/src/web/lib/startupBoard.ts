@@ -11,7 +11,6 @@ export const STARTUP_SCREENS = new Set<ViewScreen>([
   "game-settings",
   "claim-heroes",
   "setup",
-  "begin",
   "piece-check",
   "session",
   "session-over",
@@ -30,7 +29,6 @@ const STEP_NAME: Record<ViewScreen, string> = {
   "game-settings": "Game settings",
   "claim-heroes": "Party Join",
   setup: "Setup",
-  begin: "Begin",
   "piece-check": "Piece check",
   play: "Play",
   pause: "Paused",
@@ -186,6 +184,22 @@ export const claimCount = (view: BoardView): string => {
   return `${held} of ${view.heroes.length} picked`;
 };
 
+/**
+ * What the TV asks of the table while the party picks (#1182): the party the setup chose, how many
+ * heroes are still to pick, and one plain line when nobody is missing.
+ */
+export const claimAsk = (view: BoardView): { title: string; left: number } => {
+  const match = /^(\d+) of (\d+) picked$/.exec(claimCount(view));
+  const picked = match ? Number(match[1]) : 0;
+  const party = match ? Number(match[2]) : 0;
+  const left = Math.max(0, party - picked);
+  if (left === 0) return { title: "The party is ready", left };
+  if (picked === 0) {
+    return { title: party === 1 ? "Choose your hero" : `Choose ${party} heroes`, left };
+  }
+  return { title: left === 1 ? "Choose 1 more hero" : `Choose ${left} more heroes`, left };
+};
+
 /** One row of Tonight's games: "Game 2" and how it ended (SCR-021). */
 export type SessionGameRow = { label: string; mark: string };
 
@@ -249,8 +263,6 @@ export const waitingFor = (view: BoardView): string => {
     }
     case "setup":
       return "Waiting for an iPad to mark this step done.";
-    case "begin":
-      return "Waiting for an iPad to begin the story.";
     case "piece-check":
       return "Waiting for an iPad to confirm or skip this step.";
     case "session": {

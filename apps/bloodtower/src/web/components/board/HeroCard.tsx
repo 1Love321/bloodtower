@@ -21,7 +21,8 @@ const field = (label: string, value: number | undefined): string =>
 
 /**
  * One hero's card on the Story board at Pick (CU/08, PT-15). Display only: no button, no action
- * (DEC-278). A seated hero's card greys out (DEC-098). Every value comes from the pack through
+ * (DEC-278). A picked hero stays lit in a gold
+ * frame, and once the party is full the others step back (#1182). Every value comes from the pack through
  * the board view; none is written here.
  */
 export const HeroCard = ({ hero }: { hero: PoolHero }) => (

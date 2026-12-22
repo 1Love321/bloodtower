@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { OPENING_HOLD_MS } from "../../protocols/opening.ts";
 import {
   enterWithoutTower,
   holdHeroesFromTest,
@@ -58,7 +59,10 @@ test(
   async ({ browser }, testInfo) => {
     test.skip(!FLAGGED_BUILD, "needs a web build made with SHOW_ASSET_IDS=1");
     test.setTimeout(240_000);
-    const session = await startAcceptanceHost(testInfo, { seed: "a1-asset-id" });
+    const session = await startAcceptanceHost(testInfo, {
+      seed: "a1-asset-id",
+      fakeWait: true,
+    });
     const boardContext = await browser.newContext({
       baseURL: session.baseURL,
       viewport: BOARD_VIEW,
@@ -97,7 +101,6 @@ test(
             device.locator('button[data-prompt-id^="continue-setup-"][data-action-id="continue"]'),
           );
         } else {
-          await act(device, "continue-begin", "continue");
         }
       }
       await untilScreen(device, "play");
@@ -117,7 +120,7 @@ test(
         } else {
           await expect(board.locator("[data-asset-id-label]")).toHaveCount(0);
         }
-        await act(device, `continue-opening-${id.replace(".", "-")}`, "continue");
+        session.waitClock?.advance(OPENING_HOLD_MS[id]);
       }
 
       const roll = device.locator('button[data-prompt-id*="roll-done"]');

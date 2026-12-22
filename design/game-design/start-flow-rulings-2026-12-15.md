@@ -8,6 +8,8 @@ Words: **Tower** is the physical tower. **Board** is the physical board and the 
 
 The words on screen are Loremaster's. This note names slots only. They are in [the script](specs/ruined-keep-start-flow-script.md).
 
+> **Changed 2026-12-21 (Bob, #1186):** there is no Begin step. The last setup press starts the story, and the introduction plays by itself with Skip on every iPad. Where this file says Begin, read that press. DEC-962 and SCR-012 have the current words.
+
 ## Rulings
 
 | # | Ruling | By | Cards |

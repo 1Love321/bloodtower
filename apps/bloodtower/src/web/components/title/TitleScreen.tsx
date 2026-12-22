@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Channel } from "../../lib/audio/levels.ts";
+import { macPointer } from "../../lib/audio/macPointer.ts";
 import { useOpenBoard, useStoryAudio } from "../../lib/audio/storyAudio.tsx";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { ScreenMarkBadge } from "../../lib/ScreenMarkBadge.tsx";
@@ -13,7 +14,7 @@ import { InkBats } from "./InkBats.tsx";
 import { INTRO_CAPTIONS_URL, INTRO_MOVIE_URL, WINDOW_SILHOUETTE_URL } from "./introMovie.ts";
 import { TitleMist } from "./TitleMist.tsx";
 
-type IntroState = "idle" | "playing" | "paused" | "ended" | "error";
+type IntroState = "idle" | "playing" | "paused" | "error";
 
 /** Visual testing (#867): the landing, with the intro movie open, or with the Sound dialog. */
 export const TITLE_VISUAL_STATES = ["landing", "intro", "sound"] as const;
@@ -29,13 +30,6 @@ export const TITLE_SCREEN = defineScreen({
 export const titleVariant = (introOpen: boolean, soundOpen: boolean): TitleVariant =>
   introOpen ? "intro" : soundOpen ? "sound" : "landing";
 
-/**
- * The Mac landing. A fine pointer with no touch points. Playwright's phone and iPad
- * projects set `hasTouch`, which keeps `(pointer: fine)` and still must not open the board.
- */
-const macPointer = () =>
-  window.matchMedia("(pointer: fine)").matches && navigator.maxTouchPoints === 0;
-
 const isLinkTarget = (event: Event) => {
   const active = document.activeElement;
   if (active instanceof Element && active.closest("a")) return true;
@@ -45,9 +39,7 @@ const isLinkTarget = (event: Event) => {
 const isIntroControlTarget = (event: Event) => {
   const target = event.target instanceof Element ? event.target : null;
   if (
-    target?.closest(
-      '[data-action="intro-play"], [data-action="intro-replay"], [data-action="intro-close"], [data-intro-popover]',
-    )
+    target?.closest('[data-action="intro-play"], [data-action="intro-close"], [data-intro-popover]')
   ) {
     return true;
   }
@@ -85,7 +77,11 @@ const opensBoard = (event: Event) => {
   if (isIntroControlTarget(event)) return false;
   if (isScreenBadgeClick(event)) return false;
   const target = event.target instanceof Element ? event.target : null;
-  if (target?.closest('[data-action="sound"], [data-sound-dialog], .bt-sound-backdrop')) {
+  if (
+    target?.closest(
+      '[data-action="sound"], [data-action="sound-toggle"], [data-sound-dialog], .bt-sound-backdrop',
+    )
+  ) {
     return false;
   }
   return true;
@@ -115,7 +111,10 @@ export function TitleScreen() {
   const [introState, setIntroState] = useState<IntroState>("idle");
   const [introError, setIntroError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const pendingPlayModeRef = useRef<"play" | "replay" | null>(null);
+  const introButtonRef = useRef<HTMLButtonElement | null>(null);
+  // Only the Mac at the TV plays sound, so only it draws the switch.
+  const [mac, setMac] = useState(false);
+  useEffect(() => setMac(macPointer()), []);
 
   const unlockMac = () => {
     if (!macPointer()) return;
@@ -126,56 +125,43 @@ export function TitleScreen() {
   const openRef = useRef(openBoard);
   openRef.current = openBoard;
 
-  const startPlayback = useCallback((mode: "play" | "replay") => {
+  const playMovie = useCallback(() => {
     const video = videoRef.current;
-    if (!video) {
-      pendingPlayModeRef.current = mode;
-      return;
-    }
-    pendingPlayModeRef.current = null;
+    if (!video) return;
     setIntroError(null);
-    if (mode === "replay" || video.ended) {
-      video.currentTime = 0;
-    }
-    const playPromise = video.play();
-    if (playPromise) {
-      playPromise.catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === "AbortError") {
-          return;
-        }
-        console.error("[BT-INTRO-PLAY] Intro movie playback failed", error);
-        setIntroState("error");
-        setIntroError("Could not start the intro movie (BT-INTRO-PLAY).");
-      });
-    }
+    video.play().catch((error: unknown) => {
+      // Skip leaves the page while the movie is still starting.
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      console.error("[BT-INTRO-PLAY] Intro movie playback failed", error);
+      setIntroState("error");
+      setIntroError("Could not start the intro movie (BT-INTRO-PLAY).");
+    });
   }, []);
 
-  const openAndPlayIntro = (mode: "play" | "replay") => {
+  /** The movie has the room to itself: the landing's sound steps out, and comes back with it. */
+  const openIntro = () => {
+    audio.duck(0);
+    if (!audio.muted) unlockMac();
     setIntroError(null);
-    if (!introOpen) {
-      pendingPlayModeRef.current = mode;
-      setIntroOpen(true);
-      return;
-    }
-    startPlayback(mode);
+    setIntroOpen(true);
   };
 
+  const duckRef = useRef(audio.duck);
+  duckRef.current = audio.duck;
+  // Leaving the page with the intro open still gives the sound back to the board.
+  useEffect(() => () => duckRef.current(1), []);
   const closeIntro = useCallback(() => {
-    const video = videoRef.current;
-    if (video && !video.paused) {
-      video.pause();
-    }
-    pendingPlayModeRef.current = null;
+    videoRef.current?.pause();
+    duckRef.current(1);
     setIntroOpen(false);
     setIntroState("idle");
     setIntroError(null);
+    introButtonRef.current?.focus({ preventScroll: true });
   }, []);
 
   useEffect(() => {
-    if (introOpen && pendingPlayModeRef.current) {
-      startPlayback(pendingPlayModeRef.current);
-    }
-  }, [introOpen, startPlayback]);
+    if (introOpen) playMovie();
+  }, [introOpen, playMovie]);
 
   useEffect(() => {
     const onClick = (event: Event) => {
@@ -202,6 +188,15 @@ export function TitleScreen() {
     audio.reload();
     setSoundOpen(true);
     unlockMac();
+  };
+
+  const soundLabel = audio.muted ? "Sound off" : audio.running ? "Sound on" : "Start sound";
+  const toggleSound = () => {
+    if (audio.muted) {
+      audio.setMuted(false);
+      unlockMac();
+    } else if (audio.running) audio.setMuted(true);
+    else unlockMac();
   };
 
   const onLevelChange = (channel: Channel, level: number) => {
@@ -278,24 +273,29 @@ export function TitleScreen() {
           </a>
         </nav>
         <div className="bt-title-controls">
-          <button type="button" className="bt-title-sound" data-action="sound" onClick={openSound}>
-            Sound
-          </button>
+          {/* @bt-visual-ignore: device capability (only the Mac at the TV plays sound), not screen state */}
+          {mac ? (
+            <button
+              type="button"
+              className="bt-title-sound bt-title-toggle"
+              data-action="sound-toggle"
+              data-sound={audio.muted ? "off" : audio.running ? "on" : "waiting"}
+              onClick={toggleSound}
+            >
+              {soundLabel}
+            </button>
+          ) : null}
           <button
             type="button"
-            className="bt-title-sound bt-title-intro-btn"
+            ref={introButtonRef}
+            className="bt-title-sound"
             data-action="intro-play"
-            onClick={() => openAndPlayIntro("play")}
+            onClick={openIntro}
           >
             Play intro
           </button>
-          <button
-            type="button"
-            className="bt-title-sound bt-title-intro-btn"
-            data-action="intro-replay"
-            onClick={() => openAndPlayIntro("replay")}
-          >
-            Replay
+          <button type="button" className="bt-title-sound" data-action="sound" onClick={openSound}>
+            Levels
           </button>
         </div>
       </div>
@@ -308,70 +308,61 @@ export function TitleScreen() {
           aria-modal="true"
           aria-label="Blood Tower intro movie"
         >
+          <video
+            ref={videoRef}
+            className="bt-intro-video"
+            src={INTRO_MOVIE_URL}
+            muted={audio.muted}
+            playsInline
+            preload="auto"
+            onPlay={() => setIntroState("playing")}
+            onPause={(event) => {
+              if (!event.currentTarget.ended) setIntroState("paused");
+            }}
+            onEnded={closeIntro}
+            onError={(event) => {
+              console.error(
+                "[BT-INTRO-LOAD] Intro movie failed to load",
+                event.currentTarget.error,
+              );
+              setIntroState("error");
+              setIntroError("Intro movie could not be loaded (BT-INTRO-LOAD).");
+            }}
+          >
+            <track kind="captions" src={INTRO_CAPTIONS_URL} srcLang="en" label="English" />
+          </video>
+          {/* A click anywhere on the movie skips it. Skip is the one the keyboard reaches. */}
           <button
             type="button"
             className="bt-intro-scrim"
-            aria-label="Close intro movie"
+            aria-hidden="true"
+            tabIndex={-1}
             onClick={closeIntro}
           />
-          <div className="bt-intro-stage">
-            <video
-              ref={videoRef}
-              className="bt-intro-video"
-              src={INTRO_MOVIE_URL}
-              playsInline
-              preload="metadata"
-              onPlay={() => setIntroState("playing")}
-              onPause={(event) => {
-                if (!event.currentTarget.ended) {
-                  setIntroState("paused");
-                }
-              }}
-              onEnded={() => setIntroState("ended")}
-              onError={(event) => {
-                console.error(
-                  "[BT-INTRO-LOAD] Intro movie failed to load",
-                  event.currentTarget.error,
-                );
-                setIntroState("error");
-                setIntroError("Intro movie could not be loaded (BT-INTRO-LOAD).");
-              }}
-            >
-              <track kind="captions" src={INTRO_CAPTIONS_URL} srcLang="en" label="English" />
-            </video>
-            {introError ? (
-              <p className="bt-intro-error" role="alert">
-                {introError}
-              </p>
+          {introError ? (
+            <p className="bt-intro-error" role="alert">
+              {introError}
+            </p>
+          ) : null}
+          <div className="bt-intro-controls">
+            {introState === "paused" ? (
+              <button
+                type="button"
+                className="bt-intro-control"
+                data-action="intro-play"
+                onClick={playMovie}
+              >
+                Play
+              </button>
             ) : null}
-            <div className="bt-intro-controls">
-              {introState === "paused" ? (
-                <button
-                  type="button"
-                  className="bt-title-sound bt-intro-control"
-                  data-action="intro-play"
-                  onClick={() => startPlayback("play")}
-                >
-                  Play
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="bt-title-sound bt-intro-control"
-                data-action="intro-replay"
-                onClick={() => startPlayback("replay")}
-              >
-                Replay
-              </button>
-              <button
-                type="button"
-                className="bt-title-sound bt-intro-control bt-intro-close"
-                data-action="intro-close"
-                onClick={closeIntro}
-              >
-                Close
-              </button>
-            </div>
+            <button
+              type="button"
+              className="bt-intro-control"
+              data-action="intro-close"
+              onClick={closeIntro}
+            >
+              {introError ? "Back" : "Skip"}
+            </button>
           </div>
         </div>
       ) : null}

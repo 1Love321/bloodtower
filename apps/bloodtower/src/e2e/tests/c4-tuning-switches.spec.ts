@@ -27,7 +27,6 @@ import { e2ePacksDir } from "./support/packs.ts";
 const STORY_ID = "test";
 const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
-const OPENING_IDS = ["grey-stair-01", "grey-stair-02", "grey-stair-03", "grey-stair-04"] as const;
 const SKIPPED_LOG = "save skipped: pre-C4 format";
 
 const openPad = async (browser: Browser, baseURL: string, joinCode: string) => {
@@ -121,9 +120,7 @@ const playToBegin = async (pad: Page) => {
     if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
     await act(pad, `continue-setup-${id}`, "continue");
   }
-  await expect(deviceMain(pad)).toHaveAttribute("data-screen", "begin", { timeout: 20_000 });
-  await act(pad, "continue-begin", "continue");
-  for (const id of OPENING_IDS) await act(pad, `continue-opening-${id}`, "continue");
+  await act(pad, "skip-opening", "skip");
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
 };
 

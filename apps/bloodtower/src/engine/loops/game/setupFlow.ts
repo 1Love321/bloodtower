@@ -8,8 +8,6 @@ export const GAME_SETTINGS_CONTINUE = "continue-game-settings";
 export const GAME_SETTINGS_BACK = "back-game-settings";
 export const CLAIM_HEROES_CONTINUE = "continue-claim-heroes";
 export const CLAIM_HEROES_BACK = "back-claim-heroes";
-export const BEGIN_CONTINUE = "continue-begin";
-export const BEGIN_BACK = "back-begin";
 
 export const setupDonePrompt = (stepId: string) => `continue-setup-${stepId}`;
 export const setupBackPrompt = (stepId: string) => `back-setup-${stepId}`;
@@ -75,10 +73,22 @@ export const heldCount = (state: ShellState): number => {
   return story.heroes.filter((hero) => state.holdings[hero.id] != null).length;
 };
 
+/**
+ * The heroes that play this game: those seated on the board, or, during the opening, those the story
+ * started with. Null when no story has started, or its save is from before the party was kept.
+ */
+export const partyHeroIds = (state: ShellState): string[] | null =>
+  state.play ? state.play.groups.flatMap((group) => group.heroIds) : state.party;
+
 export const allHeroesHeld = (state: ShellState): boolean => {
   const size = partySize(state);
   return size > 0 && heldCount(state) >= size;
 };
+
+/** The last press before the story: the final setup step, or the pick that follows a done setup. */
+export const startsStory = (state: ShellState): boolean =>
+  (state.screen === "setup" && state.setupAt === state.setupSteps.length - 1) ||
+  (state.screen === "claim-heroes" && state.setupAt >= state.setupSteps.length);
 
 export const unheldHeroIds = (state: ShellState): string[] => {
   const story = chosenStory(state);
@@ -100,12 +110,14 @@ export const screenAfterContinue = (state: ShellState, screen: ShellScreen): She
     return "claim-heroes";
   }
   if (screen === "claim-heroes") {
-    return state.setupSteps.length > 0 ? "setup" : "begin";
+    // Every step is done already when the last one found a hero with no iPad: the story starts.
+    return state.setupAt < state.setupSteps.length ? "setup" : "play";
   }
   if (screen === "setup") {
-    return state.setupAt < state.setupSteps.length ? "setup" : "begin";
+    if (state.setupAt < state.setupSteps.length) return "setup";
+    // An iPad left during the setup: its hero is picked again before the story starts.
+    return allHeroesHeld(state) ? "play" : "claim-heroes";
   }
-  if (screen === "begin") return "play";
   return null;
 };
 
@@ -117,17 +129,14 @@ export const screenAfterBack = (state: ShellState, screen: ShellScreen): ShellSc
     state.setSerial = 0;
     return "pick-story";
   }
-  if (screen === "claim-heroes") return state.playAgain ? null : "game-settings";
+  if (screen === "claim-heroes") {
+    if (state.playAgain) return null;
+    state.setupAt = 0;
+    return "game-settings";
+  }
   if (screen === "setup") {
     if (state.setupAt > 0) {
       state.setupAt -= 1;
-      return "setup";
-    }
-    return "claim-heroes";
-  }
-  if (screen === "begin") {
-    if (state.setupSteps.length > 0) {
-      state.setupAt = Math.max(0, state.setupSteps.length - 1);
       return "setup";
     }
     return "claim-heroes";

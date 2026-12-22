@@ -177,12 +177,23 @@ function MotionStill() {
 
 const villageScenes: Record<string, [string, string]> = {
   "grey-stair.01": ["painting.ch1-the-roads", "The Forest Road"],
-  "grey-stair.02": ["place.village", "The Village"],
-  "grey-stair.04": ["painting.quest-herald", "Egan’s End"],
+  "grey-stair.02": ["painting.quest-herald", "Egan’s End, in the north"],
+  "grey-stair.04": ["place.citadel", "The Citadel"],
 };
 
-export function OpeningMoment({ momentId, village }: { momentId: string; village?: boolean }) {
-  if (momentId === "grey-stair.03") return <KeeperScene keeperLine={village ? 2 : 0} />;
+export function OpeningMoment({
+  momentId,
+  village,
+  voiceVolume = 1,
+}: {
+  momentId: string;
+  village?: boolean;
+  /** The board's voice level, 0 with the sound off. */
+  voiceVolume?: number;
+}) {
+  if (momentId === "grey-stair.03") {
+    return <KeeperScene keeperLine={village ? 2 : 0} volume={voiceVolume} />;
+  }
   const scene = village && villageScenes[momentId];
   if (scene) {
     const [asset, title] = scene;

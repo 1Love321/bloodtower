@@ -72,7 +72,7 @@ pnpm --dir apps/bloodtower build
 pnpm --dir apps/bloodtower start
 ```
 
-Open http://127.0.0.1:4787/ for the title page, then **Story board** or **Hunter** on an iPad. The evening starts at the join, then Base board setup and the tower choice (connect and calibrate, or play without it), then Pick Story → Game settings → Claim heroes → pack setup steps → Begin → play (day slice). Continue, above the stories on Pick Story and on the session screen, restores an autosaved game (DEC-208, DEC-709). Quit story lands on the session screen (Continue, New game, tonight's games, Done for tonight, the tower's state); Done for tonight returns the board to the landing painting (DEC-713). Health is http://127.0.0.1:4787/health and reports `protocol: 2`, `tower: "connection-and-sound"`, `effects: "sound-only"`.
+Open http://127.0.0.1:4787/ for the title page, then **Story board** or **Hunter** on an iPad. The evening starts at the join, then Base board setup and the tower choice (connect and calibrate, or play without it), then Pick Story → Game settings → Claim heroes → pack setup steps → the opening on the TV → play (day slice). Continue, above the stories on Pick Story and on the session screen, restores an autosaved game (DEC-208, DEC-709). Quit story lands on the session screen (Continue, New game, tonight's games, Done for tonight, the tower's state); Done for tonight returns the board to the landing painting (DEC-713). Stopping the server with Ctrl-C ends the night too: the next start asks for the join, tower, story, settings and party again, with an unfinished game under Continue. A server that crashed comes back where the table was (#1195). Health is http://127.0.0.1:4787/health and reports `protocol: 2`, `tower: "connection-and-sound"`, `effects: "sound-only"`.
 
 Errors and warnings are JSON lines under `data/logs/`. Pages send `log` on the v2 socket after hello, or `POST /log` as a fallback. The Story board shows logged errors as toasts.
 
@@ -88,7 +88,7 @@ A small corner badge names the screen on show, `{screen}#{variant}` (for example
 - A playtest build stays stamped: `src/web/out` keeps the badge until the next plain `pnpm build`, so a later `pnpm start` shows it on every page.
 - It is not `?debug=1`, which is a different, board-only switch.
 
-Every screen the host can show before play (splash, join, Base board, tower choice and wake, Pick Story, Game settings, Claim Heroes, Board setup, Begin, piece check, Not playable yet) has a stamp variant on both the TV and the iPad, and so do the landing and the join page; `src/web/lib/startupStamps.test.ts` fails when a new screen has none. The code is `src/web/lib/ScreenMark.ts` and `ScreenMarkBadge.tsx`; the design is [plans/visual-testing-design.md](plans/visual-testing-design.md).
+Every screen the host can show before play (splash, join, Base board, tower choice and wake, Pick Story, Game settings, Claim Heroes, Board setup, piece check, Not playable yet) has a stamp variant on both the TV and the iPad, and so do the landing and the join page; `src/web/lib/startupStamps.test.ts` fails when a new screen has none. The code is `src/web/lib/ScreenMark.ts` and `ScreenMarkBadge.tsx`; the design is [plans/visual-testing-design.md](plans/visual-testing-design.md).
 
 ## Other commands
 

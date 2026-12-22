@@ -31,6 +31,7 @@ import { StoryToasts } from "./StoryToasts.tsx";
 /** The story board for a live session. Display only (protocol v2 `boardView`). */
 export function LiveBoard() {
   const audio = useStoryAudio();
+  const voice = audio.muted ? 0 : audio.levels.voice;
   const [state, setState] = useState<BoardView>(waitingStoryboard());
   const [notice, setNotice] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ErrorToast[]>([]);
@@ -129,7 +130,7 @@ export function LiveBoard() {
 
   return (
     <>
-      <StageLayer stage={state.stage ?? null} muted={audio.levels.voice === 0} />
+      <StageLayer stage={state.stage ?? null} muted={voice === 0} />
       <StoryToasts toasts={toasts} />
       {notice ? (
         <p className="bt-board-notice" role="status">
@@ -139,14 +140,14 @@ export function LiveBoard() {
       <CoreStoryBoard
         view={state}
         debug={debug}
-        voiceVolume={audio.levels.voice}
+        voiceVolume={voice}
         onNarrationEnd={(lineId) => client.current?.sendNarrationEnded(lineId) ?? false}
       />
       {packedLine ? (
         <PackedLineScene
           key={packedLine.play}
           line={packedLine}
-          volume={audio.levels.voice}
+          volume={voice}
           onDone={() => setPackedLine(null)}
         />
       ) : null}

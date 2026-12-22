@@ -31,7 +31,6 @@ const FOUR = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
 const PORTRAIT = { viewport: { width: 768, height: 1024 }, hasTouch: true as const };
 const BOARD_SIZE = { width: 1920, height: 1080 };
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
-const OPENING_IDS = ["grey-stair.01", "grey-stair.02", "grey-stair.03", "grey-stair.04"] as const;
 
 /** Counts every frame the iPad sends, so help can be shown to send nothing (EV-14). */
 const installSendCounter = async (page: Page) => {
@@ -146,10 +145,7 @@ const startGame = async (
     if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
     await act(pad, `continue-setup-${id}`, "continue");
   }
-  await act(pad, "continue-begin", "continue");
-  for (const id of OPENING_IDS) {
-    await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
-  }
+  await act(pad, "skip-opening", "skip");
   await passChapterCard(pad, session.waitClock);
   // Past the roll panel: a hero's group is acting.
   await actByAction(pad, "continue");

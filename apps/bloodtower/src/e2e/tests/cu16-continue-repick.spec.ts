@@ -30,7 +30,6 @@ import {
 
 const STORY_ID = "test";
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
-const OPENING_IDS = ["grey-stair.01", "grey-stair.02", "grey-stair.03", "grey-stair.04"] as const;
 const PORTRAIT = { viewport: { width: 768, height: 1024 }, hasTouch: true as const };
 const BOARD_SIZE = { width: 1920, height: 1080 };
 const SEED = "cu16-continue-repick";
@@ -168,10 +167,7 @@ const startAndPlayToDay2 = async (rig: Rig) => {
     if (id === "starting-purse") await act(pad1, "spin-setup-starting-purse", "spin");
     await act(pad1, `continue-setup-${id}`, "continue");
   }
-  await act(pad1, "continue-begin", "continue");
-  for (const id of OPENING_IDS) {
-    await act(pad1, `continue-opening-${id.replace(".", "-")}`, "continue");
-  }
+  await act(pad1, "skip-opening", "skip");
   await playUntil(pad1, rig.board, atRoll(rig.board, 2), "day 2's roll");
   await act(pad1, await rollPrompt(pad1), "continue");
   await expect(rig.board.locator("#band [data-day]")).toHaveText("Day 2", { timeout: 20_000 });
@@ -212,8 +208,14 @@ const expectOpenPick = async (pad: Page, text: { a: string; b: string }, count: 
   await expect(deviceMain(pad).locator("[data-pick-status]")).toHaveText(count);
   // Only the seated heroes are listed: no hero C to F.
   await expect(deviceMain(pad).locator("section[data-hero-panel]")).toHaveCount(2);
-  await expect(hunter(pad, "hero-a")).toHaveText("Pick Halden");
-  await expect(hunter(pad, "hero-b")).toHaveText("Pick Tilda");
+  const press = (name: string, state: string) =>
+    state === "this iPad"
+      ? `Put back ${name}`
+      : state === "another iPad"
+        ? `${name} is taken`
+        : `Pick ${name}`;
+  await expect(hunter(pad, "hero-a")).toHaveText(press("Halden", text.a));
+  await expect(hunter(pad, "hero-b")).toHaveText(press("Tilda", text.b));
   await expect(panel(pad, "hero-a").locator("[data-claim-state]")).toHaveText(text.a);
   await expect(panel(pad, "hero-b").locator("[data-claim-state]")).toHaveText(text.b);
 };

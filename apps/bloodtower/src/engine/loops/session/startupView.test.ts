@@ -89,9 +89,8 @@ describe("startup board copy", () => {
         state = run(state, [press(`spin-setup-${step.id}`, "spin")]);
       state = run(state, [press(`continue-setup-${step.id}`, "continue")]);
     }
-    expect(state.screen).toBe("begin");
+    expect(state.screen).toBe("play");
     view = projectShellView(state);
-    expect(view.levels.at(-1)?.shows).toBe("The table is set.");
     expect(view.levels.length).toBeLessThanOrEqual(7);
   });
 });

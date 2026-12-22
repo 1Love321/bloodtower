@@ -376,8 +376,6 @@ test(
         if (id === "starting-purse") await act(page, "spin-setup-starting-purse", "spin");
         await act(page, `continue-setup-${id}`, "continue");
       }
-      await expect(deviceMain(page)).toHaveAttribute("data-screen", "begin");
-      await act(page, "continue-begin", "continue");
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "play");
       await page.locator('[data-action="menu"]').click();
       await act(page, "menu-quit", "quit-story");

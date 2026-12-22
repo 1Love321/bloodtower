@@ -29,7 +29,7 @@ export const SUPPORTED_CHECKPOINT_VERSIONS: readonly string[] = [SHELL_ENGINE_VE
 export type PauseCause = "disconnect" | "tower-lost";
 
 /** The screen a tower-lost pause came from: Reconnect and Go on without return to it (DEC-711). */
-export type PauseReturn = "play" | "setup" | "begin" | "piece-check";
+export type PauseReturn = "play" | "setup" | "piece-check";
 
 /**
  * A Reconnect running after a tower was lost mid-game (DEC-301): the connect, then the tower check
@@ -166,12 +166,18 @@ export type ShellState = {
    */
   startingPurse: number | null;
   /**
+   * The heroes the story started with, in roster order, set by the last setup step's Done. Until the
+   * opening ends and seats them, a pause for a missing player offers these and no others (Bob,
+   * 2026-12-21). Null before the story starts, and on a save from before it was kept.
+   */
+  party: string[] | null;
+  /**
    * Counts the spins that played the board's coin cue (no tower, Q7.4). Ephemeral: a restart
    * clears it, so nothing sounds after Continue. The board plays the cue when this goes up.
    */
   purseCue: number;
   /**
-   * Opening moment index after Begin. `-1` before Begin, `OPENING_MOMENTS.length` once
+   * Opening moment index. `-1` before the story starts, `OPENING_MOMENTS.length` once
    * Continue has left the last moment. A checkpoint keeps this so Continue can resume it.
    */
   openingIndex: number;
@@ -275,6 +281,7 @@ export const initialShellState = (input: {
     setupAt: 0,
     setupSteps: [],
     startingPurse: null,
+    party: null,
     purseCue: 0,
     openingIndex: -1,
     stage: "lobby",

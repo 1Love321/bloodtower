@@ -14,6 +14,7 @@ import {
   restorePicksStore,
 } from "../../engine/loops/encounter/picks.ts";
 import { captureEventState, restoreEventState } from "../../engine/loops/event/index.ts";
+import type { GameLocal } from "../../engine/loops/game/loop.ts";
 import { type QuestStore, restoreQuests, snapshotQuests } from "../../engine/loops/quest/store.ts";
 import { normalizeDrumPositions } from "../../engine/loops/session/pieceCheck.ts";
 import { createShellRegistry } from "../../engine/loops/session/registry.ts";
@@ -22,6 +23,7 @@ import {
   type ShellState,
   type TonightGame,
 } from "../../engine/loops/session/state.ts";
+import { refreshOffersAfterRestore } from "../../engine/loops/session/stepShell.ts";
 import { restoreTombFrame, type TombLocal } from "../../engine/loops/tomb/loop.ts";
 import { restoreTowerFrame, type TowerLocal } from "../../engine/loops/tower/loop.ts";
 import { OPENING_MOMENTS } from "../../protocols/opening.ts";
@@ -124,7 +126,22 @@ const upgradeGame = (row: SerializedShellState, game: Partial<TonightGame>): Ton
   ratings: game.ratings ?? {},
 });
 
-export const deserializeShellState = ({
+const withoutBegin = (
+  row: SerializedShellState,
+): Pick<ShellState, "screen" | "setupAt" | "pause"> => {
+  const screen: string = row.reconnect && row.pause ? "pause" : row.screen;
+  const returnTo: string | undefined = row.pause?.returnTo;
+  if (screen !== "begin" && returnTo !== "begin") {
+    return { screen: screen as ShellState["screen"], setupAt: row.setupAt, pause: row.pause };
+  }
+  return {
+    screen: screen === "begin" ? "setup" : (screen as ShellState["screen"]),
+    setupAt: Math.max(0, row.setupSteps.length - 1),
+    pause: row.pause ? { ...row.pause, returnTo: "setup" } : null,
+  };
+};
+
+const readShellState = ({
   dayClock,
   eventState: savedEvents,
   picks,
@@ -139,7 +156,9 @@ export const deserializeShellState = ({
   towerWithout: row.towerWithout ?? false,
   // A Reconnect does not survive a restart; the pause it began from stays.
   reconnect: null,
-  screen: row.reconnect && row.pause ? "pause" : row.screen,
+  // A checkpoint from when Begin had its own screen goes back to the last setup step, whose press
+  // starts the story now. Nothing starts by itself on a restart.
+  ...withoutBegin(row),
   // A checkpoint from before C2/05 has no Enter state: it was taken after the old tower block.
   enter: row.enter ?? null,
   enterThen: row.enterThen ?? null,
@@ -175,6 +194,7 @@ export const deserializeShellState = ({
   hintsShown: row.hintsShown ?? [],
   // A checkpoint from before CU/15 has no purse: it was never spun. The cue never survives a restart.
   startingPurse: row.startingPurse ?? null,
+  party: row.party ?? null,
   purseCue: 0,
   hint: null,
   hintQueue: [],
@@ -193,13 +213,18 @@ export const deserializeShellState = ({
   loops: {
     ...row.loops,
     stack: row.loops.stack.map((frame) =>
-      frame.loopId === "battle"
-        ? { ...frame, local: restoreBattleFrame(frame.local as BattleLocal) }
-        : frame.loopId === "tomb"
-          ? { ...frame, local: restoreTombFrame(frame.local as TombLocal) }
-          : frame.loopId === "tower"
-            ? { ...frame, local: restoreTowerFrame(frame.local as TowerLocal) }
-            : frame,
+      frame.loopId === "game" && (frame.local as { phase: string }).phase === "begin"
+        ? {
+            ...frame,
+            local: { ...(frame.local as GameLocal), phase: "setup", awaitingPress: false },
+          }
+        : frame.loopId === "battle"
+          ? { ...frame, local: restoreBattleFrame(frame.local as BattleLocal) }
+          : frame.loopId === "tomb"
+            ? { ...frame, local: restoreTombFrame(frame.local as TombLocal) }
+            : frame.loopId === "tower"
+              ? { ...frame, local: restoreTowerFrame(frame.local as TowerLocal) }
+              : frame,
     ),
   },
   devices: new Set(row.devices),
@@ -207,3 +232,10 @@ export const deserializeShellState = ({
   playContent: row.playContent ? rehydratePlayContent(row.playContent) : null,
   play: row.play ? rehydratePlay(row.play, dayClock, picks, quests, savedEvents, chapters) : null,
 });
+
+export const deserializeShellState = (row: SerializedShellState): ShellState => {
+  const state = readShellState(row);
+  // The save still offers the Begin press that is gone: offer the setup step's own presses.
+  if ((row.screen as string) === "begin") refreshOffersAfterRestore(state);
+  return state;
+};

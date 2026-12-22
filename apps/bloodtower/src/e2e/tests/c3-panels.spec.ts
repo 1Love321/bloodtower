@@ -40,7 +40,6 @@ const FOUR = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
 const PORTRAIT = { viewport: { width: 768, height: 1024 }, hasTouch: true as const };
 const BOARD_SIZE = { width: 1920, height: 1080 };
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
-const OPENING_IDS = ["grey-stair.01", "grey-stair.02", "grey-stair.03", "grey-stair.04"] as const;
 const NO_ITEMS = "No potions or items to use.";
 const MOCKUP = join(
   import.meta.dirname,
@@ -126,10 +125,7 @@ const startGame = async (
     if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
     await act(pad, `continue-setup-${id}`, "continue");
   }
-  await act(pad, "continue-begin", "continue");
-  for (const id of OPENING_IDS) {
-    await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
-  }
+  await act(pad, "skip-opening", "skip");
   // Past the roll panel: a hero's group is acting.
   await actByAction(pad, "continue");
   await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
@@ -715,7 +711,6 @@ test.describe("CU/15 the game of chance: the Spin and the starting purse", {
       });
       // The same purse goes on with Continue.
       await act(pad, "continue-setup-starting-purse", "continue");
-      await expect(deviceMain(pad)).toHaveAttribute("data-screen", "begin");
       // Nothing runs after Continue either: no chase resumes or repeats, no cue plays.
       await holdsFor(2_000, async () => {
         expect(sequences(restarted.tower.sent())).toHaveLength(0);

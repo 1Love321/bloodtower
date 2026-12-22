@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { OPENING_MOMENTS, openingPromptId } from "../../../protocols/opening.ts";
+import {
+  OPENING_MOMENTS,
+  OPENING_SKIP_ACTION,
+  OPENING_SKIP_PROMPT,
+  openingWaitId,
+} from "../../../protocols/opening.ts";
 import type { PressEvent } from "../../events.ts";
 import { project } from "../../views/project.ts";
 import { configureChapters } from "../chapter/chapters.ts";
@@ -22,6 +27,22 @@ const press = (deviceId: string, promptId: string, actionId: string): PressEvent
   deviceId,
   promptId,
   actionId,
+});
+
+/** The host's clock ran out on an opening moment. */
+const openingEnds = (momentId: string) => ({
+  kind: "wait-end" as const,
+  v: 1 as const,
+  waitId: openingWaitId(momentId),
+  cause: "timeout" as const,
+});
+
+const takeHero = (deviceId: string, heroId: string) => ({
+  kind: "hero-hold" as const,
+  v: 1 as const,
+  deviceId,
+  heroId,
+  action: "take" as const,
 });
 
 const start = () =>
@@ -121,19 +142,16 @@ describe("game setup forward and back", () => {
         state = runPresses(state, [press("ipad-0", `spin-setup-${step.id}`, "spin")]);
       state = runPresses(state, [press("ipad-0", `continue-setup-${step.id}`, "continue")]);
     }
-    expect(state.screen).toBe("begin");
-    state = runPresses(state, [press("ipad-0", "continue-begin", "continue")]);
     expect(state.screen).toBe("play");
     expect(state.autosave).not.toBeNull();
     expect(state.openingIndex).toBe(0);
     expect(state.offered.some((offer) => offer.actionId === "walk")).toBe(false);
     expect(projectShellView(state).narration?.lineId).toBe("grey-stair.01");
     for (const momentId of OPENING_MOMENTS) {
-      expect(state.offered.some((offer) => offer.promptId === openingPromptId(momentId))).toBe(
-        true,
-      );
+      expect(projectShellView(state).narration?.lineId).toBe(momentId);
+      expect(state.offered.some((offer) => offer.promptId === OPENING_SKIP_PROMPT)).toBe(true);
       expect(state.offered.some((offer) => offer.actionId === "walk")).toBe(false);
-      state = runPresses(state, [press("ipad-0", openingPromptId(momentId), "continue")]);
+      state = runPresses(state, [openingEnds(momentId)]);
     }
     expect(state.openingIndex).toBe(OPENING_MOMENTS.length);
     expect(state.offered.some((offer) => offer.promptId.includes("roll-done"))).toBe(true);
@@ -194,18 +212,22 @@ describe("game setup forward and back", () => {
     expect(state.screen).toBe("claim-heroes");
   });
 
-  it("backs from Begin to the last setup step", () => {
+  it("names the press that starts the story, and the last setup step goes straight to play", () => {
     let state = atClaimHeroes();
     state = runPresses(state, [press("ipad-0", "continue-claim-heroes", "continue")]);
+    const last = state.setupSteps.at(-1);
+    if (!last) throw new Error("Expected a setup step.");
     for (const step of state.setupSteps) {
       if (step.id === "starting-purse")
         state = runPresses(state, [press("ipad-0", `spin-setup-${step.id}`, "spin")]);
+      const done = projectShellView(state).actions.find(
+        (action) => action.promptId === `continue-setup-${step.id}`,
+      );
+      expect(done?.label).toBe(step.id === last.id ? "Begin the story" : "Done");
       state = runPresses(state, [press("ipad-0", `continue-setup-${step.id}`, "continue")]);
     }
-    expect(state.screen).toBe("begin");
-    state = runPresses(state, [press("ipad-0", "back-begin", "back")]);
-    expect(state.screen).toBe("setup");
-    expect(state.setupAt).toBe(state.setupSteps.length - 1);
+    expect(state.screen).toBe("play");
+    expect(state.openingIndex).toBe(0);
   });
 });
 
@@ -234,7 +256,6 @@ describe("pauses", () => {
         state = runPresses(state, [press("ipad-0", `spin-setup-${step.id}`, "spin")]);
       state = runPresses(state, [press("ipad-0", `continue-setup-${step.id}`, "continue")]);
     }
-    state = runPresses(state, [press("ipad-0", "continue-begin", "continue")]);
     return state;
   };
 
@@ -374,7 +395,9 @@ describe("pauses", () => {
     expect(state.towerWithout).toBe(true);
     expect(state.towerLinked).toBe(false);
     // The paused node offers its press again.
-    expect(state.offered.some((offer) => offer.open && offer.actionId === "continue")).toBe(true);
+    expect(
+      state.offered.some((offer) => offer.open && offer.promptId === OPENING_SKIP_PROMPT),
+    ).toBe(true);
     // A later snapshot of the same lost tower does not pause again.
     state = stepShell(state, { kind: "tower-snapshot", v: 1, tower: TOWER_DISCONNECTED }).state;
     expect(state.pause).toBeNull();
@@ -407,7 +430,6 @@ describe("quit story and session screen", () => {
         state = runPresses(state, [press("ipad-0", `spin-setup-${step.id}`, "spin")]);
       state = runPresses(state, [press("ipad-0", `continue-setup-${step.id}`, "continue")]);
     }
-    state = runPresses(state, [press("ipad-0", "continue-begin", "continue")]);
     const autosave = state.autosave;
     state = stepShell(state, { kind: "tower-snapshot", v: 1, tower: TOWER_DISCONNECTED }).state;
     state = runPresses(state, [press("ipad-0", `pause-${state.pauseSerial}-quit`, "quit-story")]);
@@ -478,7 +500,6 @@ describe("done for tonight", () => {
         state = runPresses(state, [press("ipad-0", `spin-setup-${step.id}`, "spin")]);
       state = runPresses(state, [press("ipad-0", `continue-setup-${step.id}`, "continue")]);
     }
-    state = runPresses(state, [press("ipad-0", "continue-begin", "continue")]);
     state = stepShell(state, { kind: "tower-snapshot", v: 1, tower: TOWER_DISCONNECTED }).state;
     state = runPresses(state, [
       press("ipad-0", `pause-${state.pauseSerial}-quit`, "quit-story"),
@@ -517,11 +538,10 @@ const throughOpening = (momentCount: number) => {
       state = runPresses(state, [press("ipad-0", `spin-setup-${step.id}`, "spin")]);
     state = runPresses(state, [press("ipad-0", `continue-setup-${step.id}`, "continue")]);
   }
-  state = runPresses(state, [press("ipad-0", "continue-begin", "continue")]);
   for (let index = 0; index < momentCount; index += 1) {
     const momentId = OPENING_MOMENTS[index];
     if (!momentId) break;
-    state = runPresses(state, [press("ipad-0", openingPromptId(momentId), "continue")]);
+    state = runPresses(state, [openingEnds(momentId)]);
   }
   return state;
 };
@@ -554,10 +574,7 @@ const reachPlay = (linked: boolean) => {
       state = runPresses(state, [press("ipad-0", `spin-setup-${step.id}`, "spin")]);
     state = runPresses(state, [press("ipad-0", `continue-setup-${step.id}`, "continue")]);
   }
-  state = runPresses(state, [press("ipad-0", "continue-begin", "continue")]);
-  for (const momentId of OPENING_MOMENTS) {
-    state = runPresses(state, [press("ipad-0", openingPromptId(momentId), "continue")]);
-  }
+  state = runPresses(state, [press("ipad-0", OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION)]);
   return state;
 };
 
@@ -876,19 +893,206 @@ const movesLeft = (state: ReturnType<typeof start>): number | null => {
 };
 
 describe("opening restore", () => {
-  it("re-offers the current opening continue and does not offer a walk", () => {
+  it("keeps the current opening moment, offers its skip and does not offer a walk", () => {
     const state = throughOpening(1);
     expect(state.openingIndex).toBe(1);
     expect(projectShellView(state).narration?.lineId).toBe("grey-stair.02");
     refreshOffersAfterRestore(state);
     expect(
-      state.offered.some(
-        (offer) => offer.promptId === openingPromptId("grey-stair.02") && offer.open,
-      ),
+      state.offered.some((offer) => offer.promptId === OPENING_SKIP_PROMPT && offer.open),
     ).toBe(true);
     expect(state.offered.some((offer) => offer.actionId === "walk")).toBe(false);
     expect(projectShellView(state).narration?.lineId).toBe("grey-stair.02");
     expect(state.play).toBeNull();
+  });
+});
+
+describe("the opening plays by itself (#1186)", () => {
+  it("a moment's end moves it on once: the same wait again changes nothing", () => {
+    const first = throughOpening(0);
+    expect(first.openingIndex).toBe(0);
+    const second = stepShell(first, openingEnds("grey-stair.01")).state;
+    expect(second.openingIndex).toBe(1);
+    expect(stepShell(second, openingEnds("grey-stair.01")).state.openingIndex).toBe(1);
+  });
+
+  it("Skip ends it, a second Skip and a late clock do nothing, and the day has started once", () => {
+    const skip = press("ipad-0", OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
+    const day = stepShell(throughOpening(1), skip).state;
+    expect(day.openingIndex).toBe(OPENING_MOMENTS.length);
+    expect(day.play?.dayNumber).toBe(1);
+    const rolls = day.offered.filter((offer) => offer.promptId.includes("roll-done"));
+    expect(rolls).toHaveLength(1);
+    const again = stepShell(day, press("ipad-1", OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION)).state;
+    const late = stepShell(again, openingEnds("grey-stair.02")).state;
+    expect(late.play?.dayNumber).toBe(1);
+    expect(late.offered.map((offer) => offer.promptId)).toEqual(
+      day.offered.map((offer) => offer.promptId),
+    );
+  });
+
+  it("an iPad that drops pauses it, and it goes on from the same moment", () => {
+    let state = stepShell(throughOpening(1), {
+      kind: "device-drop",
+      v: 1,
+      deviceId: "ipad-1",
+    }).state;
+    expect(state.screen).toBe("pause");
+    // The iPads get the party the story started with, and the count, before anyone is seated.
+    const paused = projectShellView(state);
+    const party = TEST_STORY.heroes.slice(0, 4).map((hero) => hero.id);
+    expect(paused.heroes.map((hero) => hero.id)).toEqual(party);
+    expect(paused.levels.at(-1)?.shows).toBe("3 of 4 picked");
+    // The clock cannot move the story while the table waits for its player.
+    expect(stepShell(state, openingEnds("grey-stair.02")).state.openingIndex).toBe(1);
+    state = runPresses(state, [
+      { kind: "device-join", v: 1, deviceId: "ipad-1" },
+      // A hero who is not in the party has no figure on the Board: refused.
+      takeHero("ipad-1", "hero-e"),
+    ]);
+    expect(state.screen).toBe("pause");
+    expect(state.holdings["hero-e"] ?? null).toBeNull();
+    state = runPresses(state, [takeHero("ipad-1", "hero-b")]);
+    expect(state.screen).toBe("play");
+    expect(state.openingIndex).toBe(1);
+    state = stepShell(state, press("ipad-0", OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION)).state;
+    expect(state.play?.groups.flatMap((group) => group.heroIds)).toEqual(party);
+  });
+
+  it("says one hero's line to a party of one, and the table's to more", () => {
+    const line = (heroes: 1 | 2) => {
+      const base = throughOpening(3);
+      return projectShellView({
+        ...base,
+        boundStoryId: "ruined-keep",
+        chosenStoryId: "ruined-keep",
+        stories: base.stories.map((story) => ({
+          ...story,
+          card: { ...story.card, id: "ruined-keep" },
+        })),
+        settingValues: { ...base.settingValues, "party-size": `n-${heroes}` },
+      }).narration?.text;
+    };
+    expect(line(1)).toContain("Your hero stands");
+    expect(line(2)).toContain("Your heroes stand");
+    for (const text of [line(1), line(2)])
+      expect([...(text ?? "")].length).toBeLessThanOrEqual(120);
+  });
+});
+
+describe("the party the setup chose (#1182)", () => {
+  const claiming = (size: string, ...pads: string[]) =>
+    runPresses(start(), [
+      ...enterWithoutEvents(),
+      press("ipad-0", "continue-pick-story-test", "continue"),
+      { kind: "set-setting", v: 1, deviceId: "ipad-0", settingId: "party-size", optionId: size },
+      press("ipad-0", "continue-game-settings", "continue"),
+      ...pads.map((deviceId) => ({ kind: "device-join" as const, v: 1 as const, deviceId })),
+    ]);
+  const held = (state: ReturnType<typeof start>) =>
+    Object.entries(state.holdings).filter(([, pad]) => pad != null);
+  const swap = (deviceId: string, heroId: string) => ({
+    kind: "hero-hold" as const,
+    v: 1 as const,
+    deviceId,
+    heroId,
+    action: "swap" as const,
+  });
+
+  it("two iPads after the last place: the first press takes it, the second changes nothing", () => {
+    const state = runPresses(claiming("n-1", "ipad-0", "ipad-1"), [
+      takeHero("ipad-0", "hero-a"),
+      takeHero("ipad-1", "hero-b"),
+    ]);
+    expect(held(state)).toEqual([["hero-a", "ipad-0"]]);
+  });
+
+  it("an iPad with one hero changes it in one press, but not for a hero another iPad has", () => {
+    let state = runPresses(claiming("n-2", "ipad-0", "ipad-1"), [
+      takeHero("ipad-0", "hero-a"),
+      takeHero("ipad-1", "hero-b"),
+      swap("ipad-0", "hero-c"),
+    ]);
+    expect(held(state)).toEqual([
+      ["hero-b", "ipad-1"],
+      ["hero-c", "ipad-0"],
+    ]);
+    state = runPresses(state, [swap("ipad-0", "hero-b")]);
+    expect(state.holdings["hero-b"]).toBe("ipad-1");
+    expect(state.holdings["hero-c"]).toBe("ipad-0");
+  });
+
+  it("an iPad with no hero cannot swap into a full party", () => {
+    const state = runPresses(claiming("n-1", "ipad-0", "ipad-1"), [
+      takeHero("ipad-0", "hero-a"),
+      swap("ipad-1", "hero-b"),
+    ]);
+    expect(held(state)).toEqual([["hero-a", "ipad-0"]]);
+  });
+
+  it("a late change after the party is settled empties no seat and swaps no hero", () => {
+    let state = runPresses(claiming("n-1", "ipad-0"), [
+      takeHero("ipad-0", "hero-a"),
+      press("ipad-0", "continue-claim-heroes", "continue"),
+    ]);
+    const late = () =>
+      runPresses(state, [
+        swap("ipad-0", "hero-b"),
+        { kind: "hero-hold", v: 1, deviceId: "ipad-0", heroId: "hero-a", action: "release" },
+      ]);
+    expect(state.screen).toBe("setup");
+    expect(held(late())).toEqual([["hero-a", "ipad-0"]]);
+    for (const step of state.setupSteps) {
+      if (step.id === "starting-purse")
+        state = runPresses(state, [press("ipad-0", `spin-setup-${step.id}`, "spin")]);
+      state = runPresses(state, [press("ipad-0", `continue-setup-${step.id}`, "continue")]);
+    }
+    state = stepShell(state, press("ipad-0", OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION)).state;
+    expect(state.screen).toBe("play");
+    expect(held(late())).toEqual([["hero-a", "ipad-0"]]);
+    expect(late().screen).toBe("play");
+  });
+
+  it("a pick that arrives after Back, or during setup, changes nothing; the table picks again before the story", () => {
+    const back = runPresses(claiming("n-2", "ipad-0"), [
+      press("ipad-0", "back-claim-heroes", "back"),
+      takeHero("ipad-0", "hero-a"),
+    ]);
+    expect(back.screen).toBe("game-settings");
+    expect(held(back)).toEqual([]);
+
+    let state = runPresses(claiming("n-2", "ipad-0", "ipad-1"), [
+      takeHero("ipad-0", "hero-a"),
+      takeHero("ipad-1", "hero-b"),
+      press("ipad-0", "continue-claim-heroes", "continue"),
+      { kind: "device-drop", v: 1, deviceId: "ipad-1" },
+      takeHero("ipad-0", "hero-c"),
+    ]);
+    expect(state.screen).toBe("setup");
+    expect(held(state)).toEqual([["hero-a", "ipad-0"]]);
+    for (const step of state.setupSteps) {
+      if (step.id === "starting-purse")
+        state = runPresses(state, [press("ipad-0", `spin-setup-${step.id}`, "spin")]);
+      state = runPresses(state, [press("ipad-0", `continue-setup-${step.id}`, "continue")]);
+    }
+    // The seat is still empty, so the last Done goes back to the picks, not on to the story.
+    expect(state.screen).toBe("claim-heroes");
+    expect(state.openingIndex).toBe(-1);
+    state = runPresses(state, [
+      { kind: "device-join", v: 1, deviceId: "ipad-1" },
+      takeHero("ipad-1", "hero-b"),
+    ]);
+    expect(projectShellView(state).levels.at(-1)?.shows).toBe("2 of 2 picked");
+  });
+
+  it("a party made smaller than its picks picks again", () => {
+    const state = runPresses(claiming("n-2", "ipad-0"), [
+      takeHero("ipad-0", "hero-a"),
+      takeHero("ipad-0", "hero-b"),
+      press("ipad-0", "back-claim-heroes", "back"),
+      { kind: "set-setting", v: 1, deviceId: "ipad-0", settingId: "party-size", optionId: "n-1" },
+    ]);
+    expect(held(state)).toEqual([]);
   });
 });
 
@@ -962,7 +1166,7 @@ describe("place stills", () => {
 
 describe("hero claims", () => {
   it("greys out a hero for other devices once claimed", () => {
-    let state = chooseStoryForTest();
+    let state: ReturnType<typeof start> = { ...chooseStoryForTest(), screen: "claim-heroes" };
     state = stepShell(state, { kind: "device-join", v: 1, deviceId: "ipad-a" }).state;
     state = stepShell(state, {
       kind: "hero-hold",
@@ -1108,14 +1312,6 @@ const chooseStoryForTest = () => {
 };
 
 describe("CU/16 the disconnect pause has the Pick rows (DEC-953)", () => {
-  const takeHero = (deviceId: string, heroId: string): ShellEvent => ({
-    kind: "hero-hold",
-    v: 1,
-    deviceId,
-    heroId,
-    action: "take",
-  });
-
   /** A game of party size 2 in play: device-1 holds hero A, device-2 holds hero B. */
   const twoInPlay = () => {
     let state = runPresses(start(), [
@@ -1140,11 +1336,7 @@ describe("CU/16 the disconnect pause has the Pick rows (DEC-953)", () => {
         state = runPresses(state, [press("device-1", `spin-setup-${step.id}`, "spin")]);
       state = runPresses(state, [press("device-1", `continue-setup-${step.id}`, "continue")]);
     }
-    state = runPresses(state, [press("device-1", "continue-begin", "continue")]);
-    return runPresses(
-      state,
-      OPENING_MOMENTS.map((moment) => press("device-1", openingPromptId(moment), "continue")),
-    );
+    return runPresses(state, [press("device-1", OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION)]);
   };
 
   const deviceOf = (state: ReturnType<typeof start>, deviceId: string) =>
@@ -1302,10 +1494,7 @@ describe("BoardView table live ledger (#1054)", () => {
         state = runPresses(state, [press("ipad-0", `spin-setup-${step.id}`, "spin")]);
       state = runPresses(state, [press("ipad-0", `continue-setup-${step.id}`, "continue")]);
     }
-    state = runPresses(state, [press("ipad-0", "continue-begin", "continue")]);
-    for (const momentId of OPENING_MOMENTS) {
-      state = runPresses(state, [press("ipad-0", openingPromptId(momentId), "continue")]);
-    }
+    state = runPresses(state, [press("ipad-0", OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION)]);
     return state;
   };
 

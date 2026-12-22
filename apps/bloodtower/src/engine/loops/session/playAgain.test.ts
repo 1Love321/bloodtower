@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OPENING_MOMENTS, openingPromptId } from "../../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../../protocols/opening.ts";
 import type { PressEvent } from "../../events.ts";
 import { project } from "../../views/project.ts";
 import type { GameStatsInput } from "../../views/stats.ts";
@@ -68,9 +68,7 @@ const reachPlay = (): ShellState => {
     if (setup.id === "starting-purse") state = step(state, press(`spin-setup-${setup.id}`, "spin"));
     state = step(state, press(`continue-setup-${setup.id}`, "continue"));
   }
-  state = step(state, press("continue-begin", "continue"));
-  for (const momentId of OPENING_MOMENTS)
-    state = step(state, press(openingPromptId(momentId), "continue"));
+  state = step(state, press(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION));
   return state;
 };
 
@@ -344,13 +342,11 @@ describe("C2/07 play again", () => {
       state = step(state, press(`continue-setup-${setup.id}`, "continue"));
     }
     expect(seen).toEqual(new Set(["setup"]));
-    expect(state.screen).toBe("begin");
     expect(state.setupSteps.map((setup) => setup.id)).toEqual([
       "seals-and-skulls",
       "place-heroes",
       "starting-purse",
     ]);
-    state = step(state, press("continue-begin", "continue"));
     expect(state.screen).toBe("play");
     expect(state.autosave?.seed).toBe(again.seed);
   });
@@ -408,7 +404,7 @@ describe("C2/07 play again", () => {
     expect(step(open, press("stats-play-again", "play-again")).seed).toBe(first.seed);
   });
 
-  it("asks before replacing the autosave; No keeps it, Yes replaces it at Begin (EV-06, EV-14)", () => {
+  it("asks before replacing the autosave; No keeps it, Yes replaces it as the story starts (EV-06, EV-14)", () => {
     const ended = quit(reachPlay());
     expect(ended.autosave).not.toBeNull();
     const asked = step(
@@ -439,18 +435,19 @@ describe("C2/07 play again", () => {
     expect(declined.autosave).toEqual(ended.autosave);
     expect(declined.seed).toBe(ended.seed);
     expect(openOffers(declined).map((offer) => offer.actionId)).toEqual(["play-again", "back"]);
-    // Yes: claims, the old save stays until Begin writes the next one.
+    // Yes: claims, the old save stays until the story starts and writes the next one.
     const yes = stepShell(asked, press("session-play-again-confirm", "play-again"));
     expect(yes.state.screen).toBe("claim-heroes");
     expect(yes.state.autosave).toBeNull();
     expect(yes.effects.some((effect) => effect.kind === "autosave-write")).toBe(false);
     let state = step(yes.state, press("continue-claim-heroes", "continue"));
+    const last = state.setupSteps.at(-1);
     for (const setup of state.setupSteps) {
       if (setup.id === "starting-purse")
         state = step(state, press(`spin-setup-${setup.id}`, "spin"));
-      state = step(state, press(`continue-setup-${setup.id}`, "continue"));
+      if (setup !== last) state = step(state, press(`continue-setup-${setup.id}`, "continue"));
     }
-    const begun = stepShell(state, press("continue-begin", "continue"));
+    const begun = stepShell(state, press(`continue-setup-${last?.id}`, "continue"));
     expect(begun.effects.some((effect) => effect.kind === "autosave-write")).toBe(true);
     expect(begun.state.autosave?.gameId).not.toBe(ended.autosave?.gameId);
     expect(begun.state.autosave?.seed).toBe(yes.state.seed);
@@ -469,9 +466,7 @@ describe("C2/07 play again", () => {
         state = step(state, press(`spin-setup-${setup.id}`, "spin"));
       state = step(state, press(`continue-setup-${setup.id}`, "continue"));
     }
-    state = step(state, press("continue-begin", "continue"));
-    for (const momentId of OPENING_MOMENTS)
-      state = step(state, press(openingPromptId(momentId), "continue"));
+    state = step(state, press(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION));
     state = quit(state);
     expect(state.games.map((game) => game.gameId)).toHaveLength(2);
     expect(levelOf(state, "session-games")?.shows).toBe("Game 2 quit\nGame 1 quit");

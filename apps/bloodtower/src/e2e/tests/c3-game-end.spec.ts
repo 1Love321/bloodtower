@@ -21,7 +21,6 @@ import { act, deviceMain, pressOpen, untilButtonOrGoal } from "./support/device.
 
 const HERO = "hero-a";
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
-const OPENING_IDS = ["grey-stair.01", "grey-stair.02", "grey-stair.03", "grey-stair.04"] as const;
 
 type Space = { id: string; kingdom: string; building: string | null };
 const east = (
@@ -92,10 +91,7 @@ test.describe("C3/10 tonight's games shows how a game ended", () => {
         if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
         await act(pad, `continue-setup-${id}`, "continue");
       }
-      await act(pad, "continue-begin", "continue");
-      for (const id of OPENING_IDS) {
-        await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
-      }
+      await act(pad, "skip-opening", "skip");
 
       await playToSession(pad);
       // C3/16 lands on Game stats for the finished game; Back shows Tonight's games on the session screen.

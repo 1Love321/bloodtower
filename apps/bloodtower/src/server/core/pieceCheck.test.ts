@@ -12,7 +12,7 @@ import {
   pauseReconnectPrompt,
 } from "../../engine/loops/session/reconnect.ts";
 import { eventPressDeviceRefusal } from "../../engine/loops/session/stepShell.ts";
-import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import type { ErrorCode } from "../../protocols/v2/index.ts";
 import { openDatabase } from "../db/client.ts";
 import { createSessionStore } from "../db/store.ts";
@@ -115,8 +115,7 @@ const playAndQuitWithSeed = async (session: CoreSession, markers: string) => {
     if (step.id === "starting-purse") await act(`spin-setup-${step.id}`, "spin");
     await act(`continue-setup-${step.id}`, "continue");
   }
-  await act("continue-begin", "continue");
-  for (const moment of OPENING_MOMENTS) await act(openingPromptId(moment), "continue");
+  await act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
   if (markers) {
     await session.applyTestSeed(markers);
   }
@@ -526,8 +525,7 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
         if (step.id === "starting-purse") await act(`spin-setup-${step.id}`, "spin");
         await act(`continue-setup-${step.id}`, "continue");
       }
-      await act("continue-begin", "continue");
-      for (const moment of OPENING_MOMENTS) await act(openingPromptId(moment), "continue");
+      await act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
       await first.session.applyTestSeed("~test-drums:2,0,0~test-inside:1");
       const gameId = first.session.currentGameId();
       if (!gameId) throw new Error("No game id.");
@@ -757,8 +755,7 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
       if (step.id === "starting-purse") await act(`spin-setup-${step.id}`, "spin");
       await act(`continue-setup-${step.id}`, "continue");
     }
-    await act("continue-begin", "continue");
-    for (const moment of OPENING_MOMENTS) await act(openingPromptId(moment), "continue");
+    await act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
     await first.session.applyTestSeed("~test-drums:2,0,0~test-inside:1");
     const gameId = first.session.currentGameId();
     if (!gameId) throw new Error("No game id.");

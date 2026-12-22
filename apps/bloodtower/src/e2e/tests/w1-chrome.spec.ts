@@ -552,7 +552,7 @@ const advanceOpenings = async (page: Page) => {
       'button[data-prompt-id*="roll-done"], button[data-action-id="walk"], button[data-action-id="end-turn"]',
     );
     if ((await day.count()) > 0) return;
-    const opening = page.locator('button[data-prompt-id^="continue-opening-"]');
+    const opening = page.locator('button[data-prompt-id="skip-opening"]');
     if ((await opening.count()) === 0) return;
     const button = opening.first();
     const enabled = await button.isEnabled({ timeout: 1_000 }).catch(gaveUp);
@@ -593,7 +593,6 @@ const reach = async (
     if (id === "starting-purse") await act(page, "spin-setup-starting-purse", "spin");
     await act(page, `continue-setup-${id}`, "continue");
   }
-  await act(page, "continue-begin", "continue");
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "play");
   await advanceOpenings(page);
 };
@@ -644,7 +643,6 @@ test(
         if (id === "starting-purse") await act(page, "spin-setup-starting-purse", "spin");
         await act(page, `continue-setup-${id}`, "continue");
       }
-      await act(page, "continue-begin", "continue");
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "play");
       await openMenu(page);
       await expectCloseLast(page);
@@ -965,7 +963,6 @@ test(
         if (id === "starting-purse") await act(page, "spin-setup-starting-purse", "spin");
         await act(page, `continue-setup-${id}`, "continue");
       }
-      await act(page, "continue-begin", "continue");
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "play");
       await advanceOpenings(page);
       await checkHelp(page, "day-on-the-board");
@@ -996,7 +993,6 @@ const finishFromClaim = async (page: Page) => {
     if (id === "starting-purse") await act(page, "spin-setup-starting-purse", "spin");
     await act(page, `continue-setup-${id}`, "continue");
   }
-  await act(page, "continue-begin", "continue");
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "play");
   await advanceOpenings(page);
 };

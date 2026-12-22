@@ -28,8 +28,8 @@ import { type DayLocal, parseEventChoicePrompt } from "../day/loop.ts";
 import { eventPressRefusal } from "../day/press.ts";
 import { type EncounterLocal, endBuildingWait, takeBuildingRefusal } from "../encounter/loop.ts";
 import { seedHeroSheets } from "../event/index.ts";
-import { endOutcomeWait, type GameLocal, handleGamePress } from "../game/loop.ts";
-import { allHeroesHeld, heldCount, partySize } from "../game/setupFlow.ts";
+import { endOpeningWait, endOutcomeWait, type GameLocal, handleGamePress } from "../game/loop.ts";
+import { allHeroesHeld, heldCount, partyHeroIds, partySize } from "../game/setupFlow.ts";
 import { type GroupTurnLocal, isVirtuePrompt, virtuePressRefusal } from "../group-turn/loop.ts";
 import { updatePlayFrameOnPress } from "../play/presses.ts";
 import { applyQuestTestSeed } from "../quest/testSeed.ts";
@@ -297,8 +297,7 @@ const sessionFrame = (state: ShellState) =>
 
 export const pauseIfNeeded = (state: ShellState): void => {
   // Piece setup is part of a started game (DEC-711): only a lost tower pauses it.
-  const pieceSetup =
-    state.stage === "lobby" && (state.screen === "setup" || state.screen === "begin");
+  const pieceSetup = state.stage === "lobby" && state.screen === "setup";
   if (state.stage !== "playing" && state.stage !== "paused" && !pieceSetup) return;
   // A Reconnect in progress owns the screen until it ends.
   if (state.reconnect) return;
@@ -332,6 +331,48 @@ export const pauseIfNeeded = (state: ShellState): void => {
       returnTo: state.pause?.returnTo ?? pauseReturnOf(state) ?? "play",
     };
     state.screen = "pause";
+  }
+};
+
+/** After the opening moved: its save, and, once it is over, the play state built from the picks. */
+const afterOpening = (next: ShellState, beforeOpening: number): void => {
+  // A game continued from inside its opening has no table yet either: it is built here the same way.
+  if (openingFinishedIndex(next.openingIndex) && !next.play && next.playContent) {
+    const story = next.stories.find((entry) => entry.card.id === next.boundStoryId);
+    const seated = (story?.heroes ?? [])
+      .map((hero) => hero.id)
+      .filter((heroId) => next.holdings[heroId] != null)
+      .slice(0, partySize(next));
+    next.play = initPlayState(next.seed, {
+      ...next.playContent,
+      start: {
+        ...next.playContent.start,
+        assignments: seatAtCitadels(next.playContent.start.assignments, seated),
+      },
+    });
+    // C3/12: each seated hero's hit points from the hero card, and the starting purse split
+    // across the party. A value the card or the purse does not give stays unknown.
+    seedHeroSheets(
+      next.play,
+      seated.map((heroId) => {
+        const hitPoints = story?.heroes.find((hero) => hero.id === heroId)?.card?.hitPoints;
+        return { id: heroId, ...(hitPoints !== undefined ? { hitPoints } : {}) };
+      }),
+      isPurseAmount(next.startingPurse) ? next.startingPurse : null,
+    );
+    // F1/03 (DEC-949): the pack's quests and chapter plan, before the test marker below.
+    configureStoryPlay(next.play, story?.play, next.seed);
+    // TEST ONLY (F1/02): `~test-quest:` opens a fixture quest at a space; no marker, no change.
+    applyQuestTestSeed(next.play, next.seed);
+    // TEST ONLY (C5/02): `~test-tower-warden` needs the pack's chapters too.
+    applyTowerTestSeed(next.play, next.seed, next.seed);
+  }
+  if (
+    next.openingIndex !== beforeOpening &&
+    openingActiveIndex(next.openingIndex) &&
+    next.activeGameId
+  ) {
+    requestCheckpoint(next.activeGameId, 1);
   }
 };
 
@@ -431,18 +472,25 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
     if (!story?.heroes.some((hero) => hero.id === e.heroId)) {
       return withEffects(state, effects);
     }
-    if (e.action === "take") {
+    // Heroes are picked on Party Join and in the pause for a missing player, nowhere else. A press
+    // that arrives late must not fill, empty or change a seat; only Party Join swaps.
+    const choosing = next.screen === "claim-heroes";
+    const pickingAgain = next.stage === "paused" && next.pause?.cause === "disconnect";
+    if (!choosing && (!pickingAgain || e.action === "swap")) {
+      return withEffects(state, effects);
+    }
+    // An iPad with one hero changes its mind when the party is full: one press, one hero for another.
+    const mine = Object.keys(next.holdings).filter((id) => next.holdings[id] === e.deviceId);
+    if (e.action === "swap" && mine.length === 1 && next.holdings[e.heroId] == null) {
+      next.holdings[mine[0] as string] = null;
+    }
+    if (e.action !== "release") {
       if (next.holdings[e.heroId] != null || heldCount(next) >= partySize(next)) {
         return withEffects(state, effects);
       }
-      // The disconnect pause picks for the seated party only: an unseated hero is not offered
-      // there and a hold on one is refused (CU/16 EV-04).
-      if (
-        next.stage === "paused" &&
-        next.pause?.cause === "disconnect" &&
-        next.play &&
-        !next.play.groups.some((group) => group.heroIds.includes(e.heroId))
-      ) {
+      // The disconnect pause picks for the party only: a hero outside it is not offered there and a
+      // hold on one is refused (CU/16 EV-04).
+      if (pickingAgain && !(partyHeroIds(next)?.includes(e.heroId) ?? true)) {
         return withEffects(state, effects);
       }
       next.holdings[e.heroId] = e.deviceId;
@@ -451,7 +499,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
         next.holdings[e.heroId] = null;
       }
     }
-    if (next.stage === "paused" && next.pause?.cause === "disconnect" && allHeroesHeld(next)) {
+    if (pickingAgain && allHeroesHeld(next)) {
       next.pause = null;
       next.stage = "playing";
       next.screen = next.pieceCheck ? "piece-check" : "play";
@@ -632,6 +680,15 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
     if (!dayWaits) {
       // A building result's wait (C3/13), a chapter beat's (C3/15), or an outcome beat's (C3/16) ends the same way.
       const next: ShellState = { ...state, eventSeq: eventSeq + 1 };
+      const beforeOpening = next.openingIndex;
+      if (endOpeningWait(next, e.waitId)) {
+        bindShellState(next);
+        afterOpening(next, beforeOpening);
+        resumeLoopsOrPauseOffers(next, eventSeq, effects);
+        clearShellState();
+        effects.push({ kind: "view-refresh", v: 1 });
+        return withEffects(next, effects);
+      }
       const buildingEnded = endBuildingWait(next.loops.stack, e.waitId);
       // A battle's result beat (C4/09), or a Tomb trap's (C4/12): no Next, it ends on its own wait.
       const battleEnded =
@@ -733,6 +790,10 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       setSerial: state.setSerial + 1,
       eventSeq: eventSeq + 1,
     };
+    // A smaller party than the claims already made: the picks start again, so none is left over.
+    if (heldCount(next) > partySize(next)) {
+      next.holdings = Object.fromEntries(Object.keys(next.holdings).map((id) => [id, null]));
+    }
     effects.push({ kind: "view-refresh", v: 1 });
     return withEffects(next, effects);
   }
@@ -972,7 +1033,13 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       const beforeOpening = next.openingIndex;
       const local = handleGamePress(before, e.promptId, e.actionId);
       updateTopLocal(next, local);
-      if (local.phase === "play" && before.phase === "begin" && !next.resumedFromAutosave) {
+      if (local.phase === "play" && before.phase !== "play") {
+        const story = next.stories.find((entry) => entry.card.id === next.boundStoryId);
+        next.party = (story?.heroes ?? [])
+          .map((hero) => hero.id)
+          .filter((heroId) => next.holdings[heroId] != null);
+      }
+      if (local.phase === "play" && before.phase !== "play" && !next.resumedFromAutosave) {
         const gameId = next.activeGameId ?? `game-${next.eventSeq}`;
         next.activeGameId = gameId;
         next.autosave = {
@@ -983,48 +1050,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
         };
         effects.push({ kind: "autosave-write", v: 1, gameId });
       }
-      if (
-        openingFinishedIndex(next.openingIndex) &&
-        !next.play &&
-        next.playContent &&
-        !next.resumedFromAutosave
-      ) {
-        const story = next.stories.find((entry) => entry.card.id === next.boundStoryId);
-        const seated = (story?.heroes ?? [])
-          .map((hero) => hero.id)
-          .filter((heroId) => next.holdings[heroId] != null)
-          .slice(0, partySize(next));
-        next.play = initPlayState(next.seed, {
-          ...next.playContent,
-          start: {
-            ...next.playContent.start,
-            assignments: seatAtCitadels(next.playContent.start.assignments, seated),
-          },
-        });
-        // C3/12: each seated hero's hit points from the hero card, and the starting purse split
-        // across the party. A value the card or the purse does not give stays unknown.
-        seedHeroSheets(
-          next.play,
-          seated.map((heroId) => {
-            const hitPoints = story?.heroes.find((hero) => hero.id === heroId)?.card?.hitPoints;
-            return { id: heroId, ...(hitPoints !== undefined ? { hitPoints } : {}) };
-          }),
-          isPurseAmount(next.startingPurse) ? next.startingPurse : null,
-        );
-        // F1/03 (DEC-949): the pack's quests and chapter plan, before the test marker below.
-        configureStoryPlay(next.play, story?.play, next.seed);
-        // TEST ONLY (F1/02): `~test-quest:` opens a fixture quest at a space; no marker, no change.
-        applyQuestTestSeed(next.play, next.seed);
-        // TEST ONLY (C5/02): `~test-tower-warden` needs the pack's chapters too.
-        applyTowerTestSeed(next.play, next.seed, next.seed);
-      }
-      if (
-        next.openingIndex !== beforeOpening &&
-        openingActiveIndex(next.openingIndex) &&
-        next.activeGameId
-      ) {
-        requestCheckpoint(next.activeGameId, 1);
-      }
+      afterOpening(next, beforeOpening);
       if (local.phase === "done" && next.stage === "ended") {
         collapsePlayLoopsOnQuit(next);
         pushQuitRecord(next, effects);

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { OPENING_HOLD_MS } from "../../protocols/opening.ts";
 import {
   enterWithoutTower,
   finishTonight,
@@ -27,9 +28,10 @@ const LABELS: Record<(typeof SETUP_IDS)[number], string> = {
 const PACK_ROOT = join(import.meta.dirname, "../../../../../packs/fixture/story");
 const STAND_IN = /hero\.webp|dialog-frame|place\.(village|bazaar|citadel|sanctuary)/;
 
-const boardMain = (page: Page) => page.locator("main.bt-board");
+/** The setup press that starts the story. */
+const LAST_DONE = "continue-setup-starting-purse";
 
-const openingPrompt = (momentId: string) => `continue-opening-${momentId.replace(".", "-")}`;
+const boardMain = (page: Page) => page.locator("main.bt-board");
 
 const skipTowerToClaim = async (page: Page, joinCode: string) => {
   await installSessionSocketHook(page);
@@ -91,9 +93,7 @@ const assertUnavailableStill = async (board: Page) => {
   await assertNoStandIn(board);
 };
 
-test("W5 claim Continue lands on seals, with Begin locked, and Back returns", async ({
-  browser,
-}, testInfo) => {
+test("W5 claim Continue lands on seals, and Back returns", async ({ browser }, testInfo) => {
   test.setTimeout(120_000);
   const session = await startAcceptanceHost(testInfo, { seed: "w5-first-step" });
   const context = await browser.newContext({ baseURL: session.baseURL });
@@ -103,8 +103,6 @@ test("W5 claim Continue lands on seals, with Begin locked, and Back returns", as
     await claimAndEnterSetup(device);
     await expect(device.getByRole("button", { name: "Done" })).toBeVisible();
     await expect(deviceMain(device)).toContainText(LABELS["seals-and-skulls"]);
-    await expect(device.locator("[data-begin-lock]")).toHaveText("The setup steps are not done.");
-    await expect(device.locator('button[data-prompt-id="continue-begin"]')).toBeDisabled();
     await expect(device.locator("main img")).toHaveCount(0);
 
     await act(device, "back-setup-seals-and-skulls", "back");
@@ -112,7 +110,6 @@ test("W5 claim Continue lands on seals, with Begin locked, and Back returns", as
     await act(device, "continue-claim-heroes", "continue");
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "setup");
     await expect(deviceMain(device)).toHaveAttribute("data-setup-step", "seals-and-skulls");
-    await expect(device.locator("[data-begin-lock]")).toBeVisible();
   } finally {
     await context.close();
     await session.host.close();
@@ -136,8 +133,9 @@ test("W5 setup steps stay in order on the iPad and the Story board", async ({
       await expect(deviceMain(device)).toContainText(LABELS[id]);
       await expect(device.locator("[data-setup-step]")).toHaveCount(1);
       await expect(device.locator("main img")).toHaveCount(0);
-      await expect(device.locator("[data-begin-lock]")).toHaveText("The setup steps are not done.");
-      await expect(device.locator('button[data-prompt-id="continue-begin"]')).toBeDisabled();
+      // Only the last step's press starts the story, and it says so (#1186).
+      if (id !== "starting-purse")
+        await expect(device.getByRole("button", { name: "Begin the story" })).toHaveCount(0);
 
       await expect(boardMain(board)).toHaveAttribute("data-board-mode", "startup");
       await expect(boardMain(board)).toHaveAttribute("data-screen", "setup");
@@ -167,34 +165,26 @@ test("W5 setup steps stay in order on the iPad and the Story board", async ({
   }
 });
 
-test("W5 Done on place-heroes opens Begin, and Back locks it again", async ({
+test("W5 the last setup press names the story it starts, and starts it", async ({
   browser,
 }, testInfo) => {
   test.setTimeout(120_000);
-  const session = await startAcceptanceHost(testInfo, { seed: "w5-begin" });
+  const session = await startAcceptanceHost(testInfo, { seed: "w5-begin", fakeWait: true });
   const context = await browser.newContext({ baseURL: session.baseURL });
   const device = await context.newPage();
   const { context: boardContext, board } = await openBoard(browser, session.baseURL);
   try {
     await skipTowerToClaim(device, session.host.joinCode);
     await claimAndEnterSetup(device);
-    for (const id of SETUP_IDS) {
-      if (id === "starting-purse") await act(device, "spin-setup-starting-purse", "spin");
-      await act(device, `continue-setup-${id}`, "continue");
-      expect(session.tower.sent()).toEqual([]);
-    }
-    await expect(deviceMain(device)).toHaveAttribute("data-screen", "begin");
-    await expect(device.locator("[data-begin-lock]")).toHaveCount(0);
-    await expect(device.getByRole("button", { name: "Begin" })).toBeEnabled();
-    await expect(board.locator('[data-startup-panel="begin"]')).toContainText("The table is set.");
-    await expect(board.locator("main button")).toHaveCount(0);
-
-    await act(device, "back-begin", "back");
-    await expect(deviceMain(device)).toHaveAttribute("data-screen", "setup");
-    // The purse is already spun, so Back from Begin lands on its Continue (CU/15).
-    await expect(deviceMain(device)).toHaveAttribute("data-setup-step", "starting-purse");
-    await expect(device.locator("[data-begin-lock]")).toHaveText("The setup steps are not done.");
-    await expect(device.locator('button[data-prompt-id="continue-begin"]')).toBeDisabled();
+    await act(device, "continue-setup-seals-and-skulls", "continue");
+    await act(device, "continue-setup-place-heroes", "continue");
+    await act(device, "spin-setup-starting-purse", "spin");
+    await device.getByRole("button", { name: "Begin the story" }).click();
+    await expect(deviceMain(device)).toHaveAttribute("data-screen", "play");
+    await expect(boardMain(board)).toHaveAttribute("data-moment", "grey-stair.01");
+    await expect(device.getByRole("heading", { level: 1 })).toHaveText("The story begins");
+    await expect(device.locator("[data-opening]")).toHaveText("Look up. The story is on the TV.");
+    await expect(device.getByRole("button", { name: "Skip story" })).toBeEnabled();
     expect(session.tower.sent()).toEqual([]);
   } finally {
     await boardContext.close();
@@ -203,7 +193,7 @@ test("W5 Done on place-heroes opens Begin, and Back locks it again", async ({
   }
 });
 
-test("W5 two iPads pressing Begin together open one grey-stair.01", async ({
+test("W5 two iPads pressing the last Done together open one grey-stair.01", async ({
   browser,
 }, testInfo) => {
   test.setTimeout(180_000);
@@ -222,40 +212,30 @@ test("W5 two iPads pressing Begin together open one grey-stair.01", async ({
     await expect(deviceMain(pageB)).toHaveAttribute("data-screen", "claim-heroes");
     await holdHeroesFromTest(pageA, [...HERO_IDS]);
     await act(pageA, "continue-claim-heroes", "continue");
-    for (const id of SETUP_IDS) {
-      await expect(deviceMain(pageA)).toHaveAttribute("data-setup-step", id);
-      if (id === "starting-purse") await act(pageA, "spin-setup-starting-purse", "spin");
-      await act(pageA, `continue-setup-${id}`, "continue");
-    }
-    await expect(deviceMain(pageA)).toHaveAttribute("data-screen", "begin");
-    await expect(deviceMain(pageB)).toHaveAttribute("data-screen", "begin");
-    await expect(pageA.locator('button[data-prompt-id="continue-begin"]')).toBeEnabled();
-    await expect(pageB.locator('button[data-prompt-id="continue-begin"]')).toBeEnabled();
+    await act(pageA, "continue-setup-seals-and-skulls", "continue");
+    await act(pageA, "continue-setup-place-heroes", "continue");
+    await act(pageA, "spin-setup-starting-purse", "spin");
+    await expect(pageA.locator(`button[data-prompt-id="${LAST_DONE}"]`)).toBeEnabled();
+    await expect(pageB.locator(`button[data-prompt-id="${LAST_DONE}"]`)).toBeEnabled();
 
     gateA.hold();
     gateB.hold();
     // Both presses wait at the gate until released together, so no ack comes yet: plain clicks.
-    await pageA.locator('button[data-prompt-id="continue-begin"]').click();
-    await pageB.locator('button[data-prompt-id="continue-begin"]').click();
+    await pageA.locator(`button[data-prompt-id="${LAST_DONE}"]`).click();
+    await pageB.locator(`button[data-prompt-id="${LAST_DONE}"]`).click();
     await gateA.held(1);
     await gateB.held(1);
     expect(releaseTogether(gateA, gateB)).toBe(2);
 
     await expect
-      .poll(() =>
-        session.host.loadRun().presses.filter((press) => press.promptId === "continue-begin"),
-      )
+      .poll(() => session.host.loadRun().presses.filter((press) => press.promptId === LAST_DONE))
       .toHaveLength(2);
-    const presses = session.host
-      .loadRun()
-      .presses.filter((press) => press.promptId === "continue-begin");
+    const presses = session.host.loadRun().presses.filter((press) => press.promptId === LAST_DONE);
     expect(presses.filter((press) => press.winner)).toHaveLength(1);
 
     await expect(boardMain(board)).toHaveAttribute("data-moment", "grey-stair.01");
-    await expect(board.locator('[data-startup-panel="begin"]')).toHaveCount(0);
-    await expect(boardMain(board)).not.toHaveText("The table is set.");
     for (const page of [pageA, pageB]) {
-      await expect(page.locator('button[data-prompt-id="continue-begin"]:enabled')).toHaveCount(0);
+      await expect(page.locator(`button[data-prompt-id="${LAST_DONE}"]:enabled`)).toHaveCount(0);
       await expect(page.locator('button[data-action-id="walk"]')).toHaveCount(0);
       await expect(page.locator('button[data-action-id="enter"]')).toHaveCount(0);
       await expect(page.locator("main img")).toHaveCount(0);
@@ -269,9 +249,11 @@ test("W5 two iPads pressing Begin together open one grey-stair.01", async ({
   }
 });
 
-test("W5 Begin plays four opening moments before any walk", async ({ browser }, testInfo) => {
+test("W5 the opening plays its four moments by itself before any walk", async ({
+  browser,
+}, testInfo) => {
   test.setTimeout(180_000);
-  const session = await startAcceptanceHost(testInfo, { seed: "w5-opening" });
+  const session = await startAcceptanceHost(testInfo, { seed: "w5-opening", fakeWait: true });
   const context = await browser.newContext({ baseURL: session.baseURL });
   const device = await context.newPage();
   const { context: boardContext, board } = await openBoard(browser, session.baseURL);
@@ -287,7 +269,6 @@ test("W5 Begin plays four opening moments before any walk", async ({ browser }, 
       if (id === "starting-purse") await act(device, "spin-setup-starting-purse", "spin");
       await act(device, `continue-setup-${id}`, "continue");
     }
-    await act(device, "continue-begin", "continue");
 
     for (const id of OPENING_IDS) {
       await expect(boardMain(board)).toHaveAttribute("data-moment", id);
@@ -295,7 +276,7 @@ test("W5 Begin plays four opening moments before any walk", async ({ browser }, 
       await expect(device.locator('button[data-action-id="walk"]')).toHaveCount(0);
       await expect(device.locator('button[data-action-id="enter"]')).toHaveCount(0);
       await expect(device.locator("main img")).toHaveCount(0);
-      await expect(device.locator(`button[data-prompt-id="${openingPrompt(id)}"]`)).toBeEnabled();
+      await expect(device.locator('button[data-prompt-id="skip-opening"]')).toBeEnabled();
       expect(await audiosPaused(device)).toBe(true);
 
       if (id === "grey-stair.01" || id === "grey-stair.02") {
@@ -357,13 +338,19 @@ test("W5 Begin plays four opening moments before any walk", async ({ browser }, 
         }
       }
 
-      await act(device, openingPrompt(id), "continue");
+      session.waitClock?.advance(OPENING_HOLD_MS[id]);
     }
 
     await expect(boardMain(board)).not.toHaveAttribute("data-moment", /.+/);
     await expect(device.locator('button[data-action-id="walk"]')).toHaveCount(0);
     await expect(board.locator("[data-roster], [data-kingdom], [data-hero-place]")).toHaveCount(0);
-    await expect(device.locator("[data-alone='true']")).toHaveCount(4);
+    // The chapter's own card runs on the same clock, and the day opens after it.
+    await expect
+      .poll(async () => {
+        session.waitClock?.advance(5_000);
+        return device.locator("[data-alone='true']").count();
+      })
+      .toBe(4);
     await expect(device.locator("[data-kingdom='Arisilon (N)']")).toContainText(
       "Radiant Mountains",
     );
@@ -380,7 +367,7 @@ test("W5 Begin plays four opening moments before any walk", async ({ browser }, 
   }
 });
 
-test("W5 a restart before Begin does not skip an undone setup step", async ({
+test("W5 a restart during setup does not skip an undone setup step", async ({
   browser,
 }, testInfo) => {
   test.setTimeout(180_000);
@@ -411,18 +398,17 @@ test("W5 a restart before Begin does not skip an undone setup step", async ({
     await page.goto(`/join?code=${restarted.host.joinCode}`);
     // The restart keeps the pre-play session (W4) and tonight's tower choice, so there is no
     // Enter: the kept Done on seals-and-skulls resumes on the next undone step, place-heroes.
-    // Not on Begin, not on a walk.
+    // Not on the story, not on a walk.
     await expect(deviceMain(page)).toHaveAttribute("data-screen", "setup");
     await expect(deviceMain(page)).toHaveAttribute("data-setup-step", "place-heroes");
     await expect(page.locator('button[data-action-id="walk"]')).toHaveCount(0);
-    await expect(page.locator('button[data-prompt-id="continue-begin"]')).toBeDisabled();
     await expect(boardMain(board)).toHaveAttribute("data-screen", "setup");
     await expect(boardMain(board)).not.toHaveAttribute("data-moment", /.+/);
     await act(page, "continue-setup-place-heroes", "continue");
     await expect(deviceMain(page)).toHaveAttribute("data-setup-step", "starting-purse");
     await act(page, "spin-setup-starting-purse", "spin");
     await act(page, "continue-setup-starting-purse", "continue");
-    await expect(deviceMain(page)).toHaveAttribute("data-screen", "begin");
+    await expect(boardMain(board)).toHaveAttribute("data-moment", "grey-stair.01");
     expect(restarted.tower.sent().filter((item) => item.type === "connect")).toHaveLength(0);
   } finally {
     await boardContext.close();
@@ -435,7 +421,10 @@ test("W5 a restart on grey-stair.02 reloads that moment and offers no walk", asy
   browser,
 }, testInfo) => {
   test.setTimeout(180_000);
-  const session = await startAcceptanceHost(testInfo, { seed: "w5-restart-opening" });
+  const session = await startAcceptanceHost(testInfo, {
+    seed: "w5-restart-opening",
+    fakeWait: true,
+  });
   const { databasePath } = session;
   const context = await browser.newContext({ baseURL: session.baseURL });
   const device = await context.newPage();
@@ -447,9 +436,8 @@ test("W5 a restart on grey-stair.02 reloads that moment and offers no walk", asy
       if (id === "starting-purse") await act(device, "spin-setup-starting-purse", "spin");
       await act(device, `continue-setup-${id}`, "continue");
     }
-    await act(device, "continue-begin", "continue");
     await expect(boardMain(board)).toHaveAttribute("data-moment", "grey-stair.01");
-    await act(device, openingPrompt("grey-stair.01"), "continue");
+    session.waitClock?.advance(OPENING_HOLD_MS["grey-stair.01"]);
     await expect(boardMain(board)).toHaveAttribute("data-moment", "grey-stair.02");
     await expect(device.locator('button[data-action-id="walk"]')).toHaveCount(0);
   } finally {
@@ -461,6 +449,7 @@ test("W5 a restart on grey-stair.02 reloads that moment and offers no walk", asy
   const restarted = await startAcceptanceHost(testInfo, {
     databasePath,
     seed: "w5-restart-opening",
+    fakeWait: true,
   });
   const context2 = await browser.newContext({ baseURL: restarted.baseURL });
   const page = await context2.newPage();
@@ -475,9 +464,7 @@ test("W5 a restart on grey-stair.02 reloads that moment and offers no walk", asy
     await expect(reopened.board.locator("main")).toHaveAttribute("data-moment", "grey-stair.02");
     await expect(page.locator('button[data-action-id="walk"]')).toHaveCount(0);
     await expect(page.locator('button[data-action-id="enter"]')).toHaveCount(0);
-    await expect(
-      page.locator(`button[data-prompt-id="${openingPrompt("grey-stair.02")}"]`),
-    ).toBeEnabled();
+    await expect(page.locator('button[data-prompt-id="skip-opening"]')).toBeEnabled();
     await expect(page.locator("main img")).toHaveCount(0);
     expect(restarted.tower.sent()).toEqual([]);
   } finally {
@@ -491,7 +478,7 @@ test("W5 quit on grey-stair.01 ends the session without a tower command", async 
   browser,
 }, testInfo) => {
   test.setTimeout(180_000);
-  const session = await startAcceptanceHost(testInfo, { seed: "w5-quit-opening" });
+  const session = await startAcceptanceHost(testInfo, { seed: "w5-quit-opening", fakeWait: true });
   const context = await browser.newContext({ baseURL: session.baseURL });
   const device = await context.newPage();
   const { context: boardContext, board } = await openBoard(browser, session.baseURL);
@@ -502,7 +489,6 @@ test("W5 quit on grey-stair.01 ends the session without a tower command", async 
       if (id === "starting-purse") await act(device, "spin-setup-starting-purse", "spin");
       await act(device, `continue-setup-${id}`, "continue");
     }
-    await act(device, "continue-begin", "continue");
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "play");
     await expect(boardMain(board)).toHaveAttribute("data-moment", "grey-stair.01");
     await expect(device.locator('button[data-action-id="walk"]')).toHaveCount(0);

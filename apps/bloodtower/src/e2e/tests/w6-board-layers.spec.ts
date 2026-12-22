@@ -24,10 +24,8 @@ const projectViewport = (testInfo: TestInfo) => {
   return { width: 1280, height: 720 };
 };
 
-const OPENING_IDS = ["grey-stair.01", "grey-stair.02", "grey-stair.03", "grey-stair.04"] as const;
-
-/** One setup step or Begin. A bare Continue also matches the next opening prompt. */
-const clickCurrentSetupOrBegin = async (page: Page) => {
+/** One setup step. A bare Continue also matches the next opening prompt. */
+const clickCurrentSetup = async (page: Page) => {
   const screen = await deviceMain(page).getAttribute("data-screen");
   if (screen === "setup") {
     // The starting-purse step asks for its Spin before Continue (CU/15).
@@ -37,32 +35,27 @@ const clickCurrentSetupOrBegin = async (page: Page) => {
       page,
       page.locator('button[data-prompt-id^="continue-setup-"][data-action-id="continue"]'),
     );
-    return;
   }
-  if (screen === "begin") await act(page, "continue-begin", "continue");
 };
 
-/** Setup steps and Begin, one press at a time, until the play screen is on the iPad. */
+/** The setup steps, one press at a time, until the play screen is on the iPad. */
 const throughSetupToPlay = async (page: Page) => {
   for (let guard = 0; guard < 12; guard += 1) {
     await expect
       .poll(async () => deviceMain(page).getAttribute("data-screen"), { timeout: 30_000 })
-      .toMatch(/^(setup|begin|play)$/);
+      .toMatch(/^(setup|play)$/);
     if ((await deviceMain(page).getAttribute("data-screen")) === "play") return;
-    await clickCurrentSetupOrBegin(page);
+    await clickCurrentSetup(page);
   }
   throw new Error("Did not reach play.");
 };
 
 /** W5 grey-stair moments sit on the play screen before the move band. */
 const passOpening = async (device: Page, board: Page) => {
-  for (const id of OPENING_IDS) {
-    const promptId = `continue-opening-${id.replace(".", "-")}`;
-    await expect(board.locator("main")).toHaveAttribute("data-moment", id);
-    await expect(board.locator("main")).toHaveAttribute("data-board-layer", "move");
-    await expect(board.locator("[data-band]")).toHaveCount(0);
-    await act(device, promptId, "continue");
-  }
+  await expect(board.locator("main")).toHaveAttribute("data-moment", "grey-stair.01");
+  await expect(board.locator("main")).toHaveAttribute("data-board-layer", "move");
+  await expect(board.locator("[data-band]")).toHaveCount(0);
+  await act(device, "skip-opening", "skip");
   await expect(board.locator("main")).not.toHaveAttribute("data-moment", /.+/);
 };
 

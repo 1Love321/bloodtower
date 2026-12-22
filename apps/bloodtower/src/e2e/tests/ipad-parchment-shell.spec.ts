@@ -22,7 +22,6 @@ const LARGE_PORTRAIT = { width: 1024, height: 1366 };
 const BOARD_SIZE = { width: 1920, height: 1080 };
 const FOUR = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
-const OPENING_IDS = ["grey-stair.01", "grey-stair.02", "grey-stair.03", "grey-stair.04"] as const;
 const CITADEL = "N-radiant-mountains";
 const MIN_CONTRAST = 4.5;
 const MIN_DISABLED_CONTRAST = 2.5;
@@ -705,10 +704,7 @@ test.describe("#592 / #594 the iPad shell is one Theme B parchment page", {
         await expectParchmentShell(pad, `setup-${id}`);
         await act(pad, `continue-setup-${id}`, "continue");
       }
-      await act(pad, "continue-begin", "continue");
-      for (const id of OPENING_IDS) {
-        await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
-      }
+      await act(pad, "skip-opening", "skip");
       await actByAction(pad, "continue");
       await expect(pad.locator("[data-move-map]")).toBeVisible({ timeout: 20_000 });
       await expectParchmentShell(pad, "move-map");

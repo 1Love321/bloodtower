@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { type ShellStory, TEST_STORY } from "../../engine/loops/session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
 import { SHELL_ENGINE_VERSION } from "../../engine/loops/session/state.ts";
-import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import type { ErrorCode } from "../../protocols/v2/index.ts";
 import { openDatabase } from "../db/client.ts";
 import { createSessionStore } from "../db/store.ts";
@@ -204,8 +204,7 @@ describe("the Enter and a host restart", () => {
       if (step.id === "starting-purse") await act(`spin-setup-${step.id}`, "spin");
       await act(`continue-setup-${step.id}`, "continue");
     }
-    await act("continue-begin", "continue");
-    for (const moment of OPENING_MOMENTS) await act(openingPromptId(moment), "continue");
+    await act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
     await act("menu-quit", "quit-story");
     await act("session-done-tonight", "done-for-tonight");
     expect(first.session.state().sessionEnded).toBe(false);
@@ -336,8 +335,7 @@ const playAndQuit = async (session: CoreSession, pad: string) => {
     if (step.id === "starting-purse") await act(`spin-setup-${step.id}`, "spin");
     await act(`continue-setup-${step.id}`, "continue");
   }
-  await act("continue-begin", "continue");
-  for (const moment of OPENING_MOMENTS) await act(openingPromptId(moment), "continue");
+  await act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
   await act("menu-quit", "quit-story");
 };
 
@@ -463,8 +461,7 @@ describe("a Play again the engine refuses", () => {
       if (step.id === "starting-purse") await act(`spin-setup-${step.id}`, "spin");
       await act(`continue-setup-${step.id}`, "continue");
     }
-    await act("continue-begin", "continue");
-    for (const moment of OPENING_MOMENTS) await act(openingPromptId(moment), "continue");
+    await act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
     await act("menu-quit", "quit-story");
     // The story stops being playable after the game, so Play again has nothing to start.
     story.card.playable = false;

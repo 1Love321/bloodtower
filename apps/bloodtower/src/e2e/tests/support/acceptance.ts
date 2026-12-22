@@ -348,7 +348,6 @@ export const doneEverySetupStep = async (pad: Page) => {
     await expect(pad.locator(`[data-setup-step="${step}"]`)).toBeVisible();
     await pad.locator('button[data-action="continue"]').click();
   }
-  await expect(pad.locator("main")).toHaveAttribute("data-screen", "begin");
 };
 
 /**
@@ -421,7 +420,7 @@ const TEST_SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"];
 
 /**
  * From Pick story's story list to the first day's roll: story, settings, four heroes held by
- * this iPad, setup, Begin and the opening moments. The move-roll cue goes out on the way.
+ * this iPad, setup, and the opening skipped. The move-roll cue goes out on the way.
  */
 export const playToDayRoll = async (pad: Page) => {
   const main = pad.locator("main.bt-device");
@@ -435,18 +434,10 @@ export const playToDayRoll = async (pad: Page) => {
     if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
     await act(pad, `continue-setup-${id}`, "continue");
   }
-  await act(pad, "continue-begin", "continue");
   await expect(main).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
-  // The opening moments come first: press each one's Continue, until the day's roll (or a walk).
+  // The opening plays first, by itself: Skip goes straight to the day's roll.
   const day = pad.locator('button[data-prompt-id*="roll-done"], button[data-action-id="walk"]');
-  const opening = main.locator('button[data-prompt-id^="continue-opening-"]:enabled').first();
-  for (let i = 0; i < 8; i += 1) {
-    await expect
-      .poll(async () => (await day.count()) > 0 || (await opening.count()) > 0, { timeout: 20_000 })
-      .toBe(true);
-    if ((await day.count()) > 0) break;
-    await actOn(pad, opening);
-  }
+  await act(pad, "skip-opening", "skip");
   await expect(day.first()).toBeVisible({ timeout: 20_000 });
 };
 

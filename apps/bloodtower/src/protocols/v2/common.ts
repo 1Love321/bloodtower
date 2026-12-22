@@ -9,13 +9,7 @@ export const PROTOCOL_VERSION = 2 as const;
  * `setup` is one pack step at a time, including seals and skulls.
  * `begin` is the last screen before play (SCR-012).
  */
-export const SETUP_SCREENS = [
-  "pick-story",
-  "game-settings",
-  "claim-heroes",
-  "setup",
-  "begin",
-] as const;
+export const SETUP_SCREENS = ["pick-story", "game-settings", "claim-heroes", "setup"] as const;
 export const setupScreenSchema = z.enum(SETUP_SCREENS);
 export type SetupScreen = z.infer<typeof setupScreenSchema>;
 

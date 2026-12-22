@@ -35,7 +35,6 @@ const IPAD = { width: 768, height: 1024 } as const;
 const STORY_ID = "test";
 const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
-const OPENING_IDS = ["grey-stair-01", "grey-stair-02", "grey-stair-03", "grey-stair-04"] as const;
 const QUIET_LINE = "The tower has gone quiet. The game waits.";
 const QUIT_LINE = "Leave the game? It will be saved.";
 
@@ -142,9 +141,7 @@ const setupToPlay = async (pad: Page) => {
     if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
     await act(pad, `continue-setup-${id}`, "continue");
   }
-  await expect(deviceMain(pad)).toHaveAttribute("data-screen", "begin", { timeout: 20_000 });
-  await act(pad, "continue-begin", "continue");
-  for (const id of OPENING_IDS) await act(pad, `continue-opening-${id}`, "continue");
+  await act(pad, "skip-opening", "skip");
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
 };
 
@@ -411,7 +408,10 @@ test("Go on without: confirm, no tower command, the board names the drop, the Me
     await expect(boardMain(board.page).locator('[data-panel="tower"]')).toContainText(
       "without the tower",
     );
-    await expect(deviceMain(pad.page).locator("h2")).toHaveText("See the Story board");
+    // The TV can draw the panel a moment before the iPad does, so wait for the iPad's own panel.
+    await expect(deviceMain(pad.page).locator('[data-gear-panel="tower"] h2')).toHaveText(
+      "See the Story board",
+    );
     await expect.poll(() => bodyLabels(pad.page)).toEqual(["Reconnect", "Go on without", "Done"]);
     const sentBeforePick = tower.sent().length;
     await pad.page.locator('[data-tower-pick="Reconnect"]').click();

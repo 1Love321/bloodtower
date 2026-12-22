@@ -6,7 +6,6 @@ import {
   type TestInfo,
   test,
 } from "@playwright/test";
-import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
 import { openDatabase } from "../../server/db/client.ts";
 import { createEventStore } from "../../server/events/store.ts";
 import {
@@ -155,12 +154,8 @@ const startTowerGameToDay1 = async (
     if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
     await act(pad, `continue-setup-${id}`, "continue");
   }
-  await expect(deviceMain(pad)).toHaveAttribute("data-screen", "begin", { timeout: 20_000 });
-  await act(pad, "continue-begin", "continue");
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
-  for (const moment of OPENING_MOMENTS) {
-    await act(pad, openingPromptId(moment), "continue");
-  }
+  await act(pad, "skip-opening", "skip");
   await passChapterCard(pad, waitClock);
 };
 
@@ -354,7 +349,6 @@ test.describe("C2/11 Continue piece check", { tag: "@ipad-only" }, () => {
         "game-settings",
         "claim-heroes",
         "setup",
-        "begin",
       ]) {
         expect(seenScreens).not.toContain(forbidden);
       }

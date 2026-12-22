@@ -58,16 +58,10 @@ const fixture = (screen: SetupScreen): ViewState => ({
   narration: { lineId: `${screen}.line`, text: "The table hears this." },
 });
 
-const showsUnclaimedHeroes = (screen: SetupScreen) =>
-  screen === "claim-heroes" || screen === "begin";
+const showsUnclaimedHeroes = (screen: SetupScreen) => screen === "claim-heroes";
 
 const deviceHeroIds = (screen: SetupScreen, device: "a" | "b" | "z"): string[] => {
   if (screen === "claim-heroes") return ["alpha", "gamma", "beta", "delta"];
-  if (screen === "begin") {
-    if (device === "a") return ["alpha", "gamma", "delta"];
-    if (device === "b") return ["beta", "delta"];
-    return ["delta"];
-  }
   if (device === "a") return ["alpha", "gamma"];
   if (device === "b") return ["beta"];
   return [];

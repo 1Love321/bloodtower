@@ -4,7 +4,12 @@ import { holdBattleSilence, openBattleSilence } from "../../engine/loops/battle/
 import { openChapterWait } from "../../engine/loops/chapter/chapters.ts";
 import type { PlayContent, PlayState } from "../../engine/loops/chapter/playState.ts";
 import { openDayWait } from "../../engine/loops/day/wait.ts";
-import { type GameLocal, isOnOutcome, openOutcomeWait } from "../../engine/loops/game/loop.ts";
+import {
+  type GameLocal,
+  isOnOutcome,
+  openOpeningWait,
+  openOutcomeWait,
+} from "../../engine/loops/game/loop.ts";
 import { seatOnContinue } from "../../engine/loops/session/continueSeats.ts";
 import { type ShellEffect, shellEffectSchema } from "../../engine/loops/session/effects.ts";
 import type { ShellEvent } from "../../engine/loops/session/events.ts";
@@ -163,6 +168,11 @@ export type CoreSession = {
    * Refused, logged as an error and thrown, unless the host was built with `allowTestSeed`.
    */
   applyTestSeed: (markers: string) => Promise<void>;
+  /**
+   * The host was stopped on purpose (#1195): the next start is a new night, from the join. A saved
+   * game stays saved. A host that goes away without this call resumes where the table was.
+   */
+  endNight: () => Promise<void>;
   /** Wait until queued shell applies and effects have finished. */
   whenIdle: () => Promise<void>;
   /** Cancel holding-grace timers so shutdown does not record a drop on the saved game. */
@@ -206,6 +216,13 @@ const migrateSavedPackIds = (saved: ShellState, liveStories: readonly ShellStory
   };
 };
 
+/** The highest `game-<n>` in the store, or 0 for a new one. */
+const lastGameNumber = (store: EventStore): number =>
+  store.listGameIds().reduce((highest, id) => {
+    const number = Number(/^game-(\d+)$/.exec(id)?.[1] ?? 0);
+    return Math.max(highest, number);
+  }, 0);
+
 export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
   const graceMs = options.graceMs ?? GRACE_MS;
   let state = initialShellState({
@@ -214,6 +231,9 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
     stories: options.stories,
   });
   if (options.playContent) state = { ...state, playContent: options.playContent };
+  // A game is named by the event it starts on, and two nights start with the same presses. Counting
+  // on from the last stored game keeps a new night out of an old game's log (#1195).
+  state = { ...state, eventSeq: lastGameNumber(options.store) };
 
   const devices = new Map<string, DeviceRecord>();
   const ackedByDevice = new Map<string, number>();
@@ -315,8 +335,7 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
       screen !== "pick-story" &&
       screen !== "game-settings" &&
       screen !== "claim-heroes" &&
-      screen !== "setup" &&
-      screen !== "begin"
+      screen !== "setup"
     ) {
       return;
     }
@@ -341,7 +360,7 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
 
   let savedMarker = "";
 
-  const writeStateCheckpoint = () => {
+  const writeStateCheckpoint = (from: ShellState = state) => {
     const gameId = state.activeGameId;
     if (!gameId) return;
     const afterSeq = options.store.nextSeq(gameId) - 1;
@@ -349,7 +368,7 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
       gameId,
       day: 0,
       afterEventSeq: Math.max(0, afterSeq),
-      stateJson: JSON.stringify(shellCheckpointFromState(state)),
+      stateJson: JSON.stringify(shellCheckpointFromState(from)),
       atMonoMs: options.clock.monoMs(),
       atWall: options.clock.wall(),
       seed: state.seed,
@@ -490,7 +509,11 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
     forward: () => string | undefined;
   };
 
+  /** Set once the night's last record is written: nothing after it may write a newer one. */
+  let nightOver = false;
+
   const apply = async (raw: ShellEvent, deviceId: string | null, ack?: PressAck) => {
+    if (nightOver) return;
     const before = state;
     let event = raw;
     // The Tower panel's Done carries the pick its owner confirmed, so the log (and a replay) holds it.
@@ -851,7 +874,8 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
     const wait =
       openDayWait(state.loops.stack) ??
       openChapterWait(state.loops.stack, state.play) ??
-      outcomeWait;
+      outcomeWait ??
+      openOpeningWait(state);
     // Outcome beats never count down while a hint holds the board (C3/16).
     const running =
       wait !== null &&
@@ -1092,7 +1116,10 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
         ackImmediate(deviceId);
         return;
       }
-      if (promptId === "hero-hold" && (actionId === "take" || actionId === "release")) {
+      if (
+        promptId === "hero-hold" &&
+        (actionId === "take" || actionId === "release" || actionId === "swap")
+      ) {
         const heroId = args.heroId;
         if (typeof heroId !== "string") {
           ackImmediate(deviceId);
@@ -1492,6 +1519,15 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
       });
       await applyQueue;
       if (failure) throw failure;
+    },
+    endNight: async () => {
+      const ending = applyQueue.then(() => {
+        nightOver = true;
+        if (!state.sessionEnded) writeStateCheckpoint({ ...state, sessionEnded: true });
+      });
+      // The caller gets a failure through `ending`; the queue itself stays usable.
+      applyQueue = ending.catch(() => undefined);
+      await ending;
     },
     whenIdle: async () => {
       while (true) {

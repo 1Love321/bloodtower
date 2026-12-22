@@ -6,7 +6,7 @@ import { ensureClock } from "../../engine/loops/day/clock.ts";
 import { openEffectsWait } from "../../engine/loops/day/wait.ts";
 import { TEST_STORY } from "../../engine/loops/session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
-import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import { AUTO_ADVANCE_MS } from "../../protocols/v2/views.ts";
 import { openDatabase } from "../db/client.ts";
 import { createSessionStore } from "../db/store.ts";
@@ -84,8 +84,7 @@ const bootToPlay = async (seed = "seed", allowTestSeed = false) => {
     if (step.id === "starting-purse") await act(`spin-setup-${step.id}`, "spin");
     await act(`continue-setup-${step.id}`, "continue");
   }
-  await act("continue-begin", "continue");
-  for (const moment of OPENING_MOMENTS) await act(openingPromptId(moment), "continue");
+  await act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
   return { session, pad, store };
 };
 
@@ -164,6 +163,16 @@ describe("C3/20 EV-01 the host runs the effects wait", () => {
     await session.whenIdle();
     expect(openEffectsWait(session.state().loops.stack)).toBeNull();
     expect(waitEnds(store, session)).toEqual([{ waitId: "effects-day-1", cause: "audio-end" }]);
+  });
+
+  it("a line that ends after the night was ended moves nothing on (#1195)", async () => {
+    const { session, pad, store } = await bootToPlay("seed~test-effects-line:effects.line-1");
+    await toEffectsWait(session, pad);
+    await session.endNight();
+    session.narrationEnded("effects.line-1");
+    await session.whenIdle();
+    expect(openEffectsWait(session.state().loops.stack)).not.toBeNull();
+    expect(waitEnds(store, session)).toEqual([]);
   });
 });
 

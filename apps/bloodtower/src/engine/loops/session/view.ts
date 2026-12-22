@@ -1,6 +1,7 @@
 import {
   OPENING_MOMENTS,
   OPENING_PLACEHOLDER,
+  OPENING_SKIP_PROMPT,
   openingActiveIndex,
 } from "../../../protocols/opening.ts";
 import {
@@ -81,10 +82,13 @@ import {
 import { lastChoiceLine, packedLine, QUEST_OPENING_LINES } from "../game/boardLines.ts";
 import { activeOutcome, isOnOutcome } from "../game/loop.ts";
 import {
+  heldCount,
   onPurseStep,
   PURSE_STEP_LABEL,
+  partyHeroIds,
   partySize,
   SPIN_ACTION,
+  startsStory,
   towerSpins,
 } from "../game/setupFlow.ts";
 import { type GroupTurnLocal, virtuePanelOf, virtuePromptId } from "../group-turn/loop.ts";
@@ -138,7 +142,7 @@ import type { HintHold, ShellState, TonightGame } from "./state.ts";
 import { towerReady } from "./tower.ts";
 
 /** Matches protocol v2 setup screens (private lines on these only). */
-const SETUP_SCREENS = new Set(["pick-story", "game-settings", "claim-heroes", "setup", "begin"]);
+const SETUP_SCREENS = new Set(["pick-story", "game-settings", "claim-heroes", "setup"]);
 
 const isSetupScreen = (screen: ViewState["screen"]): boolean => SETUP_SCREENS.has(screen);
 
@@ -168,17 +172,25 @@ const eventOptionLabel = (id: OptionId | undefined): string => {
   }
 };
 
+const START_STORY_LABEL = "Begin the story";
+
 const labelFor = (state: ShellState, promptId: string, actionId: string): string => {
   if (promptId === BOARD_SET_UP_PROMPT) return "Board is set up";
-  if (promptId === "continue-begin") return "Begin";
   const game = gameNumber(promptId);
   // Tonight's games: each row says how its game ended (DEC-214, C3/10 EV-06).
   if (game !== null && actionId === "open-game") {
     const outcome = state.games[game - 1]?.outcome;
     return outcome ? `Game ${game} ${outcome}` : `Game ${game}`;
   }
-  if (promptId === "continue-claim-heroes") return state.playAgain ? "Confirm" : "Continue";
-  if (promptId.startsWith("continue-setup-")) return "Done";
+  // The last press of the setup starts the story, and says so.
+  if (promptId === "continue-claim-heroes") {
+    if (startsStory(state)) return START_STORY_LABEL;
+    return state.playAgain ? "Confirm" : "Continue";
+  }
+  if (promptId.startsWith("continue-setup-")) {
+    return startsStory(state) ? START_STORY_LABEL : "Done";
+  }
+  if (promptId === OPENING_SKIP_PROMPT) return "Skip story";
   if (promptId.startsWith("day-") && promptId.endsWith("-roll-done")) return "Take the move roll";
   if (actionId === "walk") {
     const spaceId = promptId.split("--").slice(2).join("--");
@@ -1153,7 +1165,6 @@ const STEP_NAME: Record<ShellState["screen"], string> = {
   "game-settings": "Game settings",
   "claim-heroes": "Party Join",
   setup: "Setup",
-  begin: "Begin",
   "piece-check": "Piece check",
   play: "Play",
   pause: "Paused",
@@ -1252,26 +1263,25 @@ const openingMomentId = (state: ShellState): string | null => {
   return OPENING_MOMENTS[state.openingIndex] ?? null;
 };
 
-/** The hero ids in `play.groups`: the party that plays, not the roster. */
-const seatedHeroIds = (state: ShellState): string[] =>
-  state.play?.groups.flatMap((group) => group.heroIds) ?? [];
-
 const showsFor = (state: ShellState, title: string, story: ShellStory | undefined): string => {
   if (openingMomentId(state)) {
     if (story?.card.id !== "ruined-keep") return OPENING_PLACEHOLDER;
     return (
       [
-        "Every seventh morning, a cart leaves Greyford. The raiders send back the horse.",
-        "At the well, the herald is counting the days. Tomorrow makes seven.",
+        "Every seventh morning a cart leaves Greyford. Raiders wait on the forest road. Only the horse comes home.",
+        "In the north, at Egan’s End, Tomas the herald waits by the well. Tomorrow is the seventh morning.",
         "Listen to the Keeper.",
-        "Find Tomas at Egan’s End. Who can reach the village first?",
+        partySize(state) === 1
+          ? "Your hero stands at the citadel gate. Tomas is at Egan’s End, in the north. Go and find him."
+          : "Your heroes stand at their citadel gates. Tomas is at Egan’s End, in the north. Who can reach him first?",
       ][state.openingIndex] ?? OPENING_PLACEHOLDER
     );
   }
   if (state.screen === "pause" && state.pause?.cause === "tower-lost") return TOWER_LOST;
   // The disconnect pause counts the seated heroes picked, as the Pick screen does (DEC-953).
-  if (state.screen === "pause" && state.pause?.cause === "disconnect" && state.play) {
-    const seated = seatedHeroIds(state);
+  if (state.screen === "pause" && state.pause?.cause === "disconnect") {
+    const seated = partyHeroIds(state);
+    if (!seated) return `${heldCount(state)} of ${partySize(state)} picked`;
     const held = seated.filter((heroId) => state.holdings[heroId] != null).length;
     return `${held} of ${seated.length} picked`;
   }
@@ -1319,7 +1329,6 @@ const showsFor = (state: ShellState, title: string, story: ShellStory | undefine
       "Lay the board out on the table and face each kingdom."
     );
   }
-  if (state.screen === "begin") return "The table is set.";
   if (state.screen === "piece-check" && state.pieceCheck) {
     const stepId = pieceCheckCurrentStep(state.pieceCheck);
     if (stepId === "drums") return PIECE_CHECK_COPY.drumsTitle;
@@ -1482,7 +1491,6 @@ const helpScreenFor = (state: ShellState): string => {
     "tower-wake": "connecting",
     "claim-heroes": "claim",
     setup: "base-board-setup",
-    begin: "waiting",
     "piece-check": "piece-check",
     play: "play",
     pause: "paused",
@@ -1675,9 +1683,9 @@ export const projectShellView = (
   const story = chosenOrBound(state);
   const screen = state.screen;
   const title = story?.card.title ?? "Story";
-  // The disconnect pause lists the seated party only (DEC-953); every other screen the roster.
+  // The disconnect pause lists the party only (DEC-953); every other screen the roster.
   const seated =
-    screen === "pause" && state.pause?.cause === "disconnect" ? seatedHeroIds(state) : null;
+    screen === "pause" && state.pause?.cause === "disconnect" ? partyHeroIds(state) : null;
   const heroes = (story?.heroes ?? [])
     .filter((hero) => seated === null || seated.includes(hero.id))
     .map((hero) => ({

@@ -31,7 +31,6 @@ export const FOUR = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
 export const PORTRAIT = { viewport: { width: 768, height: 1024 }, hasTouch: true as const };
 export const BOARD_SIZE = { width: 1920, height: 1080 };
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
-const OPENING_IDS = ["grey-stair.01", "grey-stair.02", "grey-stair.03", "grey-stair.04"] as const;
 export const VILLAGE = "N-egans-end";
 const BUILDINGS = ["N-radiant-mountains", "N-upper-ice-fangs", VILLAGE, "N-dayside"] as const;
 /** A wait for a button or a screen gets this long: some host holds last about 4 s. */
@@ -201,10 +200,7 @@ export const startGame = async (browser: Browser, testInfo: TestInfo, options: G
     if (id === "starting-purse") await act(pad, "spin-setup-starting-purse", "spin");
     await act(pad, `continue-setup-${id}`, "continue");
   }
-  await act(pad, "continue-begin", "continue");
-  for (const id of OPENING_IDS) {
-    await act(pad, `continue-opening-${id.replace(".", "-")}`, "continue");
-  }
+  await act(pad, "skip-opening", "skip");
   if (options.onChapterCard) {
     await expect(deviceMain(pad)).toHaveAttribute("data-chapter-stage", "card", {
       timeout: WAIT_MS,

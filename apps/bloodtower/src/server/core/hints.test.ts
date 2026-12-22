@@ -20,7 +20,7 @@ import { initialShellState, type ShellState } from "../../engine/loops/session/s
 import { stepShell } from "../../engine/loops/session/stepShell.ts";
 import { projectShellView } from "../../engine/loops/session/view.ts";
 import { project } from "../../engine/views/project.ts";
-import { OPENING_MOMENTS, openingPromptId } from "../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import { AUTO_ADVANCE_MS } from "../../protocols/v2/views.ts";
 import { deserializeShellState, serializeShellState } from "./serialize.ts";
 
@@ -78,10 +78,7 @@ const reachPlay = (hints: "on" | "off" = "on"): ShellState => {
     if (setup.id === "starting-purse") state = step(state, press(`spin-setup-${setup.id}`, "spin"));
     state = step(state, press(`continue-setup-${setup.id}`, "continue"));
   }
-  state = step(state, press("continue-begin", "continue"));
-  for (const momentId of OPENING_MOMENTS) {
-    state = step(state, press(openingPromptId(momentId), "continue"));
-  }
+  state = step(state, press(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION));
   return state;
 };
 

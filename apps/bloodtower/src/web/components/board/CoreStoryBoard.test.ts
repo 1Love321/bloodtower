@@ -243,7 +243,7 @@ describe("story board startup chrome", () => {
     });
   });
 
-  it("draws setup and begin as table instructions, not a map", () => {
+  it("draws setup as table instructions, not a map", () => {
     const setup = html({
       ...splashView,
       screen: "setup",
@@ -272,17 +272,6 @@ describe("story board startup chrome", () => {
     expect(thin).toContain('data-board-mode="startup"');
     expect(thin).not.toContain("Screen setup");
     expect(thin).not.toContain(">setup</h2>");
-
-    const begin = html({
-      ...splashView,
-      screen: "begin",
-      levels: [join, { id: "begin", label: "begin", shows: "Screen begin" }],
-    });
-    expect(begin).toContain('data-board-mode="startup"');
-    expect(begin).toMatch(/table is set/i);
-    expect(begin).not.toContain("Screen begin");
-    expect(begin).not.toContain("Hero A — waiting");
-    expect(begin).not.toContain("data-hero-place");
   });
 
   it("C3/12 EV-01: an event gives every present hero of the one group a band panel with hit points", () => {
@@ -1125,8 +1114,8 @@ describe("Story board v4.1 shell (#1056)", () => {
 describe("The Ruined Keep prologue", () => {
   it.each([
     ["grey-stair.01", "painting.ch1-the-roads"],
-    ["grey-stair.02", "place.village"],
-    ["grey-stair.04", "painting.quest-herald"],
+    ["grey-stair.02", "painting.quest-herald"],
+    ["grey-stair.04", "place.citadel"],
   ])("frames %s with a painting and its narration", (lineId, asset) => {
     const markup = html({
       ...splashView,

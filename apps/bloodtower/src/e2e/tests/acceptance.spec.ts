@@ -97,9 +97,7 @@ const walkFullSetup = async (page: Page, joinCode: string, board?: Page) => {
     if (id === "starting-purse") await act(page, "spin-setup-starting-purse", "spin");
     await act(page, `continue-setup-${id}`, "continue");
   }
-  await expect(deviceMain(page)).toHaveAttribute("data-screen", "begin", { timeout: 20_000 });
   await holdHeroesFromTest(page, [...HERO_IDS]);
-  await act(page, "continue-begin", "continue");
   await waitForPlayScreen(page);
 };
 
@@ -318,7 +316,7 @@ test("core: one winner per press, private wire, disconnect pause, run from event
     await holdHeroesFromTest(pageB, [...HERO_IDS]);
     await act(pageA, "continue-claim-heroes", "continue");
     // Name each setup step. A generic Continue retargets after that button
-    // detaches and can press Begin before this loop looks for it.
+    // detaches and can press Skip before this loop looks for it.
     const setupIds = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
     let sawPrivateLine = false;
     for (const id of setupIds) {
@@ -330,12 +328,6 @@ test("core: one winner per press, private wire, disconnect pause, run from event
       if (id === "starting-purse") await act(pageA, "spin-setup-starting-purse", "spin");
       await act(pageA, `continue-setup-${id}`, "continue");
     }
-    await expect(deviceMain(pageA)).toHaveAttribute("data-screen", "begin", { timeout: 20_000 });
-    await expect(pageA.getByText("Only Halden hears this.")).toBeVisible();
-    await expect(pageA.getByText("Only Fenn hears this.")).toHaveCount(0);
-    sawPrivateLine = true;
-    await holdHeroesFromTest(pageA, [...HERO_IDS]);
-    await act(pageA, "continue-begin", "continue");
     expect(sawPrivateLine).toBe(true);
     await waitForPlayScreen(pageA);
 

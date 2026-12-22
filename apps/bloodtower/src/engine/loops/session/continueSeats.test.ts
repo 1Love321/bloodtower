@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OPENING_MOMENTS, openingPromptId } from "../../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../../protocols/opening.ts";
 import type { PressEvent } from "../../events.ts";
 import { project } from "../../views/project.ts";
 import { seatOnContinue } from "./continueSeats.ts";
@@ -68,11 +68,7 @@ const savedGame = (tower: "without" | "connect" = "without"): ShellState => {
     }
     state = run(state, [press("device-1", `continue-setup-${step.id}`, "continue")]);
   }
-  state = run(state, [press("device-1", "continue-begin", "continue")]);
-  return run(
-    state,
-    OPENING_MOMENTS.map((moment) => press("device-1", openingPromptId(moment), "continue")),
-  );
+  return run(state, [press("device-1", OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION)]);
 };
 
 /** The live state at Continue: the joined set only. */

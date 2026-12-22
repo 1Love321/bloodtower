@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OPENING_MOMENTS, openingPromptId } from "../../../protocols/opening.ts";
+import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../../protocols/opening.ts";
 import type { PressEvent } from "../../events.ts";
 import { initPlayState, type PlayState } from "../chapter/playState.ts";
 import { configureDayClock, ensureClock, heroSheet, setHeroSheet } from "../day/clock.ts";
@@ -205,10 +205,7 @@ const reachPlay = (): ShellState => {
     }
     state = step(state, press(`continue-setup-${setupStep.id}`, "continue"));
   }
-  state = step(state, press("continue-begin", "continue"));
-  for (const momentId of OPENING_MOMENTS) {
-    state = step(state, press(openingPromptId(momentId), "continue"));
-  }
+  state = step(state, press(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION));
   return state;
 };
 

@@ -404,6 +404,10 @@
   padding: 0 1vw;
   font-size: clamp(1rem, 1.35vw, 1.6rem);
 }
+/* The label changes as sound starts, and the row must not move under the pointer. */
+.bt-title-controls .bt-title-toggle {
+  min-width: 8em;
+}
 .bt-title-action:is(:hover, :focus-visible),
 .bt-title-controls button:is(:hover, :focus-visible) {
   background-color: #a45a254d;
@@ -437,81 +441,72 @@
   outline-offset: 3px;
 }
 
+/* The intro movie: the whole TV, and one quiet Skip (#1179). */
 .bt-intro-popover {
   position: fixed;
   inset: 0;
   z-index: 20;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: clamp(1rem, 3vw, 2.5rem);
-  box-sizing: border-box;
+  background: #000;
+  animation: bt-intro-in 0.6s ease-out both;
 }
-
-.bt-intro-scrim {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: rgb(11 8 6 / 0.82);
-  backdrop-filter: blur(4px);
-  cursor: pointer;
-}
-
-.bt-intro-stage {
-  position: relative;
-  z-index: 1;
-  width: min(92vw, 72rem);
-  max-height: 92dvh;
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
-  padding: 0.75rem;
-  box-sizing: border-box;
-  background: rgb(11 8 6 / 0.94);
-  border: 3px double var(--bt-candle, #f5c451);
-  outline: 1px solid var(--bt-umber, #3b2a1e);
-  outline-offset: 4px;
-  box-shadow: 0 24px 64px rgb(0 0 0 / 0.75);
+@keyframes bt-intro-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .bt-intro-video {
   display: block;
   width: 100%;
-  max-height: calc(92dvh - 7.5rem);
-  aspect-ratio: 16 / 9;
+  height: 100%;
   object-fit: contain;
-  background: #000;
+}
+
+.bt-intro-scrim {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: default;
 }
 
 .bt-intro-controls {
+  position: absolute;
+  right: 2.5vw;
+  bottom: 3vh;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 0.75rem;
+  gap: 1vw;
 }
 
 .bt-intro-control {
-  min-height: 3.25rem;
-  padding: 0.35rem 1.25rem;
-  font-size: 1.05rem;
+  min-height: 3.5rem;
+  padding: 0 1.5rem;
+  border: 0;
+  background: none;
+  color: #f2d19b;
+  font-family: var(--bt-font-label, inherit);
+  font-size: clamp(1.1rem, 1.5vw, 1.75rem);
+  letter-spacing: 0.12em;
+  text-shadow: 0 2px 6px #000;
+  opacity: 0.72;
+  cursor: pointer;
+  transition: opacity 0.2s;
 }
-
-.bt-intro-popover[data-intro-state="ended"] .bt-intro-control[data-action="intro-replay"] {
-  background: var(--bt-candle, #f5c451);
-  color: var(--bt-iron-gall, #2a1d14);
+.bt-intro-control:is(:hover, :focus-visible) {
+  opacity: 1;
+}
+.bt-intro-control:focus-visible {
+  outline: 2px solid var(--bt-candle, #f5c451);
 }
 
 .bt-intro-error {
+  position: absolute;
+  inset: 40% 10% auto;
   margin: 0;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--bt-blood, #8e1b1b);
-  background: rgb(142 27 27 / 0.25);
   color: var(--bt-bone, #f3ead2);
-  font-size: 1rem;
+  font-size: clamp(1.25rem, 2vw, 2.25rem);
+  text-align: center;
 }
 
 @media (max-aspect-ratio: 3 / 4) {
