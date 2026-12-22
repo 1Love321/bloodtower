@@ -256,7 +256,7 @@ describe("D6 01 drop counter", () => {
     const sim = boot("d6-ev03a-sim", 3, false);
     ensureClock(sim.play).nightsCounted = 1;
     runDay(sim);
-    expect(ensureClock(sim.play).supply).toBe(24 - 2);
+    expect(ensureClock(sim.play).supply).toBe(22 - 2);
     expect(ensureClock(sim.play).nightDrops).toHaveLength(2);
     closeHarness();
 
@@ -268,7 +268,7 @@ describe("D6 01 drop counter", () => {
       runDay(h, { prompts: count });
       expect(count.count).toBe(0);
       expect(ensureClock(h.play).nightDrops).toEqual([]);
-      expect(ensureClock(h.play).supply).toBe(24);
+      expect(ensureClock(h.play).supply).toBe(22);
       expect(counter(h)).toBe(4);
       closeHarness();
     }
@@ -290,15 +290,15 @@ describe("D6 01 drop counter", () => {
 
   it("EV-05 the band reads the counted nights, plus tonight after a won quest", () => {
     const h = boot("d6-ev05", 2, false);
-    expect(bandDaysLeft(h)).toBe(31);
+    expect(bandDaysLeft(h)).toBe(29);
     runDay(h);
-    expect(bandDaysLeft(h)).toBe(30);
+    expect(bandDaysLeft(h)).toBe(28);
     // Day 2 again, a quest is won that day.
     h.local = dayLoop.enter(dayCtx(h));
     markQuestWon(h.play);
-    expect(bandDaysLeft(h)).toBe(31);
+    expect(bandDaysLeft(h)).toBe(29);
     ensureClock(h.play).tuning = { ...ensureClock(h.play).tuning, questSkips: false };
-    expect(bandDaysLeft(h)).toBe(30);
+    expect(bandDaysLeft(h)).toBe(28);
   });
 
   it("EV-13a Continue keeps N: drops and band match an uninterrupted run", () => {

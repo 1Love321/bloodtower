@@ -6,7 +6,7 @@ import { playPorts, startBattle } from "./index.ts";
 
 /** EV-28 through the game's own corruption record and loss path (DEC-676, DEC-905, DEC-907). */
 
-const fakePlay = (): PlayState => ({ rngSeq: 1, groups: [] }) as unknown as PlayState;
+const fakePlay = (): PlayState => ({ rngSeq: 1, groups: [], content: {} }) as unknown as PlayState;
 
 describe("EV-28 the third corruption loses the game through the existing path", () => {
   it("sets the clock's loss once; the battle closes game-lost with no reward", () => {

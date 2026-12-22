@@ -158,6 +158,7 @@ export const toPickStory = (state: ShellState): void => {
   state.pieceCheck = null;
   state.unconfirmedPieces = [];
   state.openingIndex = -1;
+  state.startTuning = null;
   state.chosenStoryId = null;
   state.setupAt = 0;
   state.setupSteps = [];
@@ -227,6 +228,7 @@ export const beginPlayAgain = (
   state.pieceCheck = null;
   state.unconfirmedPieces = [];
   state.openingIndex = -1;
+  state.startTuning = null;
   state.screen = "claim-heroes";
   state.stage = "lobby";
   state.autosave = null;

@@ -1,5 +1,6 @@
 import { type ChapterPlan, configureChapters } from "../chapter/chapters.ts";
 import type { PackNarration, PlayState } from "../chapter/playState.ts";
+import { BASE_TUNING } from "../day/rules.ts";
 import {
   configureQuests,
   configureQuestsFromPack,
@@ -61,6 +62,33 @@ const withPlacements = (
         }
       : null,
   };
+};
+
+type StartTuning = { gold?: unknown; skulls?: Record<string, unknown> };
+
+/** What a story starts on (#1219): its pack's tuning or, for a pack with none, only the supply. */
+export const startTuningFor = (story: StoryPlayData | undefined): unknown =>
+  story?.tuning ?? { skulls: { supply: BASE_TUNING.supply } };
+
+/**
+ * The story to play when its opening ends, on the tuning it started on, though the pack may have
+ * changed since. A story that started with only a supply keeps that and takes the pack's other
+ * numbers, if it has them now: a battle cannot be played without them.
+ */
+export const storyAsStarted = (
+  story: StoryPlayData | undefined,
+  startTuning: unknown,
+): { tuning: unknown; story: StoryPlayData | undefined } => {
+  const start = startTuning as StartTuning | null;
+  const live = story?.tuning as StartTuning | undefined;
+  if (start === null || (start.gold === undefined && live === undefined)) {
+    return { tuning: start ?? live, story };
+  }
+  const tuning =
+    start.gold === undefined
+      ? { ...live, skulls: { ...live?.skulls, ...start.skulls } }
+      : startTuning;
+  return { tuning, story: story && { ...story, tuning } };
 };
 
 /**
