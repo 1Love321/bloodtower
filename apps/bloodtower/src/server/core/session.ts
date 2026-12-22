@@ -952,6 +952,14 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
         );
         continue;
       }
+      // Leaving the facing question after a light that failed turns the Tower dark (#1184). At the
+      // night's end the same command goes out as the iPads leave: the log and the TV's toast have it.
+      if (outcome.capabilityId === "lighting.all-off") {
+        if (!ok && !state.sessionEnded) {
+          tellDevice("The Tower's lights did not go out. Nothing was retried.");
+        }
+        continue;
+      }
       if (
         outcome.capabilityId !== "tower.connect" &&
         outcome.capabilityId !== "tower.calibrate" &&

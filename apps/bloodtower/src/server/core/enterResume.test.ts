@@ -302,6 +302,28 @@ describe("the facing question and the Tower (#1184)", () => {
     expect(tower.sent().map((row) => row.type)).toEqual(["connect", "calibrate", "lights"]);
   });
 
+  it("leaving after a failed light says so on the iPad when the lights will not go out", async () => {
+    const { boot } = harness();
+    const errors: string[] = [];
+    const { session, tower } = await boot((deviceId, code, message) => {
+      errors.push(`${deviceId} ${code}: ${message}`);
+    });
+    const pad = await joinPad(session);
+    await pressAs(session, pad, "base-board-done", "board-set-up");
+    await pressAs(session, pad, "tower-connect", "tower-connect");
+    await pressAs(session, pad, "tower-calibrate", "tower-calibrate");
+    tower.failNextLights();
+    await pressAs(session, pad, "tower-facing-light", "tower-light-side");
+    tower.failNextIdle();
+    await pressAs(session, pad, "play-without-tower", "play-without-tower");
+    expect(session.state().towerChoice).toBe("without");
+    expect(errors).toEqual([
+      `${pad} tower-command-failed: The Tower did not light. Nothing was retried.`,
+      `${pad} tower-command-failed: The Tower's lights did not go out. Nothing was retried.`,
+    ]);
+    expect(tower.idleAttempts()).toBe(1);
+  });
+
   it("a changed answer is the one a restart offers", async () => {
     const { boot } = harness();
     const { session, tower } = await boot();
