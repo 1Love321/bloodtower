@@ -93,4 +93,49 @@ describe("Continue keeps the day clock", () => {
       expect(clock.tuning.supply).toBe(24);
     }
   });
+
+  describe("a pack that gains or loses its tuning during the opening (#1219)", () => {
+    const withPack = (state: ShellState, tuning?: unknown): ShellState => ({
+      ...state,
+      stories: state.stories.map((story) => ({
+        ...story,
+        play: {
+          quests: { chapters: [], scenes: [] },
+          chapters: null,
+          ...(tuning === undefined ? {} : { tuning }),
+        },
+      })),
+    });
+    const played = (state: ShellState) => {
+      const { play } = skipOpening(state);
+      if (!play) throw new Error("The opening did not end.");
+      return { clock: ensureClock(play), tuning: play.content.tuning };
+    };
+
+    it("gained: the opening ends, on the supply it started with and the pack's other numbers", () => {
+      for (const [old, start] of [
+        [true, 24],
+        [false, 22],
+      ] as const) {
+        const row = save(reachOpening()) as ReturnType<typeof save> & { startTuning?: unknown };
+        if (old) delete row.startTuning;
+        const { clock, tuning } = played(withPack(parseShellCheckpoint(row), supply(9)));
+        expect(clock.supply).toBe(start);
+        expect(clock.tuning.supply).toBe(start);
+        expect(tuning).toEqual(supply(start));
+      }
+    });
+
+    it("lost: the opening ends on every number it started with", () => {
+      const row = save(reachOpening(supply(9)));
+      const { clock, tuning } = played(withPack(parseShellCheckpoint(row)));
+      expect(clock.supply).toBe(9);
+      expect(tuning).toEqual(supply(9));
+    });
+
+    it("never had one: the opening ends on the supply alone", () => {
+      const row = save(reachOpening());
+      expect(played(withPack(parseShellCheckpoint(row))).clock.supply).toBe(22);
+    });
+  });
 });

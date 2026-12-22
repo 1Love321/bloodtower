@@ -219,7 +219,7 @@ export type ShellState = {
   /**
    * The pack's tuning as the story started (#1219). The play is built from it when the opening ends,
    * so a game continued from inside its opening keeps its numbers when the pack has changed since.
-   * Null before a story starts, and for a pack with no tuning.
+   * A pack with no tuning leaves only the supply here. Null before a story starts.
    */
   startTuning: unknown;
   stage: "lobby" | "playing" | "paused" | "ended";

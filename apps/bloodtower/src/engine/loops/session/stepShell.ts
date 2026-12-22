@@ -127,7 +127,7 @@ import {
 } from "./shellRef.ts";
 import { answerVolume, applyVolumeResult, pressVolume, VOLUME_TEST_SOUND } from "./sound.ts";
 import { type HintHold, initialShellState, type ShellState } from "./state.ts";
-import { configureStoryPlay } from "./storyPlay.ts";
+import { configureStoryPlay, startTuningFor, storyAsStarted } from "./storyPlay.ts";
 import { towerReady } from "./tower.ts";
 import { captureHintHold, heroName, settingRows } from "./view.ts";
 
@@ -355,10 +355,11 @@ const afterOpening = (next: ShellState, beforeOpening: number): void => {
       .map((hero) => hero.id)
       .filter((heroId) => next.holdings[heroId] != null)
       .slice(0, partySize(next));
+    const started = storyAsStarted(story?.play, next.startTuning);
     next.play = initPlayState(next.seed, {
       ...next.playContent,
       // Before the play exists: its day clock is made with it, on these numbers.
-      ...(next.startTuning === null ? {} : { tuning: next.startTuning }),
+      ...(started.tuning === undefined ? {} : { tuning: started.tuning }),
       start: {
         ...next.playContent.start,
         assignments: seatAtCitadels(next.playContent.start.assignments, seated),
@@ -375,14 +376,7 @@ const afterOpening = (next: ShellState, beforeOpening: number): void => {
       isPurseAmount(next.startingPurse) ? next.startingPurse : null,
     );
     // F1/03 (DEC-949): the pack's quests and chapter plan, before the test marker below.
-    // Its tuning is the one the story started on, also when the pack changed during the opening.
-    configureStoryPlay(
-      next.play,
-      story?.play?.tuning !== undefined && next.startTuning !== null
-        ? { ...story.play, tuning: next.startTuning }
-        : story?.play,
-      next.seed,
-    );
+    configureStoryPlay(next.play, started.story, next.seed);
     // TEST ONLY (F1/02): `~test-quest:` opens a fixture quest at a space; no marker, no change.
     applyQuestTestSeed(next.play, next.seed);
     // TEST ONLY (C5/02): `~test-tower-warden` needs the pack's chapters too.
@@ -1118,7 +1112,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
         next.party = (story?.heroes ?? [])
           .map((hero) => hero.id)
           .filter((heroId) => next.holdings[heroId] != null);
-        next.startTuning = story?.play?.tuning ?? null;
+        next.startTuning = startTuningFor(story?.play);
       }
       if (local.phase === "play" && before.phase !== "play" && !next.resumedFromAutosave) {
         const gameId = next.activeGameId ?? `game-${next.eventSeq}`;
