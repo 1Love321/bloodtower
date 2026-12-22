@@ -14,10 +14,15 @@ import { copyToE2eArtifacts } from "./support/e2e-artifacts.ts";
 const boardMain = (page: Page) => page.locator("main.bt-board");
 const standby = (page: Page, kind: string) => page.locator(`[data-standby="${kind}"]`);
 
-const shot = async (page: Page, name: string, testInfo: TestInfo) => {
+const shot = async (
+  page: Page,
+  name: string,
+  testInfo: TestInfo,
+  animations: "allow" | "disabled" = "disabled",
+) => {
   const path = testInfo.outputPath(`${name}.png`);
   // The painting and the words fade in: the picture is of the end of the fade.
-  await page.screenshot({ path, animations: "disabled" });
+  await page.screenshot({ path, animations });
   copyToE2eArtifacts(testInfo, path, `night-${name}.png`);
 };
 
@@ -64,7 +69,9 @@ test("@desktop-only one evening: the iPad waits for the TV, the night ends, and 
         await expect(page.locator("[data-night-save]")).toContainText("saved on day 1");
       }
       await expect(tv.locator("[data-farewell]")).toBeVisible();
-      await shot(tv, "farewell-tv", testInfo);
+      // The good night fades out again at its end, so its picture is of the words at full strength.
+      await expect(tv.locator("[data-farewell]")).toHaveCSS("opacity", "1");
+      await shot(tv, "farewell-tv", testInfo, "allow");
       await shot(pad, "farewell-ipad", testInfo);
       await shot(late, "farewell-ipad-wide", testInfo);
     });

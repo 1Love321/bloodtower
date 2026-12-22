@@ -52,6 +52,8 @@ export const errorCodeSchema = z.enum([
   "storyboard-control",
   /** A tower command the pressing iPad asked for did not take (C2/05, MEC-039 .11). */
   "tower-command-failed",
+  /** The last night is over and the next one did not start (#1195). It says nothing about a token. */
+  "night-start-failed",
 ]);
 export type ErrorCode = z.infer<typeof errorCodeSchema>;
 

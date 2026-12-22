@@ -32,3 +32,10 @@ export const pushErrorToast = (
 
 export const visibleErrorToasts = (toasts: readonly ErrorToast[], now: number): ErrorToast[] =>
   toasts.filter((toast) => toast.until > now);
+
+/** An error this fresh came with the end of the night: a save that failed is said, not cleared. */
+const FRESH_MS = 1_000;
+
+/** The toasts that stay when the night ends: only what its own end raised (#1189). */
+export const nightEndToasts = (toasts: readonly ErrorToast[], now: number): ErrorToast[] =>
+  toasts.filter((toast) => toast.until > now + TOAST_FADE_MS - FRESH_MS);

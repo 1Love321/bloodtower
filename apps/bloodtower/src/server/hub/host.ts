@@ -361,7 +361,10 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
       await last.whenIdle();
       // An iPad still showing the last night has had its closing view. It joins again to play.
       for (const [socket, client] of clients) {
-        if (client.role === "device") socket.close();
+        if (client.role !== "device") continue;
+        // A press still on its way over a closing socket belongs to nobody in the new night.
+        clients.set(socket, { role: "pending" });
+        socket.close();
       }
       deviceSockets.clear();
       await startNight();
@@ -567,6 +570,8 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
       ...(input.correlationId ? { correlationId: input.correlationId } : {}),
       payload,
     });
+    // The page times the host's silence from the first beat, so it gets one at once.
+    send(socket, { v: PROTOCOL_VERSION, type: "beat", payload: {} });
   };
 
   const channelsFor = (deviceId: string) => engine.channelsFor(deviceId);
@@ -590,7 +595,7 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
           log.error("night-start", `The next night could not start: ${detail}`);
           sendError(
             socket,
-            "invalid-state",
+            "night-start-failed",
             "The next night could not start.",
             correlationId,
             false,

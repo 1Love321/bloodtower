@@ -524,6 +524,8 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
 
   /** What the iPads say about the save once the night is over (#1189), or null before it is. */
   let nightSave: NightSave | null = null;
+  /** Done for tonight reached the store. When it did not, `endNight` tries once more. */
+  let endRecorded = false;
 
   /**
    * Done for tonight: the night's last record is written before any iPad hears about it, so the
@@ -533,6 +535,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     let written = true;
     try {
       persistSessionMarker();
+      endRecorded = true;
     } catch (error: unknown) {
       written = false;
       const detail = error instanceof Error ? error.message : String(error);
@@ -1585,7 +1588,10 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     endNight: async () => {
       const ending = applyQueue.then(() => {
         nightOver = true;
-        if (!state.sessionEnded) writeStateCheckpoint({ ...state, sessionEnded: true });
+        if (!state.sessionEnded || !endRecorded) {
+          writeStateCheckpoint({ ...state, sessionEnded: true });
+          endRecorded = true;
+        }
       });
       // The caller gets a failure through `ending`; the queue itself stays usable.
       applyQueue = ending.catch(() => undefined);

@@ -13,7 +13,12 @@ import { type PackedLine, playOnView, type SeenPlay } from "../../lib/audio/pack
 import { useLeaveBoard, useStoryAudio } from "../../lib/audio/storyAudio.tsx";
 import { moodFile } from "../../lib/audio/tracks.ts";
 import { waitingStoryboard } from "../../lib/boardView";
-import { type ErrorToast, pushErrorToast, visibleErrorToasts } from "../../lib/errorToasts.ts";
+import {
+  type ErrorToast,
+  nightEndToasts,
+  pushErrorToast,
+  visibleErrorToasts,
+} from "../../lib/errorToasts.ts";
 import {
   pageLogContext,
   reconnectLog,
@@ -139,7 +144,7 @@ export function LiveBoard() {
     if (!over) return;
     // Whatever was still playing or showing belongs to the night that ended.
     setPackedLine(null);
-    setToasts([]);
+    setToasts((current) => nightEndToasts(current, Date.now()));
     const timer = setTimeout(() => leaveRef.current(), FAREWELL_MS);
     return () => clearTimeout(timer);
   }, [over]);

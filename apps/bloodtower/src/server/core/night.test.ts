@@ -14,6 +14,7 @@ import { stepClock } from "../timing/clock.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
+import { lastNightEnded } from "./shellContinue.ts";
 
 // #1195, the clean stop: a night someone ended on purpose is over, and the next start asks
 // everything again. A night that crashed carries on.
@@ -268,6 +269,13 @@ describe("Done for tonight (#1189)", () => {
     const view = session.projectDevice("device-x");
     expect(view.screen).toBe("session-over");
     expect(view.nightSave?.status).toBe("failed");
+
+    // The end is written when the night turns over, so the next one still starts at the join.
+    expect(lastNightEnded(store)).toBe(false);
+    await session.endNight();
+    expect(lastNightEnded(store)).toBe(true);
+    const second = await boot();
+    expect(second.session.state().screen).toBe("table-join");
   });
 });
 

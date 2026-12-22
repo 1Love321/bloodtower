@@ -6,21 +6,28 @@ import { readNightSave, watchSaves } from "./nightSave.ts";
 
 const stub = () => {
   const broken = { append: false, checkpoint: false };
-  let saved: { gameId: string; stateJson: string } | null = null;
+  type Saved = { id: number; day: number; gameId: string; stateJson: string };
+  const rows: Saved[] = [];
   let row: { gameId: string; packId: string } | null = null;
   const store = {
     append: () => {
       if (broken.append) throw new Error("disk full");
     },
-    writeCheckpoint: (input: { gameId: string; stateJson: string }) => {
+    writeCheckpoint: (input: Omit<Saved, "id">) => {
       if (broken.checkpoint) throw new Error("disk full");
-      saved = input;
+      const saved = { ...input, id: rows.length + 1 };
+      rows.push(saved);
+      return saved;
     },
     replaceAutosave: (input: { gameId: string; packId: string }) => {
       row = input;
     },
     getAutosave: () => row,
-    lastCheckpoint: (gameId: string) => (saved?.gameId === gameId ? saved : null),
+    // As the store orders them: the highest day first, then the newest.
+    lastCheckpoint: (gameId: string) =>
+      rows
+        .filter((saved) => saved.gameId === gameId)
+        .sort((a, b) => b.day - a.day || b.id - a.id)[0] ?? null,
   } as unknown as EventStore;
   return { store, broken };
 };
@@ -35,10 +42,17 @@ const table = () => {
     saves.store.replaceAutosave({ gameId: "game-1", sessionId: "s", packId: "ruined-keep" });
   };
   const save = (dayNumber: number) =>
-    saves.store.writeCheckpoint({ gameId: "game-1", stateJson: day(dayNumber) } as never);
+    saves.store.writeCheckpoint({
+      gameId: "game-1",
+      day: dayNumber,
+      stateJson: day(dayNumber),
+    } as never);
+  /** What the evening writes on the way: where the table stands, on day 0. */
+  const mark = () =>
+    saves.store.writeCheckpoint({ gameId: "game-1", day: 0, stateJson: day(3) } as never);
   const read = (expected: string | null) =>
     readNightSave(saves.store, saves.behind, expected, title);
-  return { saves, broken, begin, save, read };
+  return { saves, broken, begin, save, mark, read };
 };
 
 describe("what the night leaves (#1189)", () => {
@@ -68,6 +82,19 @@ describe("what the night leaves (#1189)", () => {
     broken.append = true;
     expect(() => saves.store.append({ gameId: "game-1" } as never)).toThrow("disk full");
     expect(read("game-1").status).toBe("failed");
+  });
+
+  it("a marker Continue does not open does not make up for a lost press", () => {
+    const { saves, broken, begin, save, mark, read } = table();
+    begin();
+    save(3);
+    broken.append = true;
+    expect(() => saves.store.append({ gameId: "game-1" } as never)).toThrow("disk full");
+    broken.append = false;
+    mark();
+    expect(read("game-1").status).toBe("failed");
+    save(4);
+    expect(read("game-1").status).toBe("saved");
   });
 
   it("a game with nothing in the store failed; no game at all is not a failure", () => {

@@ -3,7 +3,9 @@ import type { EventStore } from "../events/store.ts";
 
 /**
  * Follows every write to the game log, so the end of the night can say what was kept (#1189). A
- * write that fails leaves its game behind until a later checkpoint holds the whole table again.
+ * write that fails leaves its game behind until Continue would open a later checkpoint, which holds
+ * the whole table again. A checkpoint Continue passes over (`lastCheckpoint` takes the highest day,
+ * and the evening's own markers are day 0) mends nothing.
  * The failure still goes to the caller, which logs it.
  */
 export const watchSaves = (
@@ -26,7 +28,7 @@ export const watchSaves = (
       replaceAutosave: (row) => write(row.gameId, () => store.replaceAutosave(row)),
       writeCheckpoint: (input) => {
         const row = write(input.gameId, () => store.writeCheckpoint(input));
-        behind.delete(input.gameId);
+        if (store.lastCheckpoint(input.gameId)?.id === row.id) behind.delete(input.gameId);
         return row;
       },
     },

@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { StoryToasts } from "../components/board/StoryToasts.tsx";
-import { pushErrorToast, visibleErrorToasts } from "./errorToasts.ts";
+import { nightEndToasts, pushErrorToast, visibleErrorToasts } from "./errorToasts.ts";
 
 describe("story board toasts", () => {
   it("collapses repeats of the same code and keeps a different code", () => {
@@ -24,5 +24,14 @@ describe("story board toasts", () => {
     expect(html).not.toContain("×1");
     expect(html).not.toContain("<button");
     expect(html).toContain('data-presentation="toasts"');
+  });
+});
+
+describe("the end of the night (#1189)", () => {
+  it("clears what was already showing and keeps the error the end itself raised", () => {
+    const entry = (code: string) => ({ code, message: code });
+    const old = pushErrorToast([], entry("old"), 0);
+    const both = pushErrorToast(old, entry("night-end"), 4_000);
+    expect(nightEndToasts(both, 4_050).map((toast) => toast.code)).toEqual(["night-end"]);
   });
 });
