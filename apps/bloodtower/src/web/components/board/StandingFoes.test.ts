@@ -2,6 +2,7 @@ import type { BoardView } from "bloodtower-protocols";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { CoreStoryBoard } from "./CoreStoryBoard.tsx";
 import { DayBandExtras } from "./DayPanels.tsx";
 import { TravelScene } from "./TravelScene.tsx";
 
@@ -59,5 +60,41 @@ describe("the foes left standing", () => {
     for (const foe of FOES)
       expect(strip).toContain(`${foe.name} · level ${foe.level} · ${foe.spaceName}`);
     expect(strip).not.toContain("loose");
+  });
+
+  it("are named once on the whole TV: by the road in a turn, by the strip at dawn", () => {
+    const tv = (phase: "turn" | "roll") =>
+      seen(
+        renderToStaticMarkup(
+          createElement(CoreStoryBoard, {
+            view: {
+              screen: "play",
+              levels: [{ id: "play", label: "play", shows: "Day 1" }],
+              heroes: [],
+              narration: null,
+              actions: [],
+              table: {
+                ...table,
+                chapter: "The Roads",
+                day: 1,
+                health: "unavailable",
+                purse: "unavailable",
+                actingGroup: "Halden",
+                actingHeroId: "hero-a",
+                moveRoll: null,
+                modifier: "none",
+                waitingFor: "Halden is choosing",
+                phase,
+              },
+            } as unknown as BoardView,
+          }),
+        ),
+      );
+    for (const phase of ["turn", "roll"] as const) {
+      const shown = tv(phase);
+      for (const foe of FOES)
+        expect(shown.split(`${foe.name} · level ${foe.level} · ${foe.spaceName}`)).toHaveLength(2);
+      expect(shown.includes("3 foes loose")).toBe(phase === "turn");
+    }
   });
 });

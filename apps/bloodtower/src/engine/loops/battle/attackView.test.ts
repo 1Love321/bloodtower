@@ -75,6 +75,16 @@ describe("the attack shown is the attack that lands (#1151)", () => {
     expect(round.struck).toEqual(struck);
   });
 
+  it.each(["Melee", "Stealth", "Magic", "Beast"])("a %s trait card strikes one hero", (trait) => {
+    const start = battle({
+      foe: { id: "foe-level-2", level: 2, wounds: 100, cards: ordinaryDeck([trait, "Undead"]) },
+    });
+    const card = `trait-${trait.toLowerCase()}`;
+    const s = reach(start, card);
+    expect(attackOf(s).attack).toMatchObject({ kind: "trait", strikes: "one", regrows: false });
+    expect(land(s)).toMatchObject({ card, struck: ["b"] });
+  });
+
   it("Sweep with a guard leaves only the guard facing it", () => {
     expect(land(reach(battle(), "sweep"), true).struck).toEqual(["a"]);
   });

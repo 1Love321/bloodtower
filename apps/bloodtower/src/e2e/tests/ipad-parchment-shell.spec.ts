@@ -571,13 +571,19 @@ const expectCompassScales = async (page: Page) => {
   const large = await expectCompassClear(page, "1024x1366");
   await expectParchmentShell(page, "move-map-1024x1366");
   await expectMoveMapClearsBar(page);
-  // With the room to grow, no place name needs a second line.
+  // With the room to grow, no place name needs a second line. The quest on a space stands under
+  // its name by design (#1192), so only the name's own text is measured.
   const wrapped = await page.evaluate(() =>
     [...document.querySelectorAll("[data-move-map] [data-slot] button")]
       .filter((button) => {
         const range = document.createRange();
-        range.selectNodeContents(button);
-        const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top / 8)));
+        const rects = [...button.childNodes]
+          .filter((node) => !(node instanceof Element && node.matches(".bt-lead-name")))
+          .flatMap((node) => {
+            range.selectNodeContents(node);
+            return [...range.getClientRects()];
+          });
+        const lines = new Set(rects.map((r) => Math.round(r.top / 8)));
         return lines.size > 1;
       })
       .map((button) => (button.textContent ?? "").trim()),

@@ -5,6 +5,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Brief: ./plan.md
 - Mockup: ./mockup.html (to be drawn from ./screen-spec.md)
 - Done-when: EV-01 … EV-20; survival evals last (EV-16 … EV-18).
+- Amended 2026-12-22 (Bob, #1192): EV-08 quotes the new listen line for a trap.
 - Amended 2026-12-02 (docs cleanup, Bob via Warden): EV-08 uses the pack's hyphenated listen id; EV-05 notes #680; EV-20 added. Needs Bob's approval row.
 - Amended 2026-11-27 (Bob, via Warden): EV-19 is the threshold state, On guard or Leave (QD-04).
 
