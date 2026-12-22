@@ -160,7 +160,7 @@ export function Review({
         if (!ctx.busy) close();
       }}
       onKeyDown={(e) => {
-        if (ctx.busy || e.target instanceof HTMLAudioElement) return;
+        if (ctx.busy || drafts.length < 2 || e.target instanceof HTMLAudioElement) return;
         if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
           e.preventDefault();
           change(e.key === "ArrowRight" ? 1 : -1);
