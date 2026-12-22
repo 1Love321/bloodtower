@@ -3,9 +3,9 @@ import type { EventStore } from "../events/store.ts";
 
 /**
  * Follows every write to the game log, so the end of the night can say what was kept (#1189). A
- * write that fails leaves its game behind until Continue would open a later checkpoint, which holds
- * the whole table again. A checkpoint Continue passes over (`lastCheckpoint` takes the highest day,
- * and the evening's own markers are day 0) mends nothing.
+ * write that fails leaves its game behind until a later checkpoint of the game holds the whole table
+ * again. Those stand on day 1 or later, the opening's too. Day 0 is the evening's own marker (the
+ * lobby, the session screen, the end): it holds no game, so it mends nothing.
  * The failure still goes to the caller, which logs it.
  */
 export const watchSaves = (
@@ -28,7 +28,7 @@ export const watchSaves = (
       replaceAutosave: (row) => write(row.gameId, () => store.replaceAutosave(row)),
       writeCheckpoint: (input) => {
         const row = write(input.gameId, () => store.writeCheckpoint(input));
-        if (store.lastCheckpoint(input.gameId)?.id === row.id) behind.delete(input.gameId);
+        if (input.day > 0) behind.delete(input.gameId);
         return row;
       },
     },
@@ -60,7 +60,8 @@ export const readNightSave = (
   const checkpoint = store.lastCheckpoint(row.gameId);
   const story = titleOf(row.packId);
   const day = leftOn(row.gameId) ?? (checkpoint ? dayOf(checkpoint.stateJson) : null);
-  const kept = checkpoint !== null && (expected === null || row.gameId === expected);
+  const kept =
+    checkpoint !== null && checkpoint.day > 0 && (expected === null || row.gameId === expected);
   return {
     status: kept && !behind(row.gameId) ? "saved" : "failed",
     ...(story ? { story } : {}),

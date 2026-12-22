@@ -84,7 +84,7 @@ describe("what the night leaves (#1189)", () => {
     expect(read("game-1").status).toBe("failed");
   });
 
-  it("a marker Continue does not open does not make up for a lost press", () => {
+  it("a marker of the evening does not make up for a lost press", () => {
     const { saves, broken, begin, save, mark, read } = table();
     begin();
     save(3);
@@ -95,6 +95,23 @@ describe("what the night leaves (#1189)", () => {
     expect(read("game-1").status).toBe("failed");
     save(4);
     expect(read("game-1").status).toBe("saved");
+  });
+
+  it("a new game whose first save failed is not saved by the evening's marker", () => {
+    const { broken, begin, save, mark, read } = table();
+    begin();
+    broken.checkpoint = true;
+    expect(() => save(1)).toThrow("disk full");
+    broken.checkpoint = false;
+    mark();
+    expect(read("game-1").status).toBe("failed");
+  });
+
+  it("a game known only by the evening's marker is not saved", () => {
+    const { begin, mark, read } = table();
+    begin();
+    mark();
+    expect(read("game-1").status).toBe("failed");
   });
 
   it("a game with nothing in the store failed; no game at all is not a failure", () => {

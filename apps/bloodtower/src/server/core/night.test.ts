@@ -254,6 +254,25 @@ describe("Done for tonight (#1189)", () => {
     expect(places(second.session)).toEqual(left);
   });
 
+  it("does not call a new game saved when its first save failed and the store came back", async () => {
+    const { boot, store } = table();
+    const { session } = await boot();
+    const seat = await sit(session);
+    await enter(seat);
+    const write = store.writeCheckpoint;
+    store.writeCheckpoint = (input) => {
+      if (input.day > 0) throw new Error("disk full");
+      return write(input);
+    };
+    await toDayOne(session, seat);
+    expect(session.state().screen).toBe("play");
+    store.writeCheckpoint = write;
+    await finish(seat);
+    const view = session.projectDevice("device-x");
+    expect(view.screen).toBe("session-over");
+    expect(view.nightSave?.status).toBe("failed");
+  });
+
   it("says so when the last save did not work, and the night still ends", async () => {
     const { boot, store } = table();
     const { session } = await boot();
