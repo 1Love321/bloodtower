@@ -4,6 +4,7 @@ import { errorText, GfError } from "../../../lib/errors.ts";
 import { loadConfig } from "../../../lib/server/config.ts";
 import { errorResponse } from "../../../lib/server/http.ts";
 import { resolveMediaFile } from "../../../lib/server/packs.ts";
+import { revision } from "../../../lib/server/review.ts";
 
 const TYPES: Record<string, string> = {
   ".png": "image/png",
@@ -31,6 +32,9 @@ export async function GET(request: Request): Promise<Response> {
     } catch (error) {
       throw new GfError("GF_MEDIA_READ", `cannot read ${path}: ${errorText(error)}`);
     }
+    const expected = url.searchParams.get("revision");
+    if (expected && revision(file, data) !== expected)
+      throw new GfError("GF_MEDIA_READ", "Take changed. Reload to review it.");
     const type = TYPES[extname(path).toLowerCase()] ?? "application/octet-stream";
     const size = data.length;
     const headers = new Headers({

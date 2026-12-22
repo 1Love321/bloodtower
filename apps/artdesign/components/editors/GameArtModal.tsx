@@ -169,6 +169,10 @@ export function GameArtModal(props: ModalProps) {
     try {
       await job();
     } catch (error) {
+      if (!panel.current) {
+        console.error("[GF_AI_RESPONSE] Closed GameArt request", error);
+        return;
+      }
       const notice = asNotice(error);
       console.error(`[${notice.code}] GameArt: ${notice.message}`);
       setProblem(notice);
@@ -305,7 +309,12 @@ export function GameArtModal(props: ModalProps) {
           </p>
         )}
         {answer !== null && !answer.available && (
-          <p className="muted small">GameArt is off: {answer.reason}</p>
+          <p className="muted small">
+            GameArt is off: {answer.reason}{" "}
+            <button type="button" disabled={busy} onClick={() => search(0)}>
+              Retry
+            </button>
+          </p>
         )}
         {answer?.available && (
           <>
@@ -356,54 +365,13 @@ export function GameArtModal(props: ModalProps) {
   );
 }
 
-type Probe =
-  | { state: "asking" }
-  | { state: "on" }
-  | { state: "off" }
-  | ({ state: "error" } & Notice);
-
-/**
- * "Browse GameArt", shown only while Gamefoundry's catalog answers. It is asked when the button's
- * tab first opens. A stopped Gamefoundry hides the action; a broken answer is shown with its code.
- */
 export function GameArtButton(props: Omit<ModalProps, "onClose"> & { open?: boolean | undefined }) {
-  const { open = true, ctx } = props;
-  const [probe, setProbe] = useState<Probe>({ state: "asking" });
   const [browsing, setBrowsing] = useState(false);
-  const asked = useRef(false);
-  const notify = useRef(ctx.notify);
-  notify.current = ctx.notify;
-  const modality = props.modalities[0] ?? "image";
-
-  useEffect(() => {
-    if (!open || asked.current) return;
-    asked.current = true;
-    call<GameArtSearchAnswer>(`/api/gameart?modality=${modality}`, "GET").then(
-      (answer) => setProbe({ state: answer.available ? "on" : "off" }),
-      (error: unknown) => {
-        const notice = asNotice(error);
-        console.error(`[${notice.code}] GameArt status: ${notice.message}`);
-        setProbe({ state: "error", ...notice });
-        notify.current(notice);
-      },
-    );
-  }, [open, modality]);
-
   return (
     <div className="gameart-action">
-      {probe.state === "on" && (
-        <button type="button" onClick={() => setBrowsing(true)}>
-          Browse GameArt
-        </button>
-      )}
-      {probe.state === "off" && (
-        <p className="muted small">GameArt is off: Gamefoundry is not running.</p>
-      )}
-      {probe.state === "error" && (
-        <p className="small" role="alert">
-          <span className="code">{probe.code}</span> {probe.message}
-        </p>
-      )}
+      <button type="button" onClick={() => setBrowsing(true)}>
+        Browse GameArt
+      </button>
       {browsing && <GameArtModal {...props} onClose={() => setBrowsing(false)} />}
     </div>
   );

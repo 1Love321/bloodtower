@@ -138,6 +138,18 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe("full compile", () => {
+  it("validates release inputs without creating output", async () => {
+    const before = readdirSync(root, { recursive: true });
+    const result = await compilePack({
+      sourceDir: opts().sourceDir,
+      mode: "release",
+      checkOnly: true,
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.ok).toBe(true);
+    expect(result.outPath).toBeUndefined();
+    expect(readdirSync(root, { recursive: true })).toEqual(before);
+  });
   it("compiles a base pack into a valid runtime manifest and media folder", async () => {
     const result = await compilePack(opts());
     expect(result.errors).toEqual([]);

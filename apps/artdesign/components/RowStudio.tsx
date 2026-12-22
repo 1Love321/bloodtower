@@ -286,6 +286,7 @@ export function RowStudio(props: {
   confirm?: (message: string) => boolean;
 }) {
   const { ctx, row } = props;
+  const [decoded, setDecoded] = useState("");
   const [note, setNote] = useState("");
   const [redoFinal, setRedoFinal] = useState(false);
   const [mood, setMood] = useState(row.mood ?? "");
@@ -301,6 +302,7 @@ export function RowStudio(props: {
   if (!atomicMedia && !pool) return null;
 
   const hasFile = typeof asset.file === "string";
+  const version = ctx.revisions?.[row.key];
   const isDraft = asset.status === "draft";
   const isFinal = hasFile && !isDraft;
   const ai = aiReady(props.ctx);
@@ -329,6 +331,7 @@ export function RowStudio(props: {
           pack: ctx.packId,
           row: row.key,
           confirm: "final",
+          revision: ctx.revisions?.[row.key],
         }),
       );
     });
@@ -407,7 +410,36 @@ export function RowStudio(props: {
           )}
           {props.editable && hasFile && isDraft && (
             <div className="row-actions">
-              <button type="button" disabled={ctx.busy} onClick={approve}>
+              {version && row.media?.type === "image" && (
+                // biome-ignore lint/performance/noImgElement: verify the exact approved source bytes
+                <img
+                  key={version}
+                  alt={`${row.id} draft`}
+                  width="60"
+                  src={`${packMediaUrl(ctx.packId, row.media.file)}&revision=${version}`}
+                  ref={(image) => {
+                    if (image?.complete && image.naturalWidth > 0 && decoded !== version)
+                      setDecoded(version);
+                  }}
+                  onLoad={() => setDecoded(version)}
+                  onError={() => {
+                    setDecoded("");
+                    ctx.notify({
+                      code: "GF_MEDIA_LOAD",
+                      message: "Cannot review this image. Check the file and reload.",
+                    });
+                  }}
+                />
+              )}
+              <button
+                type="button"
+                disabled={
+                  ctx.busy ||
+                  (!!ctx.revisions &&
+                    (!version || (row.media?.type === "image" && decoded !== version)))
+                }
+                onClick={approve}
+              >
                 Approve to final
               </button>
               <span className="muted small">Your call only (DEC-384).</span>

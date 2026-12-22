@@ -44,6 +44,7 @@ test("filter beats, open one, edit a bound asset and come back to the beat", asy
   await page.getByLabel("Search beats").fill("battle.defeat");
   await expect(rowOf("battle.defeat")).toBeVisible();
   await expect(rowOf("battle.start")).toHaveCount(0);
+  await page.locator(".filter-options summary").click();
   await page.getByLabel("Beat origin").selectOption("unbound");
   await expect(rowOf("battle.defeat")).toHaveCount(0);
   await page.getByLabel("Beat origin").selectOption("base");
@@ -58,7 +59,7 @@ test("filter beats, open one, edit a bound asset and come back to the beat", asy
   await expect(rowOf("battle.defeat")).toBeVisible();
 
   // Open the beat: its details, bindings and every bound asset with type and status.
-  await rowOf("battle.defeat").click();
+  await rowOf("battle.defeat").press("Enter");
   const beat = page.getByRole("complementary", { name: "Editor: battle.defeat" });
   await expect(beat).toBeVisible();
   await expect(beat.getByRole("region", { name: "Base bindings" })).toContainText("battle-defeat");
@@ -69,7 +70,7 @@ test("filter beats, open one, edit a bound asset and come back to the beat", asy
   await expect(stage(page).getByRole("region", { name: "Live preview" })).toBeVisible();
 
   // Open a bound asset in its own editor, with the live preview still there, and edit it.
-  await bound.getByRole("button", { name: `Open ${id}` }).click();
+  await bound.getByRole("button", { name: `Open ${id}` }).press("Enter");
   const voice = page.getByRole("complementary", { name: `Editor: ${id}` });
   await expect(voice).toBeVisible();
   await expect(stage(page).getByRole("region", { name: "Live preview" })).toBeVisible();
@@ -79,7 +80,7 @@ test("filter beats, open one, edit a bound asset and come back to the beat", asy
   await idle(page);
 
   // Back to the beat: the filters are as they were, and the live preview is still there.
-  await page.getByRole("button", { name: "Back to beat" }).click();
+  await page.getByRole("button", { name: "Back to beat" }).press("Enter");
   await expect(beat).toBeVisible();
   await expect(page.getByLabel("Search beats")).toHaveValue("battle.defeat");
   await expect(page.getByLabel("Beat origin")).toHaveValue("base");
@@ -99,6 +100,6 @@ test("in a story, an inherited base asset opens read-only", async ({ page }) => 
   await expect(image.getByRole("note")).toContainText("Inherited from base");
   await openTab(image, "Media & Takes");
   await expect(image.getByRole("button", { name: "Add take" })).toBeDisabled();
-  await page.getByRole("button", { name: "Back to beat" }).click();
+  await page.getByRole("button", { name: "Back to beat" }).press("Enter");
   await expect(page.getByRole("complementary", { name: "Editor: day.dawn" })).toBeVisible();
 });

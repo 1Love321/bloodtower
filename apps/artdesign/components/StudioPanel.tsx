@@ -178,7 +178,7 @@ export function StudioPanel(props: {
               · <span className={`compile-${compile.status}`}>last {compileLabel(compile)}</span>
             </>
           )}{" "}
-          · AI {ctx.ai === null ? "checking…" : ctx.ai.available ? `on (${ctx.ai.model})` : "off"}
+          · AI {ctx.ai === null ? "on demand" : ctx.ai.available ? `on (${ctx.ai.model})` : "off"}
         </span>
       </summary>
 
@@ -253,7 +253,7 @@ export function StudioPanel(props: {
         <section aria-label="AI helper">
           <h3>AI helper</h3>
           {ctx.ai === null ? (
-            <p className="muted small">Checking the local AI server…</p>
+            <p className="muted small">Connect only when you want assistance.</p>
           ) : ctx.ai.available ? (
             <label className="field inline">
               <span>Model</span>

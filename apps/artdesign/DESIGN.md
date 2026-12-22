@@ -4,6 +4,14 @@ Quiet Studio is the approved design system and information architecture for Artd
 
 It is the target for the [Plan: Artdesign Quiet Studio UI](https://github.com/bpaksi/bloodtower/milestone/9) slices, #1046 to #1049. The app's behaviour today is described in [README.md](README.md).
 
+## Solo workspace
+
+Start with the open pack and its work. Offer Resume only for an existing row, group waiting drafts by owner, and keep the library searchable. The home inspector lists release blockers with a time of check. A local preview can succeed while release still has blockers.
+
+Let the work fill the center. In a narrow window put the stage first. Keep search visible and tuck additional filters behind one disclosure. Draft review uses a stable viewing area, a choice of light and dark backgrounds and one explicit decision per take. Preserve the way back to the story.
+
+Keep failures beside the affected take. Lead with the action that recovers it, and disclose diagnostic codes on demand. Connect external services only after a request for assistance or references.
+
 ## Approved mockups
 
 Stitch project [`10481576064631006815`](https://stitch.google.com/projects/10481576064631006815). Its three reference screens:

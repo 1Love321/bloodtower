@@ -69,17 +69,25 @@ function useAnalysis(url: string, onError: (notice: Notice) => void): Analysis {
       return;
     }
     const fail = (code: string, message: string) => {
-      console.error(`[${code}] ${message}`);
-      if (!live) return;
+      if (!live) {
+        console.error(`[${code}] ${message}`);
+        return;
+      }
       setAnalysis({ state: "error", code, message });
-      report.current({ code, message });
+      report.current({ code, message, inline: true });
     };
     (async () => {
       let data: ArrayBuffer;
       try {
         const response = await fetch(url);
         if (!response.ok) {
-          fail("GF_MEDIA_LOAD", `cannot load ${url}: HTTP ${response.status}.`);
+          const reason =
+            response.status === 404
+              ? "Recording not found. Check the source pack."
+              : response.status >= 500
+                ? "Media service unavailable. Check the local server."
+                : "Cannot load this recording.";
+          fail("GF_MEDIA_LOAD", `${reason} HTTP ${response.status} · ${url}`);
           return;
         }
         data = await response.arrayBuffer();
@@ -158,43 +166,89 @@ export function AnalysisView({ url, onError }: { url: string; onError: (notice: 
 
 /** An inline audition player. Load and play failures are reported with their codes. */
 export function Audition(props: { src: string; label: string; onError: (notice: Notice) => void }) {
+  return <TakePlayer key={props.src} {...props} />;
+}
+
+function TakePlayer(props: { src: string; label: string; onError: (notice: Notice) => void }) {
   const audio = useRef<HTMLAudioElement>(null);
-  const [failed, setFailed] = useState<string | undefined>(undefined);
-  const report = (code: string, message: string) => {
-    console.error(`[${code}] ${message}`);
-    setFailed(code);
-    props.onError({ code, message });
+  const attempt = useRef(0);
+  const reported = useRef<Notice | null>(null);
+  const [failed, setFailed] = useState<Notice>();
+  const report = (el: HTMLAudioElement, rejection?: unknown) => {
+    if (el !== audio.current) return;
+    const code = el.error?.code;
+    const media = code === undefined ? "unknown" : (MEDIA_ERRORS[code] ?? String(code));
+    const problem = {
+      code: code !== undefined || !rejection ? "GF_MEDIA_LOAD" : "GF_MEDIA_PLAY",
+      message:
+        props.label +
+        " · " +
+        media +
+        (el.error?.message ? ` · ${el.error.message}` : "") +
+        (rejection ? ` · ${String(rejection)}` : ""),
+      inline: true,
+    };
+    if (reported.current) {
+      const first = reported.current;
+      if (first.code === "GF_MEDIA_PLAY" && problem.code === "GF_MEDIA_LOAD") {
+        console.error(`[${problem.code}] ${problem.message}`);
+        reported.current = problem;
+        setFailed({ ...problem, message: `${problem.message} · ${first.message}` });
+      }
+      return;
+    }
+    reported.current = problem;
+    setFailed(problem);
+    props.onError(problem);
+  };
+  const play = () => {
+    const el = audio.current;
+    if (!el) return;
+    const token = ++attempt.current;
+    reported.current = null;
+    if (failed) el.load();
+    el.currentTime = 0;
+    el.play().catch((error: unknown) => {
+      if (token === attempt.current) report(el, error);
+    });
   };
   return (
     <span className="audition">
-      <button
-        type="button"
-        onClick={() => {
-          const el = audio.current;
-          if (el === null) return;
-          el.currentTime = 0;
-          el.play().catch((error: unknown) =>
-            report("GF_MEDIA_PLAY", `cannot play ${props.label}: ${String(error)}`),
-          );
-        }}
-      >
-        Audition
+      <button type="button" onClick={play}>
+        {failed ? "Retry" : "Audition"}
       </button>
-      {/* biome-ignore lint/a11y/useMediaCaption: a raw voice or sound file being auditioned. */}
+      {/* biome-ignore lint/a11y/useMediaCaption: raw audio take */}
       <audio
         ref={audio}
         controls
         preload="none"
         src={props.src}
-        onError={(event) => {
-          const code = event.currentTarget.error?.code;
-          report(
-            "GF_MEDIA_LOAD",
-            `cannot load ${props.label} (${code === undefined ? "unknown" : (MEDIA_ERRORS[code] ?? code)}).`,
-          );
+        onPlay={() => {
+          reported.current = null;
         }}
+        onPlaying={() => {
+          reported.current = null;
+          setFailed(undefined);
+        }}
+        onError={(e) => report(e.currentTarget)}
       />
-      {failed && <span className="code">{failed}</span>}
+      {failed && (
+        <span className="audition-error" role="alert">
+          {failed.message.includes("MEDIA_ERR_DECODE")
+            ? "This browser couldn’t decode the recording. Try again or check the source file."
+            : failed.message.includes("MEDIA_ERR_NETWORK")
+              ? "The connection was interrupted. Check the local server."
+              : failed.message.includes("MEDIA_ERR_SRC_NOT_SUPPORTED")
+                ? "Check the file and its audio format."
+                : "This take couldn’t play. Check the file and try again."}
+          <details>
+            <summary>Reveal details</summary>
+            <code>
+              {failed.code} · {failed.message}
+            </code>
+          </details>
+        </span>
+      )}
     </span>
   );
 }

@@ -11,7 +11,7 @@ export async function POST(request: Request): Promise<Response> {
     const body = await jsonBody(request);
     const config = loadConfig();
     const pack = stringField(body, "pack");
-    await approveAsset(config, pack, stringField(body, "row"), body.confirm);
+    await approveAsset(config, pack, stringField(body, "row"), body.confirm, body.revision);
     return Response.json(await saved(config, pack));
   } catch (error) {
     return errorResponse(error, "approve");

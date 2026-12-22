@@ -83,10 +83,6 @@ export function useMemoryLifetime(owner: string): void {
   }, [owner]);
 }
 
-export function forget(owner: string): void {
-  memory.delete(owner);
-}
-
 export function recall<T>(owner: string, key: string, initial: T): T {
   const values = memory.get(owner);
   return values?.has(key) ? (values.get(key) as T) : initial;

@@ -37,6 +37,7 @@ import {
 import { asNotice, call, type Notice } from "./api.ts";
 import { FocusEditor } from "./editors/FocusEditor.tsx";
 import { MediaPreview } from "./MediaPreview.tsx";
+import { draftGroups, Release, Review, type Snapshot } from "./Review.tsx";
 import { RowStudio } from "./RowStudio.tsx";
 import { StudioDrawer } from "./StudioDrawer.tsx";
 import { StudioPanel } from "./StudioPanel.tsx";
@@ -51,6 +52,9 @@ export type PackOption = {
 };
 
 type Props = {
+  snapshot?: Snapshot;
+  reviewKey?: string | undefined;
+  returnPack?: string | undefined;
   packs: PackOption[];
   mode: Mode;
   packId: string;
@@ -99,10 +103,10 @@ const notCompiled = (pack: string): Compiled => ({
 /** What a save or the Compile button last did, for the quiet top-bar pill. */
 function compileStatus({ report, last, thrown }: Compiled, autoCompile: boolean): string {
   if (thrown) return `Compile: did not run (${thrown})`;
-  if (report) return report.ok ? "Compile: compiled" : "Compile: failed";
+  if (report) return report.ok ? "Preview updated" : "Compile: failed";
   if (last && last.status !== "off") {
     if (last.status === "error") return `Compile: did not run (${last.error.code})`;
-    return last.status === "ok" ? "Compile: compiled" : "Compile: failed";
+    return last.status === "ok" ? "Preview updated" : "Compile: failed";
   }
   return `Compile on save: ${autoCompile ? "on" : "off"}`;
 }
@@ -131,6 +135,9 @@ function IssueList({ title, issues }: { title: string; issues: ReportIssue[] }) 
     </details>
   );
 }
+
+const dirty = () =>
+  !!document.querySelector('.focus-editor[data-dirty="true"],.focus-editor[data-waiting="true"]');
 
 export function Foundry(props: Props) {
   const router = useRouter();
@@ -186,12 +193,76 @@ export function Foundry(props: Props) {
   const row = props.rows.find((item) => item.key === selected);
   const missing = useMemo(() => missingCount(props.rows), [props.rows]);
 
+  const [review, setReview] = useState(props.reviewKey);
+  const [activePack, setActivePack] = useState(props.packId);
+  if (activePack !== props.packId) {
+    setActivePack(props.packId);
+    setSelected(props.initialRow);
+    setView(viewOf(props.rows, props.initialRow));
+    setReturnTo(null);
+    setReview(props.reviewKey);
+    setNotice(null);
+  }
+  const [recent, setRecent] = useState<string | null>(null);
+  const memory = `artdesign.resume.${props.packId}`;
+  const resume = props.rows.find((r) => r.key === recent);
+  const drafts = draftGroups(props.rows);
+  const mayLeave = () =>
+    !busy && (!dirty() || window.confirm("Discard unsaved changes and leave this editor?"));
+  useEffect(() => {
+    try {
+      if (row) localStorage.setItem(memory, row.key);
+      setRecent(localStorage.getItem(memory));
+    } catch (error) {
+      console.error("[GF_INTERNAL] Resume", error);
+      setNotice({ code: "GF_INTERNAL", message: "Resume is unavailable in this browser." });
+    }
+  }, [memory, row]);
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (dirty()) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
   const select = (key: string | null) => {
+    if (!mayLeave()) return;
     setSelected(key);
     setReturnTo(null);
   };
+  const open = (pack: string, key: string, asDraft = false) => {
+    if (dirty() || busy) {
+      setNotice({
+        code: "GF_NOT_EDITABLE",
+        message: "Save or discard your changes before opening another item.",
+      });
+      return;
+    }
+    const target = props.rows.find((r) => r.key === key);
+    if (pack !== props.packId) {
+      router.push(
+        "/?" +
+          new URLSearchParams({
+            pack,
+            row: key,
+            back: props.packId,
+            ...(asDraft ? { review: key } : {}),
+          }),
+      );
+    } else if (asDraft && target?.media) {
+      setReview(key);
+    } else if (target) {
+      setView(viewOf(props.rows, key));
+      select(key);
+    } else
+      setNotice({
+        code: "GF_ROW_UNKNOWN",
+        message: "This item is no longer available. Check again.",
+      });
+  };
   /** Open a bound asset from its beat; Back returns to the beat with the filters as they were. */
   const openBound = (beatKey: string, key: string) => {
+    if (!mayLeave()) return;
     setSelected(key);
     setReturnTo(beatKey);
   };
@@ -205,7 +276,7 @@ export function Foundry(props: Props) {
   const fail = (where: string, error: unknown) => {
     const found = asNotice(error);
     console.error(`[${found.code}] ${where}: ${found.message}`);
-    setNotice(found);
+    if (!found.inline) setNotice(found);
   };
 
   const run = async (where: string, job: () => Promise<void>): Promise<boolean> => {
@@ -251,10 +322,6 @@ export function Foundry(props: Props) {
       setAi({ available: false, url: "", reason: `${found.code}: ${found.message}` });
     }
   }, []);
-
-  useEffect(() => {
-    void checkAi("");
-  }, [checkAi]);
 
   const compile = () =>
     run("compile", async () => {
@@ -315,10 +382,11 @@ export function Foundry(props: Props) {
 
   const notify = (found: Notice) => {
     console.error(`[${found.code}] ${found.message}`);
-    setNotice(found);
+    if (!found.inline) setNotice(found);
   };
 
   const studio: StudioContext = {
+    revisions: props.snapshot?.revisions,
     packId: props.packId,
     mode: props.mode,
     busy,
@@ -351,7 +419,9 @@ export function Foundry(props: Props) {
           <span>Pack</span>
           <select
             value={props.packId}
-            onChange={(event) => router.push(`/?pack=${encodeURIComponent(event.target.value)}`)}
+            onChange={(event) =>
+              mayLeave() && router.push(`/?pack=${encodeURIComponent(event.target.value)}`)
+            }
           >
             {props.packs.map((pack) =>
               pack.id ? (
@@ -368,13 +438,30 @@ export function Foundry(props: Props) {
             ? "base: read/write"
             : `story: ${props.packName}, over ${props.baseId} (read-only)`}
         </span>
+        {props.returnPack && (
+          <button
+            type="button"
+            onClick={() => {
+              if (mayLeave()) router.push(`/?pack=${encodeURIComponent(props.returnPack ?? "")}`);
+            }}
+          >
+            Back to {props.returnPack}
+          </button>
+        )}
         <span className="spacer" />
-        <span
+        {props.snapshot && (
+          <button type="button" onClick={() => select(null)}>
+            Release · {props.snapshot.errors.length || "Checked"}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => void checkAi(aiModel)}
           className="pill"
           title={ai?.available ? `AI helper on (${ai.model})` : (ai?.reason ?? "AI helper")}
         >
-          Gamefoundry: {ai === null ? "checking…" : ai.available ? "on" : "off"}
-        </span>
+          Gamefoundry: {ai === null ? "Connect" : ai.available ? "on" : "off"}
+        </button>
         <span className="pill" title={`PACKS_DIR: ${props.packsDir}`}>
           {compileStatus(compiled, props.autoCompile)}
         </span>
@@ -384,7 +471,6 @@ export function Foundry(props: Props) {
         <button
           ref={missingButton}
           type="button"
-          className="primary"
           aria-haspopup="dialog"
           onClick={() => setStudioOpen(true)}
         >
@@ -467,30 +553,35 @@ export function Foundry(props: Props) {
                 onChange={(event) => setBeat("query", event.target.value)}
                 aria-label="Search beats"
               />
-              <Select
-                label="Beat status"
-                value={beatFilter.status}
-                options={STATUSES}
-                onChange={(v) => setBeat("status", v as BeatFilter["status"])}
-              />
-              <Select
-                label="Channel"
-                value={beatFilter.channel}
-                options={BEAT_CHANNEL_FILTERS}
-                onChange={(v) => setBeat("channel", v)}
-              />
-              <Select
-                label="Beat character"
-                value={beatFilter.character}
-                options={characters}
-                onChange={(v) => setBeat("character", v)}
-              />
-              <Select
-                label="Beat origin"
-                value={beatFilter.origin}
-                options={BEAT_ORIGINS}
-                onChange={(v) => setBeat("origin", v as BeatFilter["origin"])}
-              />
+              <details className="filter-options">
+                <summary>Filters</summary>
+                <div>
+                  <Select
+                    label="Beat status"
+                    value={beatFilter.status}
+                    options={STATUSES}
+                    onChange={(v) => setBeat("status", v as BeatFilter["status"])}
+                  />
+                  <Select
+                    label="Channel"
+                    value={beatFilter.channel}
+                    options={BEAT_CHANNEL_FILTERS}
+                    onChange={(v) => setBeat("channel", v)}
+                  />
+                  <Select
+                    label="Beat character"
+                    value={beatFilter.character}
+                    options={characters}
+                    onChange={(v) => setBeat("character", v)}
+                  />
+                  <Select
+                    label="Beat origin"
+                    value={beatFilter.origin}
+                    options={BEAT_ORIGINS}
+                    onChange={(v) => setBeat("origin", v as BeatFilter["origin"])}
+                  />
+                </div>
+              </details>
               <span className="muted small">
                 {visibleBeats.length} of {beatRows.length} beats
               </span>
@@ -504,37 +595,42 @@ export function Foundry(props: Props) {
                 onChange={(event) => set("query", event.target.value)}
                 aria-label="Search"
               />
-              <Select
-                label="Origin"
-                value={filter.origin}
-                options={ORIGINS}
-                onChange={(v) => set("origin", v as ViewFilter["origin"])}
-              />
-              <Select
-                label="Status"
-                value={filter.status}
-                options={STATUSES}
-                onChange={(v) => set("status", v as ViewFilter["status"])}
-              />
-              <Select
-                label="Kind"
-                value={filter.kind}
-                options={kinds}
-                onChange={(v) => set("kind", v)}
-              />
-              <label className="field">
-                <span>Group</span>
-                <select
-                  value={groupBy}
-                  onChange={(event) => setGroupBy(event.target.value as GroupBy)}
-                >
-                  {GROUP_BYS.map((by) => (
-                    <option key={by} value={by}>
-                      {by}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <details className="filter-options">
+                <summary>Filters</summary>
+                <div>
+                  <Select
+                    label="Origin"
+                    value={filter.origin}
+                    options={ORIGINS}
+                    onChange={(v) => set("origin", v as ViewFilter["origin"])}
+                  />
+                  <Select
+                    label="Status"
+                    value={filter.status}
+                    options={STATUSES}
+                    onChange={(v) => set("status", v as ViewFilter["status"])}
+                  />
+                  <Select
+                    label="Kind"
+                    value={filter.kind}
+                    options={kinds}
+                    onChange={(v) => set("kind", v)}
+                  />
+                  <label className="field">
+                    <span>Group</span>
+                    <select
+                      value={groupBy}
+                      onChange={(event) => setGroupBy(event.target.value as GroupBy)}
+                    >
+                      {GROUP_BYS.map((by) => (
+                        <option key={by} value={by}>
+                          {by}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </details>
               <span className="muted small">
                 {visible.length} of {viewRows.length}
               </span>
@@ -616,7 +712,56 @@ export function Foundry(props: Props) {
               <p className="muted small">{factsOf(row)}</p>
             </>
           ) : (
-            <p className="empty muted">Select something in the sidebar to see it here.</p>
+            <section className="welcome">
+              <p className="eyebrow">ARTDESIGN / {props.mode.toUpperCase()}</p>
+              <h2>{props.packName}</h2>
+              {resume && (
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => open(props.packId, resume.key)}
+                >
+                  Resume · {resume.name}
+                </button>
+              )}
+              <h3>Needs review</h3>
+              {drafts.length === 0 && <p className="muted">No drafts waiting.</p>}
+              {drafts.map(([pack, items]) => (
+                <button
+                  type="button"
+                  className="review-link"
+                  key={pack}
+                  onClick={() => open(pack, items[0]?.key ?? "", true)}
+                >
+                  <span className="draft-strip">
+                    {items
+                      .filter((item) => item.media?.type === "image")
+                      .slice(0, 3)
+                      .map((item) => (
+                        <MediaPreview key={item.key} media={item.media} />
+                      ))}
+                  </span>
+                  <span>
+                    Review {items.length} {pack} {items.length === 1 ? "draft" : "drafts"}
+                  </span>
+                  <small>
+                    {items
+                      .slice(0, 3)
+                      .map((item) => item.name)
+                      .join(" · ")}
+                  </small>
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setView("all");
+                  document.querySelector<HTMLButtonElement>(".view-all")?.focus();
+                }}
+              >
+                Browse all assets
+              </button>
+            </section>
           )}
         </main>
 
@@ -663,12 +808,29 @@ export function Foundry(props: Props) {
                 authoringOp={authoringOp}
               />
             </>
+          ) : props.snapshot ? (
+            <Release
+              rows={props.rows}
+              snapshot={props.snapshot}
+              open={open}
+              recheck={() => router.refresh()}
+            />
           ) : (
-            <p className="empty muted">Nothing selected.</p>
+            <p className="muted">Release check unavailable.</p>
           )}
         </section>
       </div>
 
+      {review && (
+        <Review
+          ctx={studio}
+          initial={review}
+          close={() => {
+            setReview(undefined);
+            if (props.returnPack) router.push(`/?pack=${encodeURIComponent(props.returnPack)}`);
+          }}
+        />
+      )}
       <StudioDrawer open={studioOpen} onClose={closeStudio}>
         <StudioPanel
           key={props.packId}

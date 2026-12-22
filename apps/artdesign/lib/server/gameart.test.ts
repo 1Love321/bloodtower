@@ -119,6 +119,19 @@ describe("search", () => {
     expect(error).not.toHaveBeenCalled();
   });
 
+  it("offers the offline retry path after timeout", async () => {
+    const source = {
+      url: URL_,
+      fetch: (async () => {
+        throw new DOMException("timed out", "TimeoutError");
+      }) as typeof globalThis.fetch,
+    };
+    await expect(searchGameArt({ modality: "audio" }, source)).resolves.toMatchObject({
+      available: false,
+      reason: expect.stringContaining("timed out"),
+    });
+  });
+
   it("reports an answer it cannot use", async () => {
     const broken = {
       url: URL_,
