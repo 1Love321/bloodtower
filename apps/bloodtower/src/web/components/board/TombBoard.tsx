@@ -275,7 +275,7 @@ function Trap({ trap }: { trap: NonNullable<TombScene["trap"]> }) {
   );
 }
 
-/** The way down is told in the first room, until the party looks past it: the first time in only. */
+/** The way down is told while the first room is the only one found, a return before that included. */
 const descentLine = (tomb: TombScene): string | undefined =>
   tomb.roomsFound === 1 && !tomb.heard ? tombWords(tomb.questId).descent : undefined;
 

@@ -6,6 +6,7 @@ import { packStillImageUrl, placeStillFile } from "../../lib/packAsset";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { claimCount, isStartupScreen } from "../../lib/startupBoard";
+import { followedGroup } from "../../lib/travelScene.ts";
 import { questGainLine } from "../device/PlaceMenu.tsx";
 import { FightTowerMark } from "../device/TowerMark.tsx";
 import { AssetIdLabel } from "./AssetIdLabel";
@@ -320,7 +321,11 @@ export function CoreStoryBoard({
               </span>
             ) : null}
           </span>
-          <DayBandExtras table={table} foes={!battle} />
+          <DayBandExtras
+            table={table}
+            foes={!battle}
+            listed={travelling && followedGroup(table) !== null}
+          />
           {table.actingGroup ? (
             <span className="bt-v4-strip-meta" data-acting="">
               {table.actingGroup}

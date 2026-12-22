@@ -59,7 +59,7 @@ export function TravelScene({
         : []),
   ].map(capital);
   const leads = plate ? (table.leads ?? []).slice(0, 3) : [];
-  const foes = plate ? (table.standingFoes ?? []).slice(0, 2) : [];
+  const foes = plate ? (table.standingFoes ?? []) : [];
   return (
     <div
       className="bt-travel"
@@ -87,9 +87,8 @@ export function TravelScene({
           ))}
           {foes.map((foe) => (
             <li key={`${foe.foeId}-${foe.spaceId}-${foe.level}`} data-road-foe={foe.foeId}>
-              <b>{foe.name}</b>
               <span>
-                {foe.spaceName} · level {foe.level}
+                <b>{foe.name}</b> · level {foe.level} · {foe.spaceName}
               </span>
             </li>
           ))}

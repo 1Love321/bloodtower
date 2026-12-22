@@ -101,6 +101,12 @@ describe("the attack shown is the attack that lands (#1151)", () => {
     expect(land(s)).toMatchObject({ card, struck: card === "sweep" ? ["a", "b"] : ["b"] });
   });
 
+  it("the Warden's Sweep with a guard leaves only the guard facing it", () => {
+    const s = reach(warden(), "sweep");
+    expect(attackOf(s).attack?.strikes).toBe("all");
+    expect(land(s, true)).toMatchObject({ card: "sweep", struck: ["a"] });
+  });
+
   it("nothing is shown before Fight is pressed, or once the round has landed", () => {
     expect(attackOf(startBattle(battle()))).toEqual({});
     expect(attackOf(land(reach(battle(), "claw-1")).next)).toEqual({});

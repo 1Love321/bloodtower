@@ -207,6 +207,16 @@ describe("C3/14 the quest scene's words (Copy table)", () => {
       '"The forest road," Tomas says. "That\'s where they wait."',
     ]);
   });
+
+  it("#1192: Tomas never sends a party to a forest road it has already cleared", () => {
+    expect(questWords({ ...base, phase: "end" }, true)).toEqual([
+      '"So you\'ve met them on the road already," Tomas says. "Then it\'s the keep. That\'s where the carts go."',
+    ]);
+    // Only his line turns on the road: the Ambush keeps its own.
+    expect(questWords({ ...base, questId: "ambush", phase: "end" }, true)).toEqual([
+      "The road is clear. Past the trees, the old keep stands on its hill.",
+    ]);
+  });
 });
 
 describe("#463 the quest scene's voice", () => {

@@ -64,7 +64,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 - Requirement: DEC-586.
 - Method: playwright
 - How: press Listen on Ahead toward a trap room, seed giving a true hint.
-- Pass evidence: the board shows `You hear something behind the door.` (it names no room kind, so the iPad-only no-hint-text rule holds) and plays `snd.listen-trap` on the board speakers (the id in `packs/base/pack.yaml`; its `path:` entry is served by the `by-id` route that #825 checks); the iPad shows only "You listen down the corridor."; Bold is struck out on the Ahead card.
+- Pass evidence: the board shows `You listen at the door. A breath of wind, where no wind should be.` (the sound in words, so it can mislead as the sound can; Bob, 2026-12-22, #1192) and plays `snd.listen-trap` on the board speakers (the id in `packs/base/pack.yaml`; its `path:` entry is served by the `by-id` route that #825 checks); the iPad shows only "You listen down the corridor."; Bold is struck out on the Ahead card.
 - Fails if: no hint, or Bold still live.
 
 ### EV-09 — The toolbar is on every state

@@ -230,7 +230,7 @@
   z-index: 1;
   display: grid;
   gap: calc(8 * var(--u));
-  max-width: 46%;
+  max-width: 56%;
   margin: 0;
   padding: 0;
   color: var(--bt-bone);
@@ -257,10 +257,12 @@
 
 .bt-travel-leads li[data-road-foe] {
   border-color: #b4402c;
+  padding-block: calc(3 * var(--u));
 }
 
 .bt-travel-leads li[data-road-foe] b {
   color: #ff9a7d;
+  font-size: inherit;
 }
 
 .bt-travel-plate .bt-waiting-pulse {

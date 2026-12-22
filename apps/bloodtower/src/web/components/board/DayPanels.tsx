@@ -71,8 +71,20 @@ function GroupsCardPanel({ card }: { card: GroupsCard }) {
 }
 
 /** Edge band extras (UI-028, DEC-686) and the threat bar (UI-047). Display only. */
-/** `foes` is false in a battle: the foe on the TV is the one that counts, and the strip is short. */
-export function DayBandExtras({ table, foes = true }: { table: Table; foes?: boolean }) {
+/**
+ * `foes` is false in a battle: the foe on the TV is the one that counts, and the strip is short.
+ * `listed` is true while the road lists every foe by name and space (`TravelScene`): the strip then
+ * only counts them, so the chapter keeps its name. Anywhere else the strip names them itself.
+ */
+export function DayBandExtras({
+  table,
+  foes = true,
+  listed = false,
+}: {
+  table: Table;
+  foes?: boolean;
+  listed?: boolean;
+}) {
   const left = table.daysLeft;
   const standing = foes ? (table.standingFoes ?? []) : [];
   return (
@@ -80,15 +92,15 @@ export function DayBandExtras({ table, foes = true }: { table: Table; foes?: boo
       <span data-days-left={left ?? "unavailable"}>
         {left == null ? "days left unavailable" : `${left} days left`}
       </span>
-      {/* The strip counts them, so the chapter keeps its name; the road says which and where. */}
-      {standing.length > 0 ? (
+      {/* @bt-visual-ignore: a count in place of the strip's own foe spans */}
+      {listed && standing.length > 0 ? (
         <span data-standing-foes={standing.length}>
           {standing.length} {standing.length === 1 ? "foe" : "foes"} loose
         </span>
       ) : null}
       {standing.map((foe) => (
         <span
-          className="bt-visually-hidden"
+          className={listed ? "bt-visually-hidden" : undefined}
           // The foe, and where it stands: one foe may be left on two spaces, and two on one space,
           // one per level (a disaster's beside an earlier one).
           key={`${foe.foeId}-${foe.spaceId}-${foe.level}`}
