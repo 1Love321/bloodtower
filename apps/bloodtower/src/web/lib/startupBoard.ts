@@ -227,6 +227,16 @@ export const sessionBoard = (view: BoardView): SessionBoard => {
   };
 };
 
+type Offers = { actions: readonly { open: boolean; promptId: string }[] };
+
+/** The Tower's facing question waits for people, not for the Tower (#1184). */
+export const asksFacing = (view: Offers): boolean =>
+  view.actions.some((action) => action.open && action.promptId.startsWith("tower-facing-"));
+
+/** A side is lit and the kingdoms are offered. */
+export const asksKingdom = (view: Offers): boolean =>
+  view.actions.some((action) => action.open && /^tower-facing-[NESW]$/.test(action.promptId));
+
 /** R2-115: what the table is waiting for. Not a control. */
 export const waitingFor = (view: BoardView): string => {
   switch (view.screen) {
@@ -241,7 +251,8 @@ export const waitingFor = (view: BoardView): string => {
     case "tower-choice":
       return "Waiting for an iPad to connect the tower, or to play without it.";
     case "tower-wake":
-      return "Waiting for the tower.";
+      if (asksKingdom(view)) return "Waiting for an iPad to name the kingdom.";
+      return asksFacing(view) ? "Waiting for an iPad to light one side." : "Waiting for the tower.";
     case "pick-story":
       return "Waiting for an iPad to choose a story.";
     case "game-settings":

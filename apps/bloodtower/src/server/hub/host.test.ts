@@ -641,8 +641,12 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
     expect(timerFrame?.acked).toBe(ackedBefore);
     expect(timerFrame?.screen).toBe("tower-wake");
 
-    // Release apply: no frame with the new acked may show tower-wake, and the frame where acked
-    // rises to ackedBefore + 1 shows the press's screen (pick-story).
+    // Release apply: the frame where acked rises to ackedBefore + 1, and every one after it, shows
+    // what the press led to: the facing question.
+    type Frame = ReturnType<typeof deviceViews>[number];
+    const asksFacing = (frame: Frame | undefined) =>
+      frame?.payload.actions.some((action) => action.promptId === "tower-facing-light") ?? false;
+    expect(deviceViews(device).some(asksFacing)).toBe(false);
     const viewsBeforeRelease = deviceViews(device).length;
     releaseCalibrate();
     await until(device.inbox, device.log, () =>
@@ -652,10 +656,10 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
     );
     const afterRelease = deviceViews(device).slice(viewsBeforeRelease);
     const firstAcked = afterRelease.find((frame) => frame.payload.acked === ackedBefore + 1);
-    expect(firstAcked?.payload.screen).toBe("pick-story");
+    expect(asksFacing(firstAcked)).toBe(true);
     expect(
       deviceViews(device).some(
-        (frame) => frame.payload.acked === ackedBefore + 1 && frame.payload.screen !== "pick-story",
+        (frame) => frame.payload.acked === ackedBefore + 1 && !asksFacing(frame),
       ),
     ).toBe(false);
     // Every frame before the acked frame stayed at ackedBefore.
@@ -708,6 +712,8 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
     await pressAck("base-board-done", "board-set-up");
     await pressAck("tower-connect", "tower-connect");
     await pressAck("tower-calibrate", "tower-calibrate");
+    await pressAck("tower-facing-light", "tower-light-side");
+    await pressAck("tower-facing-N", "tower-facing");
     await pressAck("volume-1", "volume-play");
     await pressAck("volume-keep", "volume-keep");
     await pressAck("continue-pick-story-test", "continue");
@@ -758,6 +764,8 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
     await pressAck("gear", "done");
     await whenOffered(device, "tower-calibrate");
     await pressAck("tower-calibrate", "tower-calibrate");
+    await pressAck("tower-facing-light", "tower-light-side");
+    await pressAck("tower-facing-N", "tower-facing");
 
     // Wait for the play screen and confirm play offers stay open (never wiped by tower-snapshot)
     // and remain pressable.

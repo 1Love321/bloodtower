@@ -5,6 +5,7 @@ import { joinWarning } from "../../lib/boardView";
 import { JoinQr } from "../../lib/qr";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import {
+  asksFacing,
   baseBoardSteps,
   CORNER_QR_SCREENS,
   claimAsk,
@@ -243,14 +244,16 @@ function TowerChoicePanel({ view }: { view: BoardView }) {
 function TowerWakePanel({ view }: { view: BoardView }) {
   return (
     <div data-startup-panel="tower-wake">
-      <p className="bt-kicker">Optional</p>
+      <p className="bt-kicker">{asksFacing(view) ? "On the Board" : "Optional"}</p>
       <h1 className="bt-startup-title">The tower</h1>
       <p className="bt-startup-cue" data-tower-progress="">
         {publicLine(view)}
       </p>
-      <div className="bt-progress" aria-hidden="true">
-        <span />
-      </div>
+      {asksFacing(view) ? null : (
+        <div className="bt-progress" aria-hidden="true">
+          <span />
+        </div>
+      )}
     </div>
   );
 }

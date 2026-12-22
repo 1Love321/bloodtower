@@ -83,7 +83,12 @@ export const setSettingEventV1 = z.object({
 export const towerResultEventV1 = z.object({
   kind: z.literal("tower-result"),
   v: z.literal(1),
-  capabilityId: z.enum(["tower.connect", "tower.calibrate"]),
+  capabilityId: z.enum(["tower.connect", "tower.calibrate", "lighting.set"]),
+  /**
+   * The host asks for the Tower's facing after this calibration (#1184). A log from before it has
+   * no such mark, so its replay goes straight on, as that night did.
+   */
+  askFacing: z.literal(true).optional(),
   ok: z.boolean(),
 });
 

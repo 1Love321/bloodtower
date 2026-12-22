@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type ShellStory, TEST_STORY } from "../../engine/loops/session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
-import { SHELL_ENGINE_VERSION } from "../../engine/loops/session/state.ts";
+import { initialShellState, SHELL_ENGINE_VERSION } from "../../engine/loops/session/state.ts";
 import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import type { ErrorCode } from "../../protocols/v2/index.ts";
 import { openDatabase } from "../db/client.ts";
@@ -14,6 +14,11 @@ import { createHostLogger } from "../log/hostLog.ts";
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower, type MockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
+import {
+  deserializeShellState,
+  type SerializedShellState,
+  serializeShellState,
+} from "./serialize.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
 
 const dirs: string[] = [];
@@ -114,6 +119,8 @@ describe("the Enter and a host restart", () => {
     await first.session.whenIdle();
     expect(first.tower.sent().map((row) => row.type)).toEqual(["connect"]);
     await pressAs(first.session, pad, "tower-calibrate", "tower-calibrate");
+    await pressAs(first.session, pad, "tower-facing-light", "tower-light-side");
+    await pressAs(first.session, pad, "tower-facing-N", "tower-facing");
     await first.session.whenIdle();
     expect(first.session.state().enter).toBeNull();
     expect(first.session.state().towerChoice).toBe("connect");
@@ -123,6 +130,9 @@ describe("the Enter and a host restart", () => {
     // The table chose the tower and the restart let go of it: that is asked about, never done (#1195).
     const state = second.session.state();
     expect(state.towerChoice).toBe("connect");
+    // #1184: the last answer is kept to be offered, but it is not known again until a player says so.
+    expect(first.session.state().facing).toEqual({ kingdom: "N", confirmed: true });
+    expect(state.facing).toEqual({ kingdom: "N", confirmed: false });
     expect(state.pause).toEqual({ cause: "tower-lost", returnTo: "pick-story" });
     expect(second.tower.sent()).toEqual([]);
 
@@ -261,6 +271,91 @@ describe("a failed connect (EV-08)", () => {
     await session.whenIdle();
     expect(session.state().enter).toEqual({ step: "choice", failed: true });
     expect(tower.sent().map((row) => row.type)).toEqual(["connect"]);
+  });
+});
+
+describe("the facing question and the Tower (#1184)", () => {
+  it("a light that fails shows its code on the iPad, and is sent again only on a press", async () => {
+    const { boot } = harness();
+    const errors: string[] = [];
+    const { session, tower } = await boot((_deviceId, code, message) => {
+      errors.push(`${code}: ${message}`);
+    });
+    const pad = await joinPad(session);
+    await pressAs(session, pad, "base-board-done", "board-set-up");
+    await pressAs(session, pad, "tower-connect", "tower-connect");
+    await pressAs(session, pad, "tower-calibrate", "tower-calibrate");
+    tower.failNextLights();
+    await pressAs(session, pad, "tower-facing-light", "tower-light-side");
+    expect(errors).toEqual(["tower-command-failed: The Tower did not light. Nothing was retried."]);
+    expect(session.state().enter).toMatchObject({ step: "facing", failed: true });
+    expect(tower.sent().map((row) => row.type)).toEqual(["connect", "calibrate"]);
+
+    await pressAs(session, pad, "tower-facing-light", "tower-light-side");
+    // The kingdom stands even when the light will not go out: that is told, not asked again.
+    tower.failNextLights();
+    await pressAs(session, pad, "tower-facing-W", "tower-facing");
+    expect(session.state().facing).toEqual({ kingdom: "W", confirmed: true });
+    expect(errors.at(-1)).toBe(
+      "tower-command-failed: The Tower's light did not go out. Nothing was retried.",
+    );
+    expect(tower.sent().map((row) => row.type)).toEqual(["connect", "calibrate", "lights"]);
+  });
+
+  it("leaving after a failed light says so on the iPad when the lights will not go out", async () => {
+    const { boot } = harness();
+    const errors: string[] = [];
+    const { session, tower } = await boot((deviceId, code, message) => {
+      errors.push(`${deviceId} ${code}: ${message}`);
+    });
+    const pad = await joinPad(session);
+    await pressAs(session, pad, "base-board-done", "board-set-up");
+    await pressAs(session, pad, "tower-connect", "tower-connect");
+    await pressAs(session, pad, "tower-calibrate", "tower-calibrate");
+    tower.failNextLights();
+    await pressAs(session, pad, "tower-facing-light", "tower-light-side");
+    tower.failNextIdle();
+    await pressAs(session, pad, "play-without-tower", "play-without-tower");
+    expect(session.state().towerChoice).toBe("without");
+    expect(errors).toEqual([
+      `${pad} tower-command-failed: The Tower did not light. Nothing was retried.`,
+      `${pad} tower-command-failed: The Tower's lights did not go out. Nothing was retried.`,
+    ]);
+    expect(tower.idleAttempts()).toBe(1);
+  });
+
+  it("a changed answer is the one a restart offers", async () => {
+    const { boot } = harness();
+    const { session, tower } = await boot();
+    const pad = await joinPad(session);
+    await pressAs(session, pad, "base-board-done", "board-set-up");
+    await pressAs(session, pad, "tower-connect", "tower-connect");
+    const answer = async (kingdom: string) => {
+      await pressAs(session, pad, "tower-calibrate", "tower-calibrate");
+      await pressAs(session, pad, "tower-facing-light", "tower-light-side");
+      await pressAs(session, pad, `tower-facing-${kingdom}`, "tower-facing");
+    };
+    await answer("N");
+    tower.loseConnection();
+    session.syncTowerSnapshot();
+    await session.whenIdle();
+    const { pauseSerial } = session.state();
+    await pressAs(session, pad, `pause-${pauseSerial}-reconnect`, "reconnect");
+    await answer("E");
+    expect(session.state().facing).toEqual({ kingdom: "E", confirmed: true });
+
+    const second = await boot();
+    expect(await second.session.resumeSession()).toBe(true);
+    expect(second.session.state().facing).toEqual({ kingdom: "E", confirmed: false });
+  });
+
+  it("a checkpoint from before the question loads as never answered", () => {
+    const state = initialShellState({ sessionId: "s", seed: "seed", stories: [TEST_STORY] });
+    const { facing: _facing, ...old } = serializeShellState(state);
+    expect(deserializeShellState(old as SerializedShellState).facing).toEqual({
+      kingdom: null,
+      confirmed: false,
+    });
   });
 });
 
@@ -410,6 +505,8 @@ describe("the session screen and a host restart (C2/06)", () => {
     await pressAs(first.session, pad, "base-board-done", "board-set-up");
     await pressAs(first.session, pad, "tower-connect", "tower-connect");
     await pressAs(first.session, pad, "tower-calibrate", "tower-calibrate");
+    await pressAs(first.session, pad, "tower-facing-light", "tower-light-side");
+    await pressAs(first.session, pad, "tower-facing-N", "tower-facing");
     first.session.syncTowerSnapshot();
     await first.session.whenIdle();
     await playAndQuit(first.session, pad);

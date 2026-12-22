@@ -142,6 +142,8 @@ const realGame = async (seed: string, options: { tower?: boolean } = {}): Promis
     if (again.session.state().pause?.cause === "tower-lost") {
       await again.act(`pause-${again.session.state().pauseSerial}-reconnect`, "reconnect");
       await again.act("tower-calibrate", "tower-calibrate");
+      await again.act("tower-facing-light", "tower-light-side");
+      await again.act("tower-facing-N", "tower-facing");
     }
     await again.act("continue-saved-game", "continue");
     for (const group of again.session.state().play?.groups ?? []) {
@@ -165,6 +167,8 @@ const realGame = async (seed: string, options: { tower?: boolean } = {}): Promis
   if (options.tower) {
     await game.act("tower-connect", "tower-connect");
     await game.act("tower-calibrate", "tower-calibrate");
+    await game.act("tower-facing-light", "tower-light-side");
+    await game.act("tower-facing-N", "tower-facing");
     await game.act("volume-1", "volume-play");
     await game.act("volume-keep", "volume-keep");
   } else {

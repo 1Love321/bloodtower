@@ -236,6 +236,8 @@ test("connect track: the pause, Go on without, and the stand-ins (EV-01, 02, 03,
     await expect(boardMain(board.page).locator("[data-tower-lost]")).toHaveText("Tower lost");
     await act(pad.page, await reconnectPrompt(pad.page), "reconnect");
     await act(pad.page, "tower-calibrate", "tower-calibrate");
+    await act(pad.page, "tower-facing-light", "tower-light-side");
+    await act(pad.page, "tower-facing-N", "tower-facing");
     await expect(deviceMain(pad.page)).toHaveAttribute("data-setup-step", SETUP_IDS[0], {
       timeout: 20_000,
     });
@@ -329,6 +331,8 @@ test("connect track: the pause, Go on without, and the stand-ins (EV-01, 02, 03,
     release();
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "tower-wake");
     await act(pad.page, "tower-calibrate", "tower-calibrate");
+    await act(pad.page, "tower-facing-light", "tower-light-side");
+    await act(pad.page, "tower-facing-N", "tower-facing");
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
     expect(await playStatus(pad.page)).toEqual(walked);
 
@@ -439,6 +443,8 @@ test("Go on without: confirm, no tower command, the board names the drop, the Me
     // Yes connects and runs the tower check; the rest of the game uses the tower again.
     await bodyButtons(pad.page).getByText("Yes", { exact: true }).click();
     await act(pad.page, "tower-calibrate", "tower-calibrate");
+    await act(pad.page, "tower-facing-light", "tower-light-side");
+    await act(pad.page, "tower-facing-N", "tower-facing");
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
     const soundCount = () => types(tower).filter((type) => type === "sound").length;
     const soundsBefore = soundCount();

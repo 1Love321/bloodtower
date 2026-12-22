@@ -395,6 +395,8 @@ export const answerTowerAfterRestart = async (pad: Page, answer: "reconnect" | "
   } else {
     await actByAction(pad, "reconnect");
     await act(pad, "tower-calibrate", "tower-calibrate");
+    await act(pad, "tower-facing-light", "tower-light-side");
+    await act(pad, "tower-facing-N", "tower-facing");
   }
   await expect(main).not.toHaveAttribute("data-screen", "pause", { timeout: 20_000 });
 };
@@ -423,6 +425,8 @@ export const enterWithTowerKeepSound = async (pad: Page) => {
   await expect(main).toHaveAttribute("data-screen", "tower-choice", { timeout: 20_000 });
   await act(pad, "tower-connect", "tower-connect");
   await act(pad, "tower-calibrate", "tower-calibrate");
+  await act(pad, "tower-facing-light", "tower-light-side");
+  await act(pad, "tower-facing-N", "tower-facing");
   await expect(main).not.toHaveAttribute("data-screen", "tower-wake", { timeout: 20_000 });
 };
 

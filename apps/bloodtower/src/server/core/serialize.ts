@@ -156,6 +156,9 @@ const readShellState = ({
   towerWithout: row.towerWithout ?? false,
   // A Reconnect does not survive a restart; the pause it began from stays.
   reconnect: null,
+  // The link does not survive a restart either, so the facing is asked again. The last answer stays
+  // to be offered; a checkpoint from before #1184 has none.
+  facing: { kingdom: row.facing?.kingdom ?? null, confirmed: false },
   // A checkpoint from when Begin had its own screen goes back to the last setup step, whose press
   // starts the story now. Nothing starts by itself on a restart.
   ...withoutBegin(row),

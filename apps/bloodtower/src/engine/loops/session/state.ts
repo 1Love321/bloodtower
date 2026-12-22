@@ -5,6 +5,7 @@ import { emptyLoopRuntime } from "../../loop/runtime.ts";
 import type { LoopRegistry } from "../../loop/types.ts";
 import type { ViewState } from "../../views/state.ts";
 import type { PlayContent, PlayState } from "../chapter/playState.ts";
+import type { FacingStep, SideLight, TowerFacing } from "./facing.ts";
 import type { ShellStory } from "./pack.ts";
 import {
   DRUM_HOME,
@@ -40,20 +41,33 @@ export type PauseReturn =
 
 /**
  * A Reconnect running after a tower was lost mid-game (DEC-301): the connect, then the tower check
- * (MEC-018, as C1 built it). `origin` is where a failure returns to: the pause, or the play it came from.
+ * (MEC-018, as C1 built it) and the facing question (MEC-017). `origin` is where a failure returns to: the pause, or the play it came from.
  */
 export type ReconnectState = {
-  step: "connecting" | "calibrate" | "calibrating";
+  step: "connecting" | "calibrate" | "calibrating" | FacingStep;
   origin: "pause" | "menu";
+  /** The Tower did not light for the facing question. */
+  failed?: boolean;
+  /** The last light the facing question asked the Tower for. */
+  light?: SideLight;
 };
 
 /** Where the session Enter is (MEC-039). `null` on the state once the Enter has finished. */
-export type EnterStep = "join" | "board" | "choice" | "connecting" | "calibrate" | "calibrating";
+export type EnterStep =
+  | "join"
+  | "board"
+  | "choice"
+  | "connecting"
+  | "calibrate"
+  | "calibrating"
+  | FacingStep;
 
 export type EnterState = {
   step: EnterStep;
-  /** The last connect or calibrate failed; the choice shows "Tower not found". */
+  /** The last connect, calibrate or light failed; the step it went back to says so. */
   failed: boolean;
+  /** The last light the facing question asked the Tower for. */
+  light?: SideLight;
 };
 
 /** Tonight's tower choice. It lasts the session (DEC-152). */
@@ -150,6 +164,8 @@ export type ShellState = {
   /** hero id → device id holding them, or null when unclaimed. */
   holdings: Record<string, string | null>;
   tower: TowerSnapshot;
+  /** Which way the Tower stands on the Board, as a player said (MEC-017). */
+  facing: TowerFacing;
   /**
    * The Story board is open on the TV. The night waits for it as it waits for the first iPad
    * (#1195). True unless the host says otherwise; it is only read while the join waits.
@@ -290,6 +306,7 @@ export const initialShellState = (input: {
     devices: new Set(),
     holdings: boundStory ? initialHoldings(boundStory) : {},
     tower: TOWER_DISCONNECTED,
+    facing: { kingdom: null, confirmed: false },
     tvOpen: true,
     enter: { step: "join", failed: false },
     enterThen: null,

@@ -1112,9 +1112,14 @@ export function CoreDeviceScreen({
       action.actionId === "walk" || action.actionId === "enter"
         ? leadAt(view.table?.leads, action.actionId === "walk" ? action.label : acting?.spaceName)
         : null;
-    const connectChoice = body.some((row) => row.actionId === "play-without-tower");
+    const connectChoice = body.some(
+      (row) => row.actionId === "play-without-tower" || row.actionId === "tower-light-side",
+    );
+    // The facing question: its answers lead, and lighting the side leads while it has none.
+    const answered = body.some((row) => /^tower-facing-(?!light)/.test(row.promptId));
     const primary = connectChoice
-      ? action.actionId === "tower-connect"
+      ? action.actionId !== "play-without-tower" &&
+        !(action.actionId === "tower-light-side" && answered)
       : action.promptId !== OPENING_SKIP_PROMPT &&
         // With the Tower on the table its roll leads; the TV's own stands beside it, as good.
         !(towerRoll && action.actionId === "spin" && action.promptId !== towerRoll.promptId);

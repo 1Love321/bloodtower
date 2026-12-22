@@ -289,6 +289,8 @@ test("core: one winner per press, private wire, disconnect pause, run from event
     });
 
     await act(pageA, "tower-calibrate", "tower-calibrate");
+    await act(pageA, "tower-facing-light", "tower-light-side");
+    await act(pageA, "tower-facing-N", "tower-facing");
     await setSoundAndKeep(pageA);
     await act(pageA, `continue-pick-story-${STORY_ID}`, "continue");
     await act(pageA, "continue-game-settings", "continue");

@@ -593,7 +593,7 @@ test.describe("CU/15 the game of chance: the Spin and the starting purse", {
       for (const row of session.tower.sent()) {
         expect(
           Object.keys(row).every((key) =>
-            ["type", "sequence", "soundIndex", "volume"].includes(key),
+            ["type", "sequence", "soundIndex", "volume", "sides"].includes(key),
           ),
         ).toBe(true);
       }

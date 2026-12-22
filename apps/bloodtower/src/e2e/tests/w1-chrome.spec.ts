@@ -951,6 +951,8 @@ test(
       await checkHelp(page, "tower-choice");
       await act(page, "tower-connect", "tower-connect");
       await act(page, "tower-calibrate", "tower-calibrate");
+      await act(page, "tower-facing-light", "tower-light-side");
+      await act(page, "tower-facing-N", "tower-facing");
       await setSoundAndKeep(page);
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "pick-story");
       await checkHelp(page, "pick-story");
