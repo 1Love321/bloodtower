@@ -30,7 +30,7 @@ import { actOn, betweenTurnButtons, deviceMain, holdsFor, pressBetween } from ".
  */
 
 const HOLD_MS = 400;
-const HELP = "Tap Give to {hero} on an iPad to choose who takes the card.";
+const HELP = "Tap Give to a hero on an iPad to choose who takes the card.";
 /**
  * The Ruined Keep's ordinary foes draw an eight-card deck (DEC-980), and a Howl or Falter strikes
  * nobody. These four open the deck so each lost round of a level-3 foe fells one 3 hit point hero

@@ -460,7 +460,7 @@ const expectToolbar = async (page: Page) => {
   }
 };
 
-/** "?" then Close: the building-menu sheet, nothing sent, the same step after (EV-14). */
+/** "?" then Close: the building-menu sheet, only its own open and close sent, the same step after (EV-14). */
 const checkHelp = async (pad: Page, step: string) => {
   const sentBefore = await sentCount(pad);
   const paused = await deviceMain(pad).getAttribute("data-paused");
@@ -471,7 +471,7 @@ const checkHelp = async (pad: Page, step: string) => {
   await expect(deviceMain(pad)).toHaveAttribute("data-paused", paused ?? "false");
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toHaveCount(0);
-  expect(await sentCount(pad)).toBe(sentBefore);
+  expect(await sentCount(pad)).toBe(sentBefore + 2);
   await expect(deviceMain(pad).locator(`[data-building="${step}"]`)).toBeVisible();
 };
 

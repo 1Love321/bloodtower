@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { ControlPress } from "bloodtower-protocols";
+import { HINTS_SETTING_ID } from "../../engine/hints/copy.ts";
 import { holdBattleSilence, openBattleSilence } from "../../engine/loops/battle/play.ts";
 import { openChapterWait } from "../../engine/loops/chapter/chapters.ts";
 import type { PlayContent, PlayState } from "../../engine/loops/chapter/playState.ts";
@@ -10,10 +11,15 @@ import {
   openOpeningWait,
   openOutcomeWait,
 } from "../../engine/loops/game/loop.ts";
+import {
+  PURSE_STEP_ID,
+  setupBackPrompt,
+  setupDonePrompt,
+} from "../../engine/loops/game/setupFlow.ts";
 import { seatOnContinue } from "../../engine/loops/session/continueSeats.ts";
 import { type ShellEffect, shellEffectSchema } from "../../engine/loops/session/effects.ts";
 import { waitingForTv } from "../../engine/loops/session/enter.ts";
-import type { ShellEvent } from "../../engine/loops/session/events.ts";
+import { type ShellEvent, sharedHelpEventV1 } from "../../engine/loops/session/events.ts";
 import type { ShellStory } from "../../engine/loops/session/pack.ts";
 import {
   DRUM_ORDER,
@@ -115,6 +121,8 @@ export type CoreSessionOptions = {
    * so it can move the time; the engine never sees a clock. Returns a function that cancels.
    */
   waitTimer?: (fire: () => void, ms: number) => () => void;
+  /** How long the TV has the starting purse to itself (#1185). Omitted, no time: the host sets it. */
+  purseRevealMs?: number;
   /**
    * TEST ONLY (C3/20): lets `applyTestSeed` change the running game. Production never sets it,
    * and no protocol message reaches it.
@@ -556,11 +564,63 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     }
   };
 
+  /**
+   * The TV's moment for the starting purse (#1185). The roll is settled and saved on the press; this
+   * only holds back the iPads' way on until the TV has shown it. It is the host's clock and no part of
+   * the game: a restart, or a log from before it, simply finds the result up and the way on open.
+   */
+  let purseTimer: ReturnType<typeof setTimeout> | undefined;
+  const isPurseWay = (promptId: string) =>
+    promptId === setupDonePrompt(PURSE_STEP_ID) || promptId === setupBackPrompt(PURSE_STEP_ID);
+  const holdForPurse = () => {
+    const ms = options.purseRevealMs ?? 0;
+    if (ms <= 0) return;
+    if (purseTimer) clearTimeout(purseTimer);
+    purseTimer = setTimeout(() => {
+      purseTimer = undefined;
+      options.onChange();
+    }, ms);
+    purseTimer.unref?.();
+  };
+  /** Marks the roll as running and closes the way on, in a view about to go out. */
+  const heldForPurse = <T extends BoardView | DeviceView>(view: T): T =>
+    purseTimer && view.chance
+      ? {
+          ...view,
+          chance: { ...view.chance, rolling: true },
+          actions: view.actions.map((action) =>
+            isPurseWay(action.promptId)
+              ? {
+                  promptId: action.promptId,
+                  actionId: action.actionId,
+                  label: action.label,
+                  open: false as const,
+                  reason: "The die is on the TV.",
+                }
+              : action,
+          ),
+        }
+      : view;
+
   /** Set once the night's last record is written: nothing after it may write a newer one. */
   let nightOver = false;
 
   const apply = async (raw: ShellEvent, deviceId: string | null, ack?: PressAck) => {
     if (nightOver) return;
+    // A tap that got in while the die is on the TV, and a setting changed after its screen closed (two
+    // iPads at once), change nothing. Both are expected, so neither is an error.
+    const late =
+      (raw.kind === "press" && purseTimer !== undefined && isPurseWay(raw.promptId)) ||
+      (raw.kind === "set-setting" &&
+        raw.settingId !== HINTS_SETTING_ID &&
+        state.screen !== "game-settings" &&
+        state.screen !== "session");
+    if (late) {
+      options.log.debug("late-press", `Ignored a late ${raw.kind} on ${state.screen}.`);
+      ack?.bump();
+      if (deviceId) options.onDeviceAck?.(deviceId);
+      return;
+    }
     const before = state;
     let event = raw;
     // The Tower panel's Done carries the pick its owner confirmed, so the log (and a replay) holds it.
@@ -710,7 +770,12 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
         (event.item === "split" || event.item === "items" || event.item === "fix-position"));
     // The silent seat's clock is not part of the saved game: it restarts at 0 on Continue (Bob,
     // 2026-11-14, C4/02 EV-19), so its event is never logged and a replay never sees it.
-    if (persistGear && event.kind !== "battle-silent") appendShell(logged, deviceId);
+    // What the TV has in focus, and its Help, are the moment's and not the game's (#1180).
+    const passing =
+      event.kind === "battle-silent" ||
+      event.kind === "focus-setting" ||
+      event.kind === "shared-help";
+    if (persistGear && !passing) appendShell(logged, deviceId);
     if (pieceCheckStartEvent) appendShell(pieceCheckStartEvent, null);
     if (event.kind === "press") {
       const open =
@@ -766,6 +831,11 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     }
     // Before the effects: the tower settling to idle already shows the goodbye.
     if (state.sessionEnded && nightSave === null) closeNight();
+    if (!continued && state.purseCue > before.purseCue) {
+      holdForPurse();
+      // The TV rolls on the press. It never waits for the Tower to answer, or to fail.
+      options.onChange();
+    }
     let outcomes: Awaited<ReturnType<typeof runShellEffects>>;
     try {
       outcomes = await runShellEffects(
@@ -1213,6 +1283,36 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
         enqueue({ kind: "set-setting", v: 1, deviceId, settingId, optionId }, deviceId, deviceId);
         return;
       }
+      if (promptId === "focus-setting" && actionId === "focus") {
+        const settingId = args.settingId;
+        if (typeof settingId !== "string" || settingId === "" || settingId.length > 64) {
+          options.log.error("focus-setting", "An iPad touched a setting the TV cannot show.", {
+            device: deviceId,
+          });
+          ackImmediate(deviceId);
+          return;
+        }
+        enqueue({ kind: "focus-setting", v: 1, deviceId, settingId }, deviceId, deviceId);
+        return;
+      }
+      if (promptId === "shared-help" && (actionId === "open" || actionId === "close")) {
+        const screen = actionId === "open" ? args.screen : null;
+        const parsed = sharedHelpEventV1.safeParse({
+          kind: "shared-help",
+          v: 1,
+          deviceId,
+          screen,
+        });
+        if (!parsed.success) {
+          options.log.error("shared-help", "An iPad asked for help the TV cannot show.", {
+            device: deviceId,
+          });
+          ackImmediate(deviceId);
+          return;
+        }
+        enqueue(parsed.data, deviceId, deviceId);
+        return;
+      }
       if (promptId === DEMO_PROMPT_ID) {
         queueDemoLine(deviceId, actionId);
         return;
@@ -1257,7 +1357,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     },
     projectBoard: (join) => {
       const view = projectShellView(state, openGameStats());
-      const board = project(view, { kind: "board" });
+      const board = heldForPurse(project(view, { kind: "board" }));
       return {
         ...board,
         ...(board.gear ? { gear: { ...board.gear, joinUrl: join.url } } : {}),
@@ -1274,7 +1374,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       };
     },
     projectDevice: (deviceId) => {
-      const view = project(projectShellView(state), { kind: "device", deviceId });
+      const view = heldForPurse(project(projectShellView(state), { kind: "device", deviceId }));
       // The TV is not open yet: the iPad waits for it, as the TV waits for the first iPad (#1195).
       if (waitingForTv(state)) return { ...view, screen: "splash", shows: TV_WAIT_LINE };
       return nightSave ? { ...view, nightSave } : view;
@@ -1613,6 +1713,8 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       silenceFor = null;
       if (hintTimer) clearTimeout(hintTimer);
       hintTimer = undefined;
+      if (purseTimer) clearTimeout(purseTimer);
+      purseTimer = undefined;
       for (const record of devices.values()) {
         if (!record.grace) continue;
         clearTimeout(record.grace);

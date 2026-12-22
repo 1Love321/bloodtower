@@ -11,7 +11,10 @@ export const HELP_LINES: Record<string, string> = {
     "The tower didn't answer. Check it's on, then tap Connect Tower or Play without Tower.",
   volume: "Set how loud the tower is. Press a volume to hear it, then tap Keep.",
   "pick-story": "Tap the story you want to play tonight.",
-  "story-settings": "Choose the game length and options for tonight's story.",
+  "story-settings":
+    "Any iPad can change these, and the TV shows what is chosen. Tap Continue when the table agrees.",
+  "starting-purse":
+    "Roll once for the gold the party starts with. The die has four sides, each as likely as the next.",
   play: "The game is on. Follow the prompts on this iPad and the Story board.",
   paused: "The game is paused and nothing moves. Tap Resume to play on.",
   "tower-lost": "The tower stopped answering and the game waits. Tap Reconnect, or Go on without.",
@@ -55,6 +58,10 @@ export const HELP_LINES: Record<string, string> = {
   "finale-and-endings":
     "Each hero taps Shatter the shard or Swear the oath. A tie means one more vote, then the app draws.",
 };
+
+/** The sheet for a screen, in words. A name it leaves open reads as any hero. */
+export const helpText = (screen: string): string =>
+  (HELP_LINES[screen] ?? HELP_LINES.play ?? "").replace("{hero}", "a hero");
 
 type QuestChoice = { phase?: string; options?: readonly { fight?: boolean | undefined }[] };
 type EventChoice = { stage?: string; options?: readonly { optionId?: string }[] };

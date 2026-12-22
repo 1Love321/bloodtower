@@ -282,7 +282,7 @@ const expectToolbar = async (pad: Page) => {
   await controls.last().click({ trial: true });
 };
 
-/** EV-08: "?" opens this screen's help on the iPad only, sends nothing, and Close returns. */
+/** EV-08: "?" opens this screen's help on the iPad, asks the TV to show it and take it down (#1180), and Close returns. */
 const expectHelp = async (table: Table, sent: string[]) => {
   const { pad, board } = table;
   const main = deviceMain(pad);
@@ -299,7 +299,9 @@ const expectHelp = async (table: Table, sent: string[]) => {
   await expect(sheet).toHaveCount(0);
   expect(await main.getAttribute("data-chapter-stage")).toBe(stage);
   expect(await pad.locator("main.bt-device").innerText()).toBe(before);
-  expect(sent.slice(count).filter((frame) => !/"(ping|pong|heartbeat)"/.test(frame))).toEqual([]);
+  const asked = sent.slice(count).filter((frame) => !/"(ping|pong|heartbeat)"/.test(frame));
+  expect(asked).toHaveLength(2);
+  for (const frame of asked) expect(frame).toContain('"shared-help"');
 };
 
 const expectNoNext = async (pad: Page) => {

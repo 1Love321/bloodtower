@@ -88,6 +88,15 @@ export function project(state: ViewState, audience: Audience): ProjectedView {
       ...(state.hint ? { hint: state.hint } : {}),
       ...(state.gear ? { gear: state.gear } : {}),
       ...(state.chance ? { chance: state.chance } : {}),
+      // Game settings only: the session screen's rating is each iPad's own and stays off the TV.
+      ...(state.screen === "game-settings" && state.settings && state.settings.length > 0
+        ? {
+            settings: state.settings.map(({ byDevice: _own, ...setting }) => setting),
+            ...(state.settingFocus ? { settingFocus: state.settingFocus } : {}),
+            ...(state.storyTitle ? { storyTitle: state.storyTitle } : {}),
+          }
+        : {}),
+      ...(state.help ? { help: { screen: state.help.screen } } : {}),
       ...(state.pieceCheck ? { pieceCheck: state.pieceCheck } : {}),
     });
   }
@@ -157,6 +166,9 @@ export function project(state: ViewState, audience: Audience): ProjectedView {
           })),
         }
       : {}),
+    ...(state.settingFocus ? { settingFocus: state.settingFocus } : {}),
+    ...(state.help ? { help: state.help } : {}),
+    ...(state.chance ? { chance: state.chance } : {}),
     ...(state.gear ? { gear: state.gear } : {}),
     ...(state.pieceCheck ? { pieceCheck: state.pieceCheck } : {}),
   });

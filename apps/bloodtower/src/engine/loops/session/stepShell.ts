@@ -29,7 +29,13 @@ import { eventPressRefusal } from "../day/press.ts";
 import { type EncounterLocal, endBuildingWait, takeBuildingRefusal } from "../encounter/loop.ts";
 import { seedHeroSheets } from "../event/index.ts";
 import { endOpeningWait, endOutcomeWait, type GameLocal, handleGamePress } from "../game/loop.ts";
-import { allHeroesHeld, heldCount, partyHeroIds, partySize } from "../game/setupFlow.ts";
+import {
+  allHeroesHeld,
+  heldCount,
+  partyHeroIds,
+  partySize,
+  storySettings,
+} from "../game/setupFlow.ts";
 import { type GroupTurnLocal, isVirtuePrompt, virtuePressRefusal } from "../group-turn/loop.ts";
 import { updatePlayFrameOnPress } from "../play/presses.ts";
 import { applyQuestTestSeed } from "../quest/testSeed.ts";
@@ -120,7 +126,7 @@ import { answerVolume, applyVolumeResult, pressVolume, VOLUME_TEST_SOUND } from 
 import { type HintHold, initialShellState, type ShellState } from "./state.ts";
 import { configureStoryPlay } from "./storyPlay.ts";
 import { towerReady } from "./tower.ts";
-import { captureHintHold, heroName } from "./view.ts";
+import { captureHintHold, heroName, settingRows } from "./view.ts";
 
 export type ShellStepResult = {
   state: ShellState;
@@ -379,6 +385,17 @@ const afterOpening = (next: ShellState, beforeOpening: number): void => {
   }
 };
 
+/** Brings a Game settings row forward on the TV and changes nothing else (#1180). */
+const focusOnly = (
+  state: ShellState,
+  settingId: string,
+  effects: Parameters<typeof withEffects>[1],
+) => {
+  if (state.settingFocus === settingId) return withEffects(state, effects);
+  effects.push({ kind: "view-refresh", v: 1 });
+  return withEffects({ ...state, settingFocus: settingId, eventSeq: state.eventSeq + 1 }, effects);
+};
+
 const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult => {
   const parsed = shellEventSchema.safeParse(event);
   if (!parsed.success) {
@@ -463,6 +480,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       eventSeq: eventSeq + 1,
     };
     next.devices.delete(e.deviceId);
+    if (next.sharedHelp?.by === e.deviceId) next.sharedHelp = null;
     for (const heroId of Object.keys(next.holdings)) {
       if (next.holdings[heroId] === e.deviceId) {
         next.holdings[heroId] = null;
@@ -538,6 +556,24 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
     clearShellState();
     effects.push({ kind: "view-refresh", v: 1 });
     return withEffects(next, effects);
+  }
+
+  if (e.kind === "focus-setting") {
+    const story = state.stories.find((entry) => entry.card.id === state.chosenStoryId);
+    const known = settingRows(story).some((row) => row.id === e.settingId);
+    if (state.screen !== "game-settings" || !known) return withEffects(state, effects);
+    return focusOnly(state, e.settingId, effects);
+  }
+
+  if (e.kind === "shared-help") {
+    // Help is words on the TV: it pauses nothing and changes nothing in the game.
+    if (state.sessionEnded || (e.screen === null && state.sharedHelp === null)) {
+      return withEffects(state, effects);
+    }
+    effects.push({ kind: "view-refresh", v: 1 });
+    const sharedHelp =
+      e.screen === null ? null : { screen: e.screen, by: e.deviceId, on: state.screen };
+    return withEffects({ ...state, sharedHelp, eventSeq: eventSeq + 1 }, effects);
   }
 
   if (e.kind === "hint-end") {
@@ -766,13 +802,14 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
     }
     if (e.optionId !== HINTS_ON && e.optionId !== HINTS_OFF) return withEffects(state, effects);
     if ((state.settingValues[HINTS_SETTING_ID] ?? HINTS_ON) === e.optionId) {
-      return withEffects(state, effects);
+      return focusOnly(state, e.settingId, effects);
     }
     effects.push({ kind: "view-refresh", v: 1 });
     return withEffects(
       {
         ...state,
         settingValues: { ...state.settingValues, [HINTS_SETTING_ID]: e.optionId },
+        settingFocus: e.settingId,
         setSerial: state.setSerial + 1,
         eventSeq: eventSeq + 1,
       },
@@ -792,15 +829,16 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       ? state.stories.find((s) => s.card.id === state.chosenStoryId)
       : null;
     if (!story) return withEffects(state, effects);
-    const setting = story.settings.find((s) => s.id === e.settingId);
+    const setting = storySettings(story).find((s) => s.id === e.settingId);
     if (!setting?.options.some((o) => o.id === e.optionId)) {
       return withEffects(state, effects);
     }
     const current = state.settingValues[e.settingId] ?? setting.default;
-    if (current === e.optionId) return withEffects(state, effects);
+    if (current === e.optionId) return focusOnly(state, e.settingId, effects);
     const next = {
       ...state,
       settingValues: { ...state.settingValues, [e.settingId]: e.optionId },
+      settingFocus: e.settingId,
       setSerial: state.setSerial + 1,
       eventSeq: eventSeq + 1,
     };
@@ -1261,6 +1299,8 @@ export const stepShell = (state: ShellState, event: ShellEvent): ShellStepResult
   // The Engine Beat Registry (#954): the beats this step made, with their runtime context.
   extra.push(...beatsBetween(kept, beatsBefore, snapshotBeats(kept)));
   let next = kept;
+  // Help belongs to the screen it was asked on: it never stays up over the next one (#1180).
+  if (next.sharedHelp && next.sharedHelp.on !== next.screen) next = { ...next, sharedHelp: null };
   // A hint is the loop's first beat: the iPads keep the screen they had before the step, greyed,
   // until the hint ends. The Story board shows the hint; it is never held back.
   if (next.hint === null) {

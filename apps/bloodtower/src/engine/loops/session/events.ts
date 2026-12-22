@@ -49,6 +49,25 @@ export const focusStoryEventV1 = z.object({
   storyId: z.string().min(1),
 });
 
+/** An iPad touched a Game settings row: the TV brings it forward (#1180). Never logged. */
+export const focusSettingEventV1 = z.object({
+  kind: z.literal("focus-setting"),
+  v: z.literal(1),
+  deviceId: z.string().min(1),
+  settingId: z.string().min(1).max(64),
+});
+
+/** An iPad put Help on the TV, or took it down (#1180). Never logged. */
+export const sharedHelpEventV1 = z.object({
+  kind: z.literal("shared-help"),
+  v: z.literal(1),
+  deviceId: z.string().min(1),
+  screen: z
+    .string()
+    .regex(/^[a-z][a-z0-9-]{0,39}$/)
+    .nullable(),
+});
+
 export const setSettingEventV1 = z.object({
   kind: z.literal("set-setting"),
   v: z.literal(1),
@@ -187,6 +206,8 @@ export const shellEventSchema = z.discriminatedUnion("kind", [
   heroHoldEventV1,
   focusStoryEventV1,
   setSettingEventV1,
+  focusSettingEventV1,
+  sharedHelpEventV1,
   towerResultEventV1,
   soundUnlockEventV1,
   volumePlayEventV1,

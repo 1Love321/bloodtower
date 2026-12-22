@@ -16,7 +16,6 @@ import {
   type SessionBoard,
   type StoryDoor,
   sessionBoard,
-  settingRows,
   setupProgress,
   startupStatus,
   storyDoors,
@@ -29,6 +28,8 @@ import { DialogFrame } from "./DialogFrame";
 import { GameStats } from "./GameStats.tsx";
 import { GearBoardPanel } from "./GearBoardPanel.tsx";
 import { HeroCard } from "./HeroCard";
+import { SettingsStage } from "./SettingsStage.tsx";
+import { SharedHelp } from "./SharedHelp.tsx";
 
 /**
  * Visual testing (#867): one look per startup panel the dialog shows (StartupPanel below), the
@@ -250,28 +251,6 @@ function TowerWakePanel({ view }: { view: BoardView }) {
       <div className="bt-progress" aria-hidden="true">
         <span />
       </div>
-    </div>
-  );
-}
-
-function SettingsPanel({ view }: { view: BoardView }) {
-  const rows = settingRows(view);
-  return (
-    <div data-startup-panel="game-settings">
-      <p className="bt-kicker">Before the party</p>
-      <h1 className="bt-startup-title">Game settings</h1>
-      {rows.length === 0 ? (
-        <p className="bt-startup-cue">This story has nothing to set. Confirm on an iPad.</p>
-      ) : (
-        <dl className="bt-settings">
-          {rows.map((row) => (
-            <div key={row.id} className="bt-setting" data-setting={row.id}>
-              <dt>{row.label}</dt>
-              <dd data-setting-value="">{row.value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
     </div>
   );
 }
@@ -843,7 +822,7 @@ function StartupPanel({ view }: { view: BoardView }) {
   if (view.screen === "base-board") return <BaseBoardPanel view={view} />;
   if (view.screen === "tower-choice") return <TowerChoicePanel view={view} />;
   if (view.screen === "tower-wake") return <TowerWakePanel view={view} />;
-  if (view.screen === "game-settings") return <SettingsPanel view={view} />;
+  if (view.screen === "game-settings") return <SettingsStage view={view} />;
   if (view.screen === "claim-heroes") return <ClaimPanel view={view} />;
   if (view.screen === "setup") return <SetupPanel view={view} />;
   if (view.screen === "session") return <SessionPanel view={view} />;
@@ -953,6 +932,8 @@ export function StartupBoard({ view, debug }: { view: BoardView; debug?: boolean
           <b>{waiting}</b>
         </p>
       </div>
+      {/* @bt-visual-ignore: shared Help is an overlay on any look */}
+      <SharedHelp help={view.help} />
       {/* @bt-visual-ignore: ?debug=1 only, never in a capture */}
       {debug ? (
         <pre className="mt-4 max-h-64 overflow-auto text-xs opacity-70">

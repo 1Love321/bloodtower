@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import type { SharedHelp } from "bloodtower-protocols";
+import { useEffect, useRef, useState } from "react";
 import { WAKE_STATUS_COPY, type WakeStatus } from "../../lib/wakeLock.ts";
 import {
   gearRows,
-  HELP_LINES,
+  helpText,
   MENU_VERSION,
   type MenuContext,
   menuContextFromOffers,
@@ -26,6 +27,8 @@ export function ChromeBar({
   helpScreen = "join",
   menu,
   wake,
+  help,
+  deviceId,
   initialMenuOpen = false,
 }: {
   live: boolean;
@@ -36,14 +39,60 @@ export function ChromeBar({
   menu?: MenuContext;
   /** This page's keep-awake request (DEC-712). Absent: no row. */
   wake?: WakeStatus | undefined;
+  /** The Help on the TV now (#1180), and this iPad's id, to know whose it is. Absent on Join. */
+  help?: SharedHelp | undefined;
+  deviceId?: string | undefined;
   /** Tests open the dialog without a click. */
   initialMenuOpen?: boolean;
 }) {
   const [menuOpen, setMenuOpen] = useState(initialMenuOpen);
   const [confirmQuit, setConfirmQuit] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const shared = deviceId !== undefined && onAct !== undefined;
+  const mine = help !== undefined && help.by === deviceId;
+  const wasMine = useRef(false);
+  const closing = useRef(false);
   const context = menu ?? menuContextFromOffers(Boolean(quit));
   const rows = gearRows(context);
+
+  const openHelp = () => {
+    closing.current = false;
+    setHelpOpen(true);
+    if (shared && live) onAct?.("shared-help", "open", { screen: helpScreen });
+  };
+  const closeHelp = () => {
+    closing.current = true;
+    setHelpOpen(false);
+    // Another iPad's Help stays up. One the TV has not shown yet is still ours to take back.
+    if (shared && live && (!help || mine)) onAct?.("shared-help", "close");
+  };
+  // Help belongs to the TV and to this sheet at once: a reload finds it open again, the TV moving on
+  // closes it, and a sheet whose step has changed takes its new words to the TV.
+  const helpOnTv = help?.screen;
+  useEffect(() => {
+    if (mine && !wasMine.current && !closing.current) setHelpOpen(true);
+    if (wasMine.current && helpOnTv === undefined) setHelpOpen(false);
+    if (!mine) closing.current = false;
+    wasMine.current = mine;
+  }, [mine, helpOnTv]);
+  // A Close pressed while the host was away is sent once it is back, or the TV would keep the Help.
+  const wasLive = useRef(live);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only as the host comes back, not per render's new onAct
+  useEffect(() => {
+    const back = live && !wasLive.current;
+    wasLive.current = live;
+    if (back && mine && closing.current) onAct?.("shared-help", "close");
+  }, [live, mine]);
+  const moved = mine && helpOpen && live && helpOnTv !== helpScreen;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: send once per change of sheet, not per render's new onAct
+  useEffect(() => {
+    if (moved) onAct?.("shared-help", "open", { screen: helpScreen });
+  }, [moved, helpScreen]);
+  // The listener below keeps the newest close without being bound again on every view.
+  const closeHelpNow = useRef(closeHelp);
+  useEffect(() => {
+    closeHelpNow.current = closeHelp;
+  });
 
   const closeMenu = () => {
     setMenuOpen(false);
@@ -54,7 +103,7 @@ export function ChromeBar({
     if (!menuOpen && !helpOpen) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      if (helpOpen) setHelpOpen(false);
+      if (helpOpen) closeHelpNow.current();
       else {
         setMenuOpen(false);
         setConfirmQuit(false);
@@ -128,8 +177,6 @@ export function ChromeBar({
     </section>
   );
 
-  const helpLine = HELP_LINES[helpScreen] ?? HELP_LINES.play;
-
   return (
     <>
       <IpadCorners />
@@ -201,12 +248,10 @@ export function ChromeBar({
           data-help-screen={helpScreen}
         >
           <h2>Help</h2>
-          <p>{helpLine}</p>
-          <button
-            type="button"
-            className="bt-primary bt-menu-close"
-            onClick={() => setHelpOpen(false)}
-          >
+          <p>{helpText(helpScreen)}</p>
+          {/* @bt-visual-ignore: says who else can read it, on any look */}
+          {mine ? <small className="bt-help-shared">The TV shows this to everyone.</small> : null}
+          <button type="button" className="bt-primary bt-menu-close" onClick={closeHelp}>
             Close
           </button>
         </div>
@@ -220,7 +265,7 @@ export function ChromeBar({
           data-action="help"
           aria-label="Help"
           aria-expanded={helpOpen}
-          onClick={() => setHelpOpen(true)}
+          onClick={openHelp}
         >
           <span className="bt-medallion-disc" data-medallion>
             ?

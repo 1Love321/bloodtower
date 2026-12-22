@@ -21,6 +21,7 @@ import { helpScreenFor, type MenuContext } from "./gearMenu.ts";
 import { FallenNote, PlaceMenu } from "./PlaceMenu.tsx";
 import { EndTick, RewardTaker, showsBattleEnd, showsRewardTaker } from "./RewardTaker.tsx";
 import { battleHelpFor, battleSceneFor, isBattleButton, RoundPicker } from "./RoundPicker.tsx";
+import { SettingsPicker } from "./SettingsPicker.tsx";
 import { SkullPlacer } from "./SkullPlacer.tsx";
 import { Standby } from "./Standby.tsx";
 import { isTombButton, TombPicker, tombSceneFor } from "./TombPicker.tsx";
@@ -57,6 +58,15 @@ export const DEVICE_SCREEN = defineScreen({
   variants: DEVICE_VISUAL_STATES,
   source: "apps/bloodtower/src/web/components/device/CoreDeviceScreen.tsx",
 });
+
+/** The starting purse on an iPad (#1185). It never tells the total before the TV has. */
+const purseState = (chance: NonNullable<DeviceView["chance"]>) =>
+  chance.rolling ? "rolling" : chance.amount === null ? "waiting" : "result";
+const purseLine = (chance: NonNullable<DeviceView["chance"]>): string => {
+  if (chance.rolling) return "Look up. The die is on the TV.";
+  if (chance.amount === null) return "The party starts with what the die shows. Roll it on the TV.";
+  return chance.line ?? "The party’s gold is unavailable.";
+};
 
 const openActions = (actions: OfferedAction[]) => actions.filter((action) => action.open);
 
@@ -1093,12 +1103,15 @@ export function CoreDeviceScreen({
   const seated = pickMatch ? Number(pickMatch[1]) : 0;
   const party = pickMatch ? Number(pickMatch[2]) : 0;
   const partyFull = pickMatch != null && party > 0 && seated >= party;
+  const towerRoll = body.find((action) => action.promptId.startsWith("tower-spin-"));
   const renderAction = (action: OfferedAction) => {
     const icon = action.actionId === "walk" ? "" : iconFor(action.actionId);
     const connectChoice = body.some((row) => row.actionId === "play-without-tower");
     const primary = connectChoice
       ? action.actionId === "tower-connect"
-      : action.promptId !== OPENING_SKIP_PROMPT;
+      : action.promptId !== OPENING_SKIP_PROMPT &&
+        // With the Tower on the table its roll leads; the TV's own stands beside it, as good.
+        !(towerRoll && action.actionId === "spin" && action.promptId !== towerRoll.promptId);
     return (
       <button
         key={`${action.promptId}:${action.actionId}`}
@@ -1166,6 +1179,8 @@ export function CoreDeviceScreen({
             onAct={onAct}
             helpScreen="session-over"
             menu={menuContext(view)}
+            help={view.help}
+            deviceId={view.deviceId}
           />
         ) : null}
       </main>
@@ -1246,6 +1261,8 @@ export function CoreDeviceScreen({
           onAct={onAct}
           helpScreen={helpScreenFor(view, eventScene !== null, battleHelp)}
           menu={menuContext(view)}
+          help={view.help}
+          deviceId={view.deviceId}
         />
       </main>
     );
@@ -1313,7 +1330,11 @@ export function CoreDeviceScreen({
       data-volume={view.gear?.volume ?? undefined}
     >
       <div className="bt-scroll">
-        <div className="bt-kicker" data-step-context hidden={ownHead || Boolean(outcome)}>
+        <div
+          className="bt-kicker"
+          data-step-context
+          hidden={ownHead || Boolean(outcome) || view.screen === "game-settings"}
+        >
           {STEP_CONTEXT[view.screen] ?? view.screen}
         </div>
         <h1
@@ -1324,7 +1345,9 @@ export function CoreDeviceScreen({
             ? view.shows
             : opening
               ? "The story begins"
-              : (SCREEN_TITLE[view.screen] ?? view.screen)}
+              : view.chance
+                ? view.chance.title
+                : (SCREEN_TITLE[view.screen] ?? view.screen)}
         </h1>
         {/* @bt-visual-ignore: the error banner is an overlay on any look; it has its own code */}
         {errorBanner ? <DeviceErrorBanner {...errorBanner} /> : null}
@@ -1476,7 +1499,11 @@ export function CoreDeviceScreen({
         ) : (
           <>
             <p
-              className={stepsOnBoard || ownHead ? "sr-only" : "mt-2 text-lg"}
+              className={
+                stepsOnBoard || ownHead || view.screen === "game-settings"
+                  ? "sr-only"
+                  : "mt-2 text-lg"
+              }
               data-step-instruction=""
               data-day={view.table?.day}
               data-moves={view.table?.movesLeft ?? undefined}
@@ -1489,8 +1516,13 @@ export function CoreDeviceScreen({
               data-inside={acting?.inside ? "true" : "false"}
               data-pick-status={picking ? view.shows : undefined}
               data-opening={opening ? "true" : undefined}
+              data-purse={view.chance ? purseState(view.chance) : undefined}
             >
-              {opening ? "Look up. The story is on the TV." : view.shows}
+              {opening
+                ? "Look up. The story is on the TV."
+                : view.chance
+                  ? purseLine(view.chance)
+                  : view.shows}
             </p>
             {view.table?.phase === "skull" ? (
               <p className="mt-2 text-lg" data-day-step="skull">
@@ -1520,27 +1552,10 @@ export function CoreDeviceScreen({
                 </button>
               </div>
             ) : null}
-            {view.settings?.map((setting) => (
-              <div key={setting.id} className="mt-4 flex flex-col gap-3" data-setting={setting.id}>
-                {setting.options.map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    className="bt-secondary"
-                    data-setting={setting.id}
-                    data-option={option.id}
-                    data-action="set"
-                    aria-pressed={option.id === setting.optionId}
-                    disabled={!live}
-                    onClick={() =>
-                      onAct("set-setting", "set", { settingId: setting.id, optionId: option.id })
-                    }
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-            ))}
+            {/* @bt-visual-ignore: the settings are the "game-settings" look */}
+            {view.screen === "game-settings" && view.settings ? (
+              <SettingsPicker view={view} live={live} onAct={onAct} />
+            ) : null}
             {acting?.fallen && showMoveMap ? <FallenNote building={acting.building} /> : null}
             {view.table ? (
               <ul className="mt-4" data-roster hidden={ownHead}>
@@ -1559,7 +1574,12 @@ export function CoreDeviceScreen({
               </ul>
             ) : null}
             {view.heroes.map((hero) => (
-              <section key={hero.id} className="mt-4" data-hero-panel={hero.id} hidden={ownHead}>
+              <section
+                key={hero.id}
+                className="mt-4"
+                data-hero-panel={hero.id}
+                hidden={ownHead || view.chance?.rolling === true}
+              >
                 <h2 className="text-lg font-medium">{hero.name}</h2>
                 {picking ? (
                   <p className="text-[var(--bt-muted)]" data-claim-state={hero.claim ?? "open"}>
@@ -1716,6 +1736,8 @@ export function CoreDeviceScreen({
         onAct={onAct}
         helpScreen={helpScreenFor(view, eventScene !== null, battleHelp)}
         menu={menuContext(view)}
+        help={view.help}
+        deviceId={view.deviceId}
       />
     </main>
   );

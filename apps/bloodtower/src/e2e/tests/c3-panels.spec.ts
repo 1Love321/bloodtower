@@ -558,7 +558,7 @@ const reachPurseStep = async (
 test.describe("CU/15 the game of chance: the Spin and the starting purse", {
   tag: "@ipad-only",
 }, () => {
-  test("EV-08, EV-12: with the tower nothing runs until the press, then one command, and the tower plays the sound", async ({
+  test("EV-08, EV-12: with the tower nothing runs until the press, then one command, lights only, and the TV has the sound", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(300_000);
@@ -573,22 +573,22 @@ test.describe("CU/15 the game of chance: the Spin and the starting purse", {
       await expect(chance.locator("[data-chance-result]")).toHaveCount(0);
       // Ten seconds of waiting: the tower receives nothing on its own.
       await holdsFor(10_000, () => expect(sequences(session.tower.sent())).toHaveLength(0), 250);
-      const spin = pad.locator('button[data-prompt-id="spin-setup-starting-purse"]');
-      await expect(spin).toHaveText("Spin");
+      const spin = pad.locator('button[data-prompt-id="tower-spin-starting-purse"]');
+      await expect(spin).toHaveText("Roll with the Tower’s lights");
       await expect(pad.locator("main.bt-device [data-gear-panel], main.bt-device img")).toHaveCount(
         0,
       );
       await shot(pad, testInfo, "cu15-ev12-ipad-spin");
       await chanceMockupShot(browser, testInfo, "#ipad-chance", "cu15-ev12-mockup-ipad-chance");
       await spin.click();
-      await expect(chance.locator("[data-chance-result]")).toHaveText(
-        /^The lights stop on (10|20|30|40) gold\.$/,
+      await expect(chance.locator("[data-chance-result]")).toContainText(
+        /The die lands on (10|20|30|40) gold\.$/,
         { timeout: 20_000 },
       );
       const sent = sequences(session.tower.sent());
       expect(sent).toHaveLength(1);
       expect(sent[0]?.sequence).toBeTruthy();
-      expect(sent[0]?.soundIndex).toBeGreaterThan(0);
+      expect(sent[0]?.soundIndex ?? 0).toBe(0);
       // No raw bytes: every recorded row has only the named command fields.
       for (const row of session.tower.sent()) {
         expect(
@@ -597,8 +597,8 @@ test.describe("CU/15 the game of chance: the Spin and the starting purse", {
           ),
         ).toBe(true);
       }
-      // The tower plays the sound: the board plays none (DEC-114).
-      expect(await coinCues(board)).toBe(0);
+      // The TV plays the sound (#1185): a coin from the Tower at the press would tell the result early.
+      await expect.poll(() => coinCues(board)).toBe(1);
       await shot(board, testInfo, "cu15-ev12-board-chance-result");
       await chanceMockupShot(browser, testInfo, "#chance", "cu15-ev12-mockup-chance");
       // Spin is spent; Continue is the one primary button now.
@@ -611,7 +611,7 @@ test.describe("CU/15 the game of chance: the Spin and the starting purse", {
     }
   });
 
-  test("EV-10, EV-11, EV-13: with no tower the result is at once, one coin cue on the board, a second press changes nothing", async ({
+  test("EV-10, EV-11, EV-13: with no tower the TV rolls once, one coin cue on the board, a second press changes nothing", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(300_000);
@@ -624,7 +624,7 @@ test.describe("CU/15 the game of chance: the Spin and the starting purse", {
       await expect(chance).toBeVisible({ timeout: 20_000 });
       expect(await coinCues(board)).toBe(0);
       // Two presses straight after each other: the second arrives from "another iPad's" socket path.
-      // The panel must go straight from waiting to result: no chase state in between.
+      // The panel rolls once and lands once.
       await board.evaluate(() => {
         const w = window as unknown as { __chanceStates?: string[] };
         w.__chanceStates = [];
@@ -637,14 +637,12 @@ test.describe("CU/15 the game of chance: the Spin and the starting purse", {
       await sendAct(pad, "spin-setup-starting-purse", "spin", {});
       await sendAct(pad, "spin-setup-starting-purse", "spin", {});
       const result = chance.locator("[data-chance-result]");
-      await expect(result).toHaveText(/^The wheel stops on (10|20|30|40) gold\.$/, {
-        timeout: 1_000,
-      });
+      await expect(result).toContainText(/The die lands on (10|20|30|40) gold\.$/);
       expect(
         await board.evaluate(
           () => (window as unknown as { __chanceStates?: string[] }).__chanceStates,
         ),
-      ).toEqual(["result"]);
+      ).toEqual(["rolling", "result"]);
       const text = await result.textContent();
       await holdsFor(1_000, () => expect(result).toHaveText(text ?? ""));
       expect(await coinCues(board)).toBe(1);
@@ -670,9 +668,9 @@ test.describe("CU/15 the game of chance: the Spin and the starting purse", {
     const { databasePath } = first.session;
     let amount = "";
     try {
-      await act(first.pad, "spin-setup-starting-purse", "spin");
+      await act(first.pad, "tower-spin-starting-purse", "spin");
       const result = first.board.locator("#chance [data-chance-result]");
-      await expect(result).toHaveText(/gold\.$/, { timeout: 20_000 });
+      await expect(result).toContainText(/gold\.$/, { timeout: 20_000 });
       expect(sequences(first.session.tower.sent())).toHaveLength(1);
       amount = (await result.getAttribute("data-chance-amount")) ?? "";
       expect(amount).toMatch(/^(10|20|30|40)$/);

@@ -1,3 +1,4 @@
+import { reportPageLog } from "../pageLog.ts";
 import { pageServerOrigin } from "../serverOrigin.ts";
 import { reportAudioStartRefused } from "./audioError.ts";
 import { type Layers, pickLayers } from "./layers.ts";
@@ -10,6 +11,8 @@ import { type AudioFile, SIGNATURE } from "./tracks.ts";
 const DUCK_TIME_CONSTANT = 0.12;
 /** The sound switch answers at once, with no click in the speakers. */
 const MUTE_TIME_CONSTANT = 0.03;
+/** How late a one-off sound may start and still belong to what is on the TV. */
+const CUE_LATE_MS = 400;
 
 /** Test clip per slider: the bed for ambient, motif-soft for music, motif-sting for voice (R3-UI-03). */
 export const TEST_CLIPS: Record<Channel, { file: AudioFile; seconds: number }> = {
@@ -160,15 +163,38 @@ export class BoardAudio {
   }
 
   /**
-   * The starting purse's coin cue (CU/15, Q7.4): one short sound on the board speakers, outside the
-   * three channel levels so a muted bed does not mute it. False when the browser has no audio.
+   * A short sound made in the browser, such as the starting purse's die and coin (#1185): outside the
+   * three channel levels, so a muted bed does not mute it, and inside the sound switch, which does.
+   * It belongs to its moment. A context still asleep gets `CUE_LATE_MS` to wake; after that the sound
+   * is dropped, as a coin that rings a minute late would be a lie. False when the browser has no audio.
    */
-  playCoin(schedule: (context: AudioContext, out: AudioNode) => void): boolean {
+  playCue(schedule: (context: AudioContext, out: AudioNode) => void): boolean {
     this.unlock();
     const context = this.context;
-    if (!context || !this.duck) return false;
-    this.resume();
-    schedule(context, this.duck);
+    const out = this.duck;
+    if (!context || !out) return false;
+    if (context.state === "running") {
+      schedule(context, out);
+      return true;
+    }
+    const asked = performance.now();
+    context
+      .resume()
+      .then(() => {
+        const late = Math.round(performance.now() - asked);
+        if (late <= CUE_LATE_MS) {
+          schedule(context, out);
+          return;
+        }
+        // Expected while the TV's sound waits for a press: the picture has told it without the sound.
+        void reportPageLog({
+          level: "debug",
+          code: "cue-dropped",
+          message: `A sound was dropped: the browser started audio ${late} ms after its moment.`,
+          source: "board",
+        });
+      })
+      .catch(reportAudioStartRefused);
     return true;
   }
 

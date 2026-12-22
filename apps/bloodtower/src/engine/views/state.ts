@@ -5,6 +5,7 @@ import type {
   HintView,
   LastChoiceScene,
   PieceCheckView,
+  SharedHelp,
   TombScene,
   TowerScene,
 } from "../../protocols/v2/views.ts";
@@ -361,6 +362,11 @@ export type ViewState = {
   narration: { lineId: string; text: string } | null;
   /** Game settings only. The iPad paints one button per option. */
   settings?: ViewSetting[];
+  /** Game settings only (#1180): the row the TV has in focus, and the story the rows belong to. */
+  settingFocus?: string;
+  storyTitle?: string;
+  /** The help on the TV, and the iPad that asked for it (#1180). */
+  help?: SharedHelp | null;
   /** Present during play. Omitted on setup fixtures. */
   table?: TableBand | null;
   /** Story board only. Null when nobody is inside a place. */
@@ -374,7 +380,7 @@ export type ViewState = {
   deviceHold?: { table: TableBand | null; actions: ViewAction[] } | null;
   /** Gear panel snapshot. Omitted on fixtures that predate the toolbar. */
   gear?: GearView;
-  /** The starting-purse step's board panel. Story board only; null elsewhere. */
+  /** The starting-purse step, on the TV and the iPads (#1185); null elsewhere. */
   chance?: ChanceView | null;
   /** Continue's piece check step (C2-11). Present on board and devices only during piece-check. */
   pieceCheck?: PieceCheckView | null;

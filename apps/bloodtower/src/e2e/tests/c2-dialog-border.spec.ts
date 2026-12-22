@@ -53,7 +53,8 @@ const readGaps = (page: Page) =>
         const own = [...el.childNodes].some(
           (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim().length > 0,
         );
-        if (!own || el.hidden) continue;
+        // Drawn text (a dial's numerals) has no text box to overflow.
+        if (!own || el.hidden || el.closest("svg")) continue;
         if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) {
           textCuts.push(
             `${el.tagName}.${el.className} ${el.scrollWidth}/${el.clientWidth} ${el.scrollHeight}/${el.clientHeight}`,

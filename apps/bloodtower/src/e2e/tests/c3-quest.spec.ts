@@ -216,7 +216,7 @@ const expectToolbar = async (page: Page) => {
   }
 };
 
-/** "?" then Close: the quest-scene sheet, nothing sent, the same state after (EV-12). */
+/** "?" then Close: the quest-scene sheet, only its own open and close sent, the same state after (EV-12). */
 const checkHelp = async (pad: Page, board: Page) => {
   const sentBefore = await sentCount(pad);
   const paused = await deviceMain(pad).getAttribute("data-paused");
@@ -228,7 +228,7 @@ const checkHelp = async (pad: Page, board: Page) => {
   await expect(deviceMain(pad)).toHaveAttribute("data-paused", paused ?? "false");
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toHaveCount(0);
-  expect(await sentCount(pad)).toBe(sentBefore);
+  expect(await sentCount(pad)).toBe(sentBefore + 2);
   expect(await lines(board).allInnerTexts()).toEqual(before);
 };
 

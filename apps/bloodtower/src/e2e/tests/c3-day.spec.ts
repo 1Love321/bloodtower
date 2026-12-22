@@ -188,7 +188,7 @@ const expectToolbar = async (page: Page) => {
   }
 };
 
-/** "?" then Close: the right sheet, nothing sent, pause and screen unchanged (EV-13). */
+/** "?" then Close: the right sheet, only its own open and close sent, pause and screen unchanged (EV-13). */
 const checkHelp = async (pad: Page, board: Page, stateSelector: string) => {
   const paused = await deviceMain(pad).getAttribute("data-paused");
   const sentBefore = await sentCount(pad);
@@ -199,7 +199,7 @@ const checkHelp = async (pad: Page, board: Page, stateSelector: string) => {
   await expect(deviceMain(pad)).toHaveAttribute("data-paused", paused ?? "false");
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toHaveCount(0);
-  expect(await sentCount(pad)).toBe(sentBefore);
+  expect(await sentCount(pad)).toBe(sentBefore + 2);
   await expect(deviceMain(pad)).toHaveAttribute("data-paused", paused ?? "false");
   await expect(board.locator(stateSelector).first()).toBeVisible();
 };

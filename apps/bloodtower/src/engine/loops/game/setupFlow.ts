@@ -1,4 +1,5 @@
 import { HINTS_ON, HINTS_SETTING_ID } from "../../hints/copy.ts";
+import type { ShellStory, StorySetting } from "../session/pack.ts";
 import { mergeSetupSteps } from "../session/pack.ts";
 import type { ShellScreen } from "../session/screens.ts";
 import type { ShellState } from "../session/state.ts";
@@ -20,8 +21,10 @@ export const PURSE_STEP_ID = "starting-purse";
 export const PURSE_STEP_LABEL = "Starting purse";
 export const SPIN_PROMPT = `spin-setup-${PURSE_STEP_ID}`;
 export const SPIN_ACTION = "spin";
+/** The other button of the same roll, offered only while the Tower is in play: it asks for its lights. */
+export const TOWER_SPIN_PROMPT = `tower-spin-${PURSE_STEP_ID}`;
 
-/** The tower runs the spin only while it is linked and connected; otherwise the board does (Q7.4). */
+/** The Tower may light the roll only while it is linked and connected (Q7.4). */
 export const towerSpins = (state: ShellState): boolean =>
   state.towerLinked && state.tower.connection === "connected";
 
@@ -52,14 +55,37 @@ export const refreshSetupSteps = (state: ShellState): void => {
   state.startingPurse = null;
 };
 
+export const PARTY_SIZE_ID = "party-size";
+
+/**
+ * The story's settings, with party size held to what the story seats: its players range and its
+ * roster (#1180). A pack whose sizes all fall outside keeps its own list.
+ */
+export const storySettings = (story: ShellStory): StorySetting[] =>
+  story.settings.map((setting) => {
+    if (setting.id !== PARTY_SIZE_ID) return setting;
+    const min = story.card.players?.min ?? 1;
+    const max = Math.min(story.card.players?.max ?? story.heroes.length, story.heroes.length);
+    const options = setting.options.filter((option) => {
+      const size = Number(option.label);
+      return !Number.isInteger(size) || (size >= min && size <= max);
+    });
+    const last = options.at(-1);
+    if (!last) return setting;
+    const kept = options.some((option) => option.id === setting.default);
+    return { ...setting, options, default: kept ? setting.default : last.id };
+  });
+
 /** How many heroes this story seats. Party size wins; otherwise every hero. */
 export const partySize = (state: ShellState): number => {
   const story =
     chosenStory(state) ?? state.stories.find((entry) => entry.card.id === state.boundStoryId);
   if (!story) return 0;
-  const setting = story.settings.find((entry) => entry.id === "party-size");
+  const setting = story.settings.find((entry) => entry.id === PARTY_SIZE_ID);
   if (!setting) return story.heroes.length;
-  const optionId = state.settingValues[setting.id] ?? setting.default;
+  // The default is the one the table sees. A saved size stands, even one the story no longer offers.
+  const offered = storySettings(story).find((entry) => entry.id === PARTY_SIZE_ID) ?? setting;
+  const optionId = state.settingValues[setting.id] ?? offered.default;
   const option = setting.options.find((entry) => entry.id === optionId);
   const parsed = Number(option?.label);
   if (Number.isInteger(parsed) && parsed > 0) return parsed;
@@ -150,10 +176,11 @@ export const bindStoryChoice = (state: ShellState, storyId: string): boolean => 
   state.chosenStoryId = storyId;
   state.boundStoryId = storyId;
   state.settingValues = {
-    ...Object.fromEntries(story.settings.map((setting) => [setting.id, setting.default])),
+    ...Object.fromEntries(storySettings(story).map((setting) => [setting.id, setting.default])),
     [HINTS_SETTING_ID]: HINTS_ON,
   };
   state.setSerial = 0;
+  state.settingFocus = null;
   state.holdings = Object.fromEntries(story.heroes.map((hero) => [hero.id, null]));
   refreshSetupSteps(state);
   return true;

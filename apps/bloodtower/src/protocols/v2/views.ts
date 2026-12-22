@@ -1280,8 +1280,38 @@ export const gearViewSchema = z.strictObject({
 });
 export type GearView = z.infer<typeof gearViewSchema>;
 
-/** The starting-purse step's board panel (CU/15, UI-045). The amount is never shown as zero when unknown. */
+/** One Game settings row: every value it can take and the one chosen. */
+const settingSchema = z.strictObject({
+  id: z.string().min(1).max(64),
+  label: z.string().min(1).max(80),
+  optionId: z.string().min(1).max(64),
+  options: z
+    .array(
+      z.strictObject({
+        id: z.string().min(1).max(64),
+        label: z.string().min(1).max(80),
+      }),
+    )
+    .min(1)
+    .max(16),
+});
+export type SettingView = z.infer<typeof settingSchema>;
+
+/** Help on the TV (#1180): the sheet's id and the iPad that asked for it. Any iPad may close it. */
+const sharedHelpSchema = z.strictObject({
+  screen: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/),
+  by: deviceIdSchema,
+});
+export type SharedHelp = z.infer<typeof sharedHelpSchema>;
+
+/**
+ * The starting-purse step (CU/15, UI-045, #1185). The amount is never shown as zero when unknown.
+ * `cue` goes up by one per roll: a TV rolls the die only when it sees it change. `rolling` is true
+ * while the TV's moment runs and the iPads offer no way on.
+ */
 const chanceSchema = z.strictObject({
+  sides: z.array(z.number().int().min(0).max(9999)).min(1).max(12),
+  rolling: z.boolean(),
   title: z.string().min(1).max(60),
   amount: z.union([z.number().int().min(0).max(9999), z.literal("unavailable")]).nullable(),
   line: z.string().min(1).max(120).nullable(),
@@ -1409,8 +1439,15 @@ export const boardViewPayloadSchema = z
     hint: hintViewSchema.nullable().optional(),
     /** Gear panel the Story board displays. Omitted when the host has no gear snapshot. */
     gear: gearViewSchema.optional(),
-    /** The starting purse's spin result and coin cue (CU/15). Present only on that setup step. */
+    /** The starting purse's roll, result and cue (CU/15). Present only on that setup step. */
     chance: chanceSchema.nullable().optional(),
+    /** Game settings only (#1180): the story, every row with its values, and the row in hand. */
+    storyTitle: z.string().min(1).max(120).optional(),
+    settings: z.array(settingSchema).max(8).optional(),
+    settingFocus: z.string().min(1).max(64).optional(),
+    /** Help an iPad put on the TV (#1180). */
+    /** The TV shows the words and has no use for whose iPad asked. */
+    help: sharedHelpSchema.omit({ by: true }).optional(),
     /** Continue's piece check step (C2-11). Present only while screen is "piece-check". */
     pieceCheck: pieceCheckViewSchema.nullable().optional(),
     /** The demo's packed line (A1-8b-2, D49). Omitted until the demo entry plays one. */
@@ -1495,25 +1532,13 @@ export const deviceViewPayloadSchema = z
      */
     doors: z.array(deviceDoorSchema).max(8).optional(),
     /** Game settings only. Existing `set-setting` act; not a new message type. */
-    settings: z
-      .array(
-        z.strictObject({
-          id: z.string().min(1).max(64),
-          label: z.string().min(1).max(80),
-          optionId: z.string().min(1).max(64),
-          options: z
-            .array(
-              z.strictObject({
-                id: z.string().min(1).max(64),
-                label: z.string().min(1).max(80),
-              }),
-            )
-            .min(1)
-            .max(16),
-        }),
-      )
-      .max(8)
-      .optional(),
+    settings: z.array(settingSchema).max(8).optional(),
+    /** The Game settings row the TV has in focus: the last one any iPad touched (#1180). */
+    settingFocus: z.string().min(1).max(64).optional(),
+    /** The help on the TV now, whoever asked for it (#1180). */
+    help: sharedHelpSchema.optional(),
+    /** The starting purse, as the TV has it (#1185). Present only on that setup step. */
+    chance: chanceSchema.nullable().optional(),
     /** Same gear snapshot as the board, so this iPad can press the panel's buttons. */
     gear: gearViewSchema.optional(),
     /** Continue's piece check step (C2-11). Present only while screen is "piece-check". */

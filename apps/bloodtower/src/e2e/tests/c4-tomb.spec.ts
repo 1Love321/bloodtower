@@ -414,7 +414,7 @@ const expectToolbar = async (page: Page) => {
   }
 };
 
-/** "?" then Close: the Tomb's sheet on the iPad only, nothing sent, the same state after (EV-11). */
+/** "?" then Close: the Tomb's sheet on the iPad only, only its own open and close sent, the same state after (EV-11). */
 const checkHelp = async (game: Game, state: string) => {
   const { pad, board } = game;
   const sentBefore = await sentCount(pad);
@@ -427,7 +427,7 @@ const checkHelp = async (game: Game, state: string) => {
   await expect(deviceMain(pad)).toHaveAttribute("data-paused", paused ?? "false");
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toHaveCount(0);
-  expect(await sentCount(pad)).toBe(sentBefore);
+  expect(await sentCount(pad)).toBe(sentBefore + 2);
   await expect(tombState(board, state)).toBeVisible();
 };
 

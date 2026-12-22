@@ -4812,3 +4812,386 @@
 [data-quest-scene="herald"] .bt-quest-card img {
   max-width: 80%;
 }
+
+/*
+ * Game settings on the TV (#1180): the row an iPad has in hand on the stage, with every value it can
+ * have, and the rest below it with theirs.
+ */
+.bt-setting-stage {
+  display: grid;
+  justify-items: center;
+  animation: bt-stage-in 420ms var(--bt-ease-ink) both;
+}
+
+.bt-setting-stage .bt-startup-title {
+  font-size: clamp(2.2rem, 3.6vw, 4.2rem);
+  letter-spacing: 0.03em;
+}
+
+.bt-setting-stage .bt-dial-face {
+  width: min(50vh, 40rem);
+  max-width: 100%;
+  height: auto;
+}
+
+.bt-stage-chosen,
+.bt-stage-note {
+  margin: 0;
+  text-align: center;
+}
+
+.bt-stage-chosen {
+  font-family: var(--bt-font-title);
+  font-size: clamp(2rem, 3vw, 3.6rem);
+  font-weight: 700;
+  line-height: 1.7;
+}
+
+.bt-stage-chosen b {
+  color: var(--bt-blood);
+  font-size: 1.35em;
+}
+
+.bt-stage-note {
+  margin-top: 0.3rem;
+  color: color-mix(in srgb, var(--bt-vellum-shadow) 45%, var(--bt-iron-gall));
+  font-size: clamp(1.75rem, 1.8vw, 2.2rem);
+  font-style: italic;
+}
+
+.bt-stage-values {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem 1.75rem;
+  margin: 1.5rem 0 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.bt-stage-values li {
+  min-width: 11rem;
+  padding: 0.5rem 1.75rem;
+  border: 3px double var(--bt-vellum-shadow);
+  color: color-mix(in srgb, var(--bt-vellum-shadow) 55%, var(--bt-iron-gall));
+  font-family: var(--bt-font-title);
+  font-size: clamp(2.4rem, 3.4vw, 4.2rem);
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  transition:
+    background-color 220ms ease-out,
+    color 220ms ease-out;
+}
+
+.bt-stage-values li[data-chosen="true"] {
+  border-color: var(--bt-candle);
+  background-color: #5e1212;
+  color: #fff4d6;
+}
+
+.bt-settings--rest {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 3rem;
+  margin: 1rem 0 0;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--bt-vellum-shadow);
+}
+
+.bt-settings--rest .bt-setting {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.bt-settings--rest .bt-setting dt {
+  color: color-mix(in srgb, var(--bt-vellum-shadow) 45%, var(--bt-iron-gall));
+}
+
+.bt-settings--rest .bt-setting dd {
+  font-weight: 700;
+}
+
+@keyframes bt-stage-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+
+/* Help an iPad asked for, across the foot of the TV (#1180). It covers the prompt, not the scene. */
+.bt-board > .bt-shared-help {
+  position: absolute;
+  z-index: 30;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.75rem;
+  box-sizing: border-box;
+  min-height: 9rem;
+  padding: 1.25rem 6vw;
+  border-top: 3px double var(--bt-candle);
+  background: var(--bt-grain), #1a1310;
+  color: var(--bt-bone);
+  animation: bt-help-in 320ms var(--bt-ease-ink) both;
+}
+
+.bt-shared-help p {
+  max-width: 46em;
+  margin: 0;
+  font-family: var(--bt-font-body);
+  font-size: clamp(1.75rem, 2.1vw, 2.75rem);
+  line-height: 1.3;
+}
+
+.bt-shared-help-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  border: 3px double var(--bt-candle);
+  border-radius: 50%;
+  color: var(--bt-candle);
+  font-family: var(--bt-font-title);
+  font-size: 2.75rem;
+  font-weight: 700;
+}
+
+@keyframes bt-help-in {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+/*
+ * The starting purse (#1185): one long bone die in a dark tray. --bt-die-u is the die's unit, a
+ * hundredth of its height. The roll's last tenth is stillness: the die is down before the total shows.
+ */
+.bt-tray {
+  --bt-die-u: calc(min(12.5vh, 8.5rem) / 100);
+  position: relative;
+  display: grid;
+  height: min(40vh, 28rem);
+  margin-top: 0.4rem;
+  overflow: hidden;
+  place-items: center;
+  border: 3px double var(--bt-bronze-hi);
+  background:
+    radial-gradient(ellipse at 50% 58%, rgb(142 27 27 / 0.55), transparent 68%), var(--bt-grain),
+    #1b0f0c;
+  box-shadow: inset 0 0 5rem rgb(0 0 0 / 0.85);
+}
+
+.bt-die-throw {
+  position: relative;
+  width: calc(240 * var(--bt-die-u));
+  height: calc(100 * var(--bt-die-u));
+  perspective: 1400px;
+}
+
+.bt-die-lift,
+.bt-die {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+/* The table looks down at the tray: the side at rest faces it, with a little of the end showing. */
+.bt-die-lift {
+  transform: rotateX(-14deg) rotateY(-13deg) rotateZ(-3deg);
+}
+
+.bt-die {
+  transform: rotateX(var(--bt-die-rest));
+}
+
+.bt-die-side,
+.bt-die-end {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border: 2px solid #8a6f47;
+  background:
+    radial-gradient(ellipse at 50% 45%, rgb(255 250 232 / 0.9), transparent 72%), var(--bt-grain),
+    #dcc794;
+  backface-visibility: hidden;
+}
+
+.bt-die-side {
+  inset: 0;
+  border-radius: calc(7 * var(--bt-die-u));
+  transform: rotateX(calc(var(--bt-die-at) * var(--bt-die-step) * -1))
+    translateZ(calc(var(--bt-die-depth) * var(--bt-die-u)));
+}
+
+.bt-die-side i {
+  color: #3a1410;
+  font-family: var(--bt-font-title);
+  font-size: calc(78 * var(--bt-die-u));
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.25;
+  text-shadow: 0 2px 0 rgb(255 250 232 / 0.8);
+}
+
+.bt-die-end {
+  top: 0;
+  left: calc(70 * var(--bt-die-u));
+  width: calc(100 * var(--bt-die-u));
+  height: calc(100 * var(--bt-die-u));
+  background-color: #b99d66;
+}
+
+.bt-die-end[data-end="left"] {
+  transform: rotateY(-90deg) translateZ(calc(120 * var(--bt-die-u)));
+}
+
+.bt-die-end[data-end="right"] {
+  transform: rotateY(90deg) translateZ(calc(120 * var(--bt-die-u)));
+}
+
+.bt-die-shadow {
+  position: absolute;
+  inset: 84% -4% -36%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgb(0 0 0 / 0.8), transparent 70%);
+}
+
+/* Waiting: it hangs over the tray and turns, so the table sees all it could be. */
+.bt-die-throw[data-die="waiting"] .bt-die {
+  animation: bt-die-turn 14s linear infinite;
+}
+
+.bt-die-throw[data-die="waiting"] .bt-die-shadow {
+  opacity: 0.5;
+}
+
+.bt-die-throw[data-die="rolling"] .bt-die-lift {
+  animation: bt-die-fall var(--bt-roll) linear both;
+}
+
+.bt-die-throw[data-die="rolling"] .bt-die {
+  animation: bt-die-tumble var(--bt-roll) cubic-bezier(0.16, 0.55, 0.3, 1) both;
+}
+
+@keyframes bt-die-turn {
+  from {
+    transform: rotateX(0deg);
+  }
+  to {
+    transform: rotateX(360deg);
+  }
+}
+
+@keyframes bt-die-tumble {
+  0% {
+    transform: rotateX(calc(var(--bt-die-rest) - 1980deg));
+  }
+  90%,
+  100% {
+    transform: rotateX(var(--bt-die-rest));
+  }
+}
+
+@keyframes bt-die-fall {
+  0% {
+    transform: translate3d(38%, -190%, -500px) rotateX(-14deg) rotateY(38deg) rotateZ(24deg);
+    animation-timing-function: ease-in;
+  }
+  13% {
+    transform: translate3d(28%, 34%, -240px) rotateX(-14deg) rotateY(22deg) rotateZ(12deg);
+    animation-timing-function: ease-out;
+  }
+  22% {
+    transform: translate3d(20%, -52%, -130px) rotateX(-14deg) rotateY(6deg) rotateZ(-14deg);
+    animation-timing-function: ease-in;
+  }
+  31% {
+    transform: translate3d(12%, 22%, -60px) rotateX(-14deg) rotateY(-8deg) rotateZ(6deg);
+    animation-timing-function: ease-out;
+  }
+  42% {
+    transform: translate3d(6%, -22%, -20px) rotateX(-14deg) rotateY(-20deg) rotateZ(-9deg);
+    animation-timing-function: ease-in;
+  }
+  52% {
+    transform: translate3d(3%, 8%, 0) rotateX(-14deg) rotateY(-10deg) rotateZ(2deg);
+    animation-timing-function: ease-out;
+  }
+  76% {
+    transform: translate3d(1%, 2%, 0) rotateX(-14deg) rotateY(-15deg) rotateZ(-5deg);
+  }
+  90%,
+  100% {
+    transform: rotateX(-14deg) rotateY(-13deg) rotateZ(-3deg);
+  }
+}
+
+/* The total has its height before it has its words. */
+.bt-purse-total {
+  display: grid;
+  height: clamp(6rem, 15vh, 10.5rem);
+  place-items: center;
+}
+
+.bt-purse-total .bt-startup-cue {
+  color: color-mix(in srgb, var(--bt-vellum-shadow) 35%, var(--bt-iron-gall));
+  font-size: clamp(1.75rem, 2vw, 2.4rem);
+}
+
+.bt-purse-total p {
+  margin: 0;
+  text-align: center;
+}
+
+.bt-purse-total [data-chance-result] b {
+  display: block;
+  color: var(--bt-blood);
+  font-family: var(--bt-font-title);
+  font-size: clamp(4.5rem, 11.5vh, 8rem);
+  font-weight: 700;
+  line-height: 1.25;
+  animation: bt-purse-in 520ms var(--bt-ease-ink) both;
+}
+
+.bt-purse-total [data-chance-result] b span {
+  font-size: 0.55em;
+}
+
+.bt-purse-total [data-chance-result="unavailable"] b {
+  font-size: clamp(3rem, 7vh, 5rem);
+}
+
+/* Kept in its place while the die rolls, so the dialog does not move. */
+.bt-next[data-quiet="true"] {
+  visibility: hidden;
+}
+
+@keyframes bt-purse-in {
+  from {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-setting-stage,
+  .bt-shared-help,
+  .bt-die-throw .bt-die,
+  .bt-die-throw .bt-die-lift,
+  .bt-purse-total [data-chance-result] b {
+    animation: none !important;
+  }
+
+  .bt-stage-values li {
+    transition: none;
+  }
+}
