@@ -3,6 +3,7 @@ import { openDatabase } from "../../server/db/client.ts";
 import { projectGameRecords } from "../../server/events/gameStats.ts";
 import { createEventStore } from "../../server/events/store.ts";
 import {
+  answerTowerAfterRestart,
   enterWithTower,
   holdHeroesFromTest,
   installSessionSocketHook,
@@ -177,6 +178,7 @@ const restart = async (browser: Browser, testInfo: TestInfo, table: Table): Prom
   const again = await openPages(browser, host);
   const { pad } = again;
   const main = deviceMain(pad);
+  await answerTowerAfterRestart(pad, "reconnect");
   // A tower-linked evening asks the volume first (DEC-903); Continue is behind it.
   await setSoundAndKeep(pad);
   await act(pad, "continue-saved-game", "continue");

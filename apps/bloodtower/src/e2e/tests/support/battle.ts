@@ -6,6 +6,7 @@ import {
   type TestInfo,
 } from "@playwright/test";
 import {
+  answerTowerAfterRestart,
   enterWithoutTower,
   enterWithoutTowerKeepSound,
   enterWithTower,
@@ -402,7 +403,7 @@ export const resumeGame = async (
     seed: string;
     packsDir?: string;
     onBoard?: (board: Page) => Promise<void>;
-    /** The saved game had a tower and this host has none: say so once the heroes are held. */
+    /** The saved game had a tower and this host has none: say so when the iPad asks. */
     goOnWithoutTower?: boolean;
   },
 ) => {
@@ -424,13 +425,12 @@ export const resumeGame = async (
   await installSendCounter(pad);
   await grantWakeLock(pad);
   await pad.goto(`/join?code=${session.host.joinCode}`);
-  if (from.goOnWithoutTower) await setSoundAndKeep(pad);
+  if (from.goOnWithoutTower) {
+    await answerTowerAfterRestart(pad, "go-on-without");
+    await setSoundAndKeep(pad);
+  }
   await act(pad, "continue-saved-game", "continue");
   await holdHeroesFromTest(pad, [...FOUR]);
-  if (from.goOnWithoutTower) {
-    await pad.locator('button[data-pause-ask="go-on-without"]').click({ timeout: WAIT_MS });
-    await actByAction(pad, "go-on-without");
-  }
   await finishPieceCheck(pad);
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: WAIT_MS });
   // One iPad takes every hero back: the shape of a `Game`, so the shared steps take it too.

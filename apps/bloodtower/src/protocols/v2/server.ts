@@ -52,6 +52,8 @@ export const errorCodeSchema = z.enum([
   "storyboard-control",
   /** A tower command the pressing iPad asked for did not take (C2/05, MEC-039 .11). */
   "tower-command-failed",
+  /** The last night is over and the next one did not start (#1195). It says nothing about a token. */
+  "night-start-failed",
 ]);
 export type ErrorCode = z.infer<typeof errorCodeSchema>;
 
@@ -68,10 +70,20 @@ export const errorMessageSchema = message("error", errorPayloadSchema);
 
 export const loggedMessageSchema = message("logged", loggedPayloadSchema);
 
+/**
+ * The host says it is still there (#1195). A page cannot tell a sleeping Mac or a lost Wi-Fi from a
+ * quiet table: the socket stays open. After `BEAT_LOST_MS` with nothing heard the page takes the
+ * host for lost and tries again.
+ */
+export const BEAT_MS = 4_000;
+export const BEAT_LOST_MS = 13_000;
+export const beatMessageSchema = message("beat", z.strictObject({}));
+
 export const serverMessageSchema = z.discriminatedUnion("type", [
   welcomeMessageSchema,
   errorMessageSchema,
   loggedMessageSchema,
+  beatMessageSchema,
   boardViewMessageSchema,
   deviceViewMessageSchema,
 ]);

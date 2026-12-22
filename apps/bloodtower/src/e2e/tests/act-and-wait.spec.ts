@@ -79,9 +79,9 @@ test.describe("CU17 act-and-wait helpers (EV-06, EV-07)", { tag: "@ipad-only" },
     const waitingPad = await waitingCtx.newPage();
     const pad = await padCtx.newPage();
     try {
-      // Opening /device without a stored token renders the waiting placeholder (no seq or acked).
+      // An iPad with no seat goes to the join, which has no view yet (no seq or acked).
       await waitingPad.goto("/device");
-      await expect(deviceMain(waitingPad)).toHaveAttribute("data-screen", "splash", {
+      await expect(deviceMain(waitingPad)).toHaveAttribute("data-screen", "join", {
         timeout: 15_000,
       });
       expect(await deviceMain(waitingPad).getAttribute("data-view-seq")).toBeNull();

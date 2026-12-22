@@ -136,7 +136,9 @@ export const createBloodtowerTower = (options: TowerHostOptions = {}): Bloodtowe
   ) => {
     try {
       if (capabilityId === "tower.connect") {
-        await session.connect();
+        // A new night asks for the tower again while the last one's link still holds (DEC-713): it
+        // is there, so there is nothing to connect. The tower check that follows still runs.
+        if (session.status().state !== "connected") await session.connect();
         notify();
         return "ok";
       }

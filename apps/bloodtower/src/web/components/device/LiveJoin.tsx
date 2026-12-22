@@ -40,10 +40,12 @@ export function JoinErrorBar({ error }: { error: { code: string; message: string
 export function LiveJoin() {
   const [live, setLive] = useState(false);
   const [code, setCode] = useState<string | null>(null);
+  const [again, setAgain] = useState(false);
   const [notice, setNotice] = useState<{ code: string; message: string } | null>(null);
   useEffect(() => {
     const urlCode = codeFromLocation();
     setCode(urlCode);
+    setAgain(new URLSearchParams(window.location.search).get("again") === "1");
     const stored = sessionStorage.getItem(DEVICE_TOKEN_KEY);
     const formFactor = detectFormFactor(navigator.userAgent);
     let hello: ReturnType<typeof deviceHello> | null = null;
@@ -144,6 +146,7 @@ export function LiveJoin() {
       <JoinScreen
         live={live}
         code={code}
+        again={again}
         onRejoin={(next) => {
           sessionStorage.setItem(DEVICE_TOKEN_KEY, next);
           enterDevice();

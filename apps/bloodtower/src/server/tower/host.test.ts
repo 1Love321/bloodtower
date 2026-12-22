@@ -78,6 +78,14 @@ afterEach(async () => {
 });
 
 describe("tower host command outcomes", () => {
+  it("answers a connect while the tower is already connected, without connecting again (#1195)", async () => {
+    // A new night asks for the tower while the last night's link still holds.
+    await connect();
+    await connect();
+    expect(tower.snapshot().connection).toBe("connected");
+    expect(lines.filter((line) => line.level === "error")).toEqual([]);
+  });
+
   it("reports a rejected light sequence as failed and logs why", async () => {
     await connect();
 

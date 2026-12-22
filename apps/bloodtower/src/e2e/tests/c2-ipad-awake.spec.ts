@@ -14,6 +14,7 @@ import {
 import { act, deviceMain, holdsFor } from "./support/device.ts";
 import { copyToE2eArtifacts } from "./support/e2e-artifacts.ts";
 import { e2ePacksDir } from "./support/packs.ts";
+import { turnTvOn } from "./support/tv.ts";
 
 const WEB_ROOT = resolve(import.meta.dirname, "../../web/out");
 const STORY_ID = "test";
@@ -470,6 +471,7 @@ test(
         graceMs: 100,
         joinCode,
       });
+      await turnTvOn(restarted.port);
       try {
         await expect
           .poll(async () => screenCalls(await wakeCalls(page)).length, { timeout: 20_000 })

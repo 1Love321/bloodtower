@@ -54,8 +54,28 @@ export const useOpenBoard = (): (() => void) => {
   );
 };
 
-export function OpenBoard({ open, children }: { open: () => void; children: ReactNode }) {
-  return <OpenBoardContext.Provider value={open}>{children}</OpenBoardContext.Provider>;
+const LeaveBoardContext = createContext<(() => void) | null>(null);
+
+/** Goes back from the Story board to the landing, on the same page, so the sound carries on. */
+export const useLeaveBoard = (): (() => void) => {
+  const leave = useContext(LeaveBoardContext);
+  return leave ?? (() => window.location.assign("/"));
+};
+
+export function OpenBoard({
+  open,
+  leave,
+  children,
+}: {
+  open: () => void;
+  leave: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <LeaveBoardContext.Provider value={leave}>
+      <OpenBoardContext.Provider value={open}>{children}</OpenBoardContext.Provider>
+    </LeaveBoardContext.Provider>
+  );
 }
 
 export interface StoryAudioApi {

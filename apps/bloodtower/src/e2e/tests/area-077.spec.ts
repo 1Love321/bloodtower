@@ -163,7 +163,7 @@ const expectSessionOver = async (device: Page, board: Page) => {
   await expect(boardMain).toHaveAttribute("data-board-mode", "startup");
   await expect(boardMain.locator(".bt-dialog-frame")).toHaveCount(0);
   await expect(boardMain.locator(":is(button, input, textarea, select)")).toHaveCount(0);
-  await expect(device.getByText("The session is over")).toBeVisible();
+  await expect(device.getByText("The night is over")).toBeVisible();
   await expect(deviceMain(device).locator(".bt-scroll button")).toHaveCount(0);
   for (const actionId of ["new-game", "done-for-tonight", "quit-story", "continue"]) {
     await expect(device.locator(`button[data-action-id="${actionId}"]`)).toHaveCount(0);

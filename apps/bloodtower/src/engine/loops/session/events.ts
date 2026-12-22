@@ -27,6 +27,13 @@ export const deviceDropEventV1 = z.object({
   deviceId: z.string().min(1),
 });
 
+/** The Story board opened on the TV, or the last one closed. Only the join waits on it (#1195). */
+export const storyBoardEventV1 = z.object({
+  kind: z.literal("story-board"),
+  v: z.literal(1),
+  open: z.boolean(),
+});
+
 export const heroHoldEventV1 = z.object({
   kind: z.literal("hero-hold"),
   v: z.literal(1),
@@ -176,6 +183,7 @@ export const shellEventSchema = z.discriminatedUnion("kind", [
   towerSnapshotEventV1,
   deviceJoinEventV1,
   deviceDropEventV1,
+  storyBoardEventV1,
   heroHoldEventV1,
   focusStoryEventV1,
   setSettingEventV1,

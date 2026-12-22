@@ -3,6 +3,7 @@ import type { GameLocal } from "../game/loop.ts";
 import type { ShellEffect } from "./effects.ts";
 import { dropTowerStepsFromPieceCheck } from "./pieceCheck.ts";
 import { reofferLoopPrompts } from "./reoffer.ts";
+import { CHOOSING_SCREENS } from "./screens.ts";
 import type { PauseReturn, ShellState } from "./state.ts";
 
 type Effects = Array<EngineEffect | ShellEffect>;
@@ -20,10 +21,9 @@ export const TOWER_PICK_WITHOUT = "Go on without";
 
 /** The screen a tower-lost pause came from, or null when a game is not in a state that pauses. */
 export const pauseReturnOf = (state: ShellState): PauseReturn | null => {
-  if (state.screen === "play" || state.screen === "setup" || state.screen === "piece-check") {
-    return state.screen;
-  }
-  return null;
+  const { screen } = state;
+  if (screen === "play" || screen === "setup" || screen === "piece-check") return screen;
+  return CHOOSING_SCREENS.find((row) => row === screen) ?? null;
 };
 
 /**

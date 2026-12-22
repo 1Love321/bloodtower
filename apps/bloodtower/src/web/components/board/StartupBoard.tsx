@@ -859,7 +859,10 @@ const setupStepId = (view: BoardView): string | undefined => {
   return promptId ? promptId.slice("continue-setup-".length) : undefined;
 };
 
-/** Done for tonight, confirmed: the landing painting alone. No dialog, no control (DEC-713, SCR-002). */
+/**
+ * Done for tonight, confirmed: the landing painting and a good night, then the landing itself
+ * (`FAREWELL_MS`). No dialog, no control (DEC-713, SCR-002).
+ */
 function SessionOverBoard({ view }: { view: BoardView }) {
   return (
     <main
@@ -873,8 +876,10 @@ function SessionOverBoard({ view }: { view: BoardView }) {
       data-volume={view.gear?.volume ?? undefined}
     >
       <BoardBackdrop towerConnected={Boolean(view.gear?.towerConnected)} />
-      {/* @bt-visual-ignore: the gear panel is an overlay on any look; its panel is in meta */}
-      {view.gear ? <GearBoardPanel gear={view.gear} /> : null}
+      <div className="bt-farewell" data-farewell="">
+        <p className="bt-farewell-title">Until the next night</p>
+        <p className="bt-farewell-line">The light in the window stays lit.</p>
+      </div>
     </main>
   );
 }

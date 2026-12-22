@@ -10,10 +10,15 @@ import { useEffect, useRef, useState } from "react";
 import { AUDIO_START_REFUSED, bindStoryBoardAudioErrors } from "../../lib/audio/audioError.ts";
 import { audioPackId, isVisualMoment, pickLayers } from "../../lib/audio/layers.ts";
 import { type PackedLine, playOnView, type SeenPlay } from "../../lib/audio/packedLine.ts";
-import { useStoryAudio } from "../../lib/audio/storyAudio.tsx";
+import { useLeaveBoard, useStoryAudio } from "../../lib/audio/storyAudio.tsx";
 import { moodFile } from "../../lib/audio/tracks.ts";
 import { waitingStoryboard } from "../../lib/boardView";
-import { type ErrorToast, pushErrorToast, visibleErrorToasts } from "../../lib/errorToasts.ts";
+import {
+  type ErrorToast,
+  nightEndToasts,
+  pushErrorToast,
+  visibleErrorToasts,
+} from "../../lib/errorToasts.ts";
 import {
   pageLogContext,
   reconnectLog,
@@ -28,6 +33,11 @@ import { PackedLineScene } from "./PackedLineScene.tsx";
 import { StageLayer } from "./StageLayer.tsx";
 import { StoryToasts } from "./StoryToasts.tsx";
 
+/** How long the TV says good night before the landing comes back (#1189). */
+export const FAREWELL_MS = 9_000;
+/** A blink of the network is not worth a word on the TV. */
+const LOST_AFTER_MS = 2_500;
+
 /** The story board for a live session. Display only (protocol v2 `boardView`). */
 export function LiveBoard() {
   const audio = useStoryAudio();
@@ -36,6 +46,12 @@ export function LiveBoard() {
   const [notice, setNotice] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ErrorToast[]>([]);
   const [debug, setDebug] = useState(false);
+  const [live, setLive] = useState(true);
+  const [lost, setLost] = useState(false);
+  const leaveBoard = useLeaveBoard();
+  const leaveRef = useRef(leaveBoard);
+  leaveRef.current = leaveBoard;
+  const over = state.screen === "session-over";
   const client = useRef<SessionClient | null>(null);
   const screen = useRef<ViewScreen>(state.screen);
   // The demo's packed line (A1-8b-2): played only when this page sees a new play start.
@@ -78,7 +94,12 @@ export function LiveBoard() {
     const session = openSession({
       url: sessionUrl(window.location, process.env.NEXT_PUBLIC_WS_URL),
       hello: storyboardHello(),
-      onLive: () => undefined,
+      onLive: (next) => {
+        setLive(next);
+        // The night is over: the landing opens the next one, with a new socket. Coming back by
+        // itself would start it in the middle of the good night.
+        if (!next && screen.current === "session-over") session.close();
+      },
       onWelcome: () => undefined,
       onReconnect: () => {
         void reportPageLog({ ...reconnectLog(), source: "board" });
@@ -120,6 +141,24 @@ export function LiveBoard() {
   }, []);
 
   useEffect(() => {
+    if (!over) return;
+    // Whatever was still playing or showing belongs to the night that ended.
+    setPackedLine(null);
+    setToasts((current) => nightEndToasts(current, Date.now()));
+    const timer = setTimeout(() => leaveRef.current(), FAREWELL_MS);
+    return () => clearTimeout(timer);
+  }, [over]);
+
+  useEffect(() => {
+    if (live || over) {
+      setLost(false);
+      return;
+    }
+    const timer = setTimeout(() => setLost(true), LOST_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [live, over]);
+
+  useEffect(() => {
     if (toasts.length === 0) return;
     const delay = Math.max(0, Math.min(...toasts.map((toast) => toast.until - Date.now())));
     const timer = setTimeout(() => {
@@ -130,11 +169,16 @@ export function LiveBoard() {
 
   return (
     <>
-      <StageLayer stage={state.stage ?? null} muted={voice === 0} />
+      <StageLayer stage={over ? null : (state.stage ?? null)} muted={voice === 0} />
       <StoryToasts toasts={toasts} />
       {notice ? (
         <p className="bt-board-notice" role="status">
           {notice}
+        </p>
+      ) : null}
+      {lost ? (
+        <p className="bt-board-notice" role="status" data-server-lost="">
+          The game’s server is out of reach. This board comes back by itself.
         </p>
       ) : null}
       <CoreStoryBoard

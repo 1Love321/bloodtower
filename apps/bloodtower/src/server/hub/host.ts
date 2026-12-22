@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage } from "node:http";
 import { dirname } from "node:path";
 import {
+  BEAT_MS,
   boardViewMessageSchema,
   CLIENT_MESSAGE_TYPES,
   type ClientMessage,
@@ -20,6 +21,7 @@ import {
 import { type RawData, WebSocket, WebSocketServer } from "ws";
 import { loadStoryCatalog } from "../core/loadStories.ts";
 import { type CoreSession, createCoreSession } from "../core/session.ts";
+import { lastNightEnded } from "../core/shellContinue.ts";
 import { openDatabase } from "../db/client.ts";
 import { createSessionStore, type StoredRun } from "../db/store.ts";
 import { storedRunFromEventLog } from "../events/rebuildRun.ts";
@@ -157,14 +159,13 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
     );
   };
   let lastScreen: string | null = null;
-  let engineReady = false;
   const joinCode =
     options.joinCode ?? String(randomBytes(3).readUIntBE(0, 3) % 1_000_000).padStart(6, "0");
   const clock = options.clock ?? systemClock();
   const opened = openDatabase(options.databasePath);
   const store = createSessionStore(opened.db);
-  const sessionId = `session-${randomBytes(8).toString("hex")}`;
-  log.setSession(sessionId);
+  /** The night under way. A new one gets its own id, seed and engine (#1195). */
+  let sessionId = "";
   const devOrigins = options.devOrigins ?? [];
   const allowDevPrivateOrigins = devOrigins.length > 0;
   const joinPagePort = options.joinPagePort;
@@ -173,22 +174,13 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
   const lanHost = options.lanHost ?? (() => joinHost(options.host));
   const sleep =
     options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-  const seed = options.seed ?? randomBytes(8).toString("hex");
   const playableStory = catalog.stories.find((story) => story.card.playable) ?? catalog.stories[0];
   const packId = playableStory?.card.id ?? "test";
   const packVersion = packId === "test" ? "0.1.0" : "0.0.0";
-  store.saveRoster({
-    sessionId,
-    packId,
-    packVersion,
-    startedWall: clock.wall(),
-    joinCode,
-    devices: [],
-    holdings: [],
-  });
   let broadcastImpl: () => void = () => undefined;
   let sendDeviceViewImpl: (deviceId: string) => void = () => undefined;
   let engine: CoreSession;
+  let engineReady = false;
   const persistRoster = () => {
     const current = engine.state();
     const roster = engine.roster();
@@ -209,74 +201,6 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
       ),
     });
   };
-  try {
-    engine = createCoreSession({
-      sessionId,
-      seed,
-      stories: catalog.stories,
-      playContent: catalog.defaultPlay,
-      packs: () => catalog.packs,
-      packVersion,
-      store: eventStore,
-      graceMs: options.graceMs,
-      waitTimer: options.waitTimer,
-      allowTestSeed: options.allowTestSeed === true,
-      onDeviceError: (deviceId, code, message) => {
-        // The error is already in the log, so the board has its toast. This one is for the
-        // iPad that pressed: it shows the message and its code. It is not logged a second time.
-        const payload = errorPayloadSchema.parse({ code, message });
-        for (const socket of deviceSockets.get(deviceId) ?? []) {
-          send(socket, { v: PROTOCOL_VERSION, type: "error", payload });
-        }
-      },
-      tower,
-      clock,
-      log,
-      onChange: () => {
-        // `engine` is still unset while the session builds; the first rescan waits for it.
-        const screen = engineReady ? engine.state().screen : null;
-        const entered = screen === "pick-story" && lastScreen !== "pick-story";
-        lastScreen = screen;
-        if (entered) rescanPacks();
-        broadcastImpl();
-        persistRoster();
-      },
-      onDeviceAck: (deviceId) => {
-        sendDeviceViewImpl(deviceId);
-      },
-    });
-    engineReady = true;
-    engine.restoreDevices(store.listDevices());
-  } catch (error) {
-    opened.close();
-    throw error;
-  }
-  const autosaveRow = eventStore.getAutosave();
-  await engine.whenIdle();
-  if (autosaveRow && autosaveRow.format !== AUTOSAVE_FORMAT) {
-    // Q-C3-07: a save from before the current format is dropped, not migrated. The row stays in
-    // the DB, ignored: it is not offered as Continue and play starts fresh. A New game's first
-    // autosave replaces it. Format 2 is a C3 save, written under the C3 tuning switches.
-    const era = autosaveRow.format === 2 ? "pre-C4" : "pre-C3";
-    log.warn(
-      "save-skipped",
-      `save skipped: ${era} format ${autosaveRow.format ?? "none"} (pack ${autosaveRow.packId})`,
-    );
-  } else if (autosaveRow) {
-    if (autosaveRow.sessionId !== sessionId) {
-      eventStore.replaceAutosave({ ...autosaveRow, sessionId });
-    }
-    const checkpoint = eventStore.lastCheckpoint(autosaveRow.gameId);
-    await engine.whenIdle();
-    engine.rememberAutosave({
-      gameId: autosaveRow.gameId,
-      packId: autosaveRow.packId,
-      day: checkpoint?.day ?? 1,
-    });
-    engine.syncTowerSnapshot();
-  }
-  await engine.resumeSession();
-
   const clients = new Map<WebSocket, ClientState>();
   const deviceSockets = new Map<string, Set<WebSocket>>();
   const deviceSeq = new Map<string, number>();
@@ -316,6 +240,139 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
       ...(correlationId ? { correlationId } : {}),
       payload,
     });
+  };
+
+  /** Counts the Story boards open on the TV. The join waits for one (#1195). */
+  let storyBoards = 0;
+
+  const lastNightOver = (): boolean => {
+    try {
+      return lastNightEnded(eventStore);
+    } catch (error: unknown) {
+      const detail = error instanceof Error ? error.message : String(error);
+      log.error("session-resume", `The last night could not be read: ${detail}`);
+      return false;
+    }
+  };
+
+  /**
+   * Starts a night: a fresh session at the join, with the saved game to continue. After a crash it
+   * goes back to where the table was; after a night that was ended nothing of it is kept.
+   */
+  const startNight = async () => {
+    sessionId = `session-${randomBytes(8).toString("hex")}`;
+    log.setSession(sessionId);
+    lastScreen = null;
+    engineReady = false;
+    store.saveRoster({
+      sessionId,
+      packId,
+      packVersion,
+      startedWall: clock.wall(),
+      joinCode,
+      devices: [],
+      holdings: [],
+    });
+    const night: CoreSession = createCoreSession({
+      sessionId,
+      seed: options.seed ?? randomBytes(8).toString("hex"),
+      stories: catalog.stories,
+      playContent: catalog.defaultPlay,
+      packs: () => catalog.packs,
+      packVersion,
+      store: eventStore,
+      graceMs: options.graceMs,
+      waitTimer: options.waitTimer,
+      allowTestSeed: options.allowTestSeed === true,
+      onDeviceError: (deviceId, code, message) => {
+        // The error is already in the log, so the board has its toast. This one is for the
+        // iPad that pressed: it shows the message and its code. It is not logged a second time.
+        const payload = errorPayloadSchema.parse({ code, message });
+        for (const socket of deviceSockets.get(deviceId) ?? []) {
+          send(socket, { v: PROTOCOL_VERSION, type: "error", payload });
+        }
+      },
+      tower,
+      clock,
+      log,
+      onChange: () => {
+        // `engine` is still the last night's, or unset, while this one builds; the first rescan
+        // waits for it. A night that is over says nothing more.
+        if (engineReady && engine !== night) return;
+        const screen = engineReady ? engine.state().screen : null;
+        const entered = screen === "pick-story" && lastScreen !== "pick-story";
+        lastScreen = screen;
+        if (entered) rescanPacks();
+        if (!engineReady) return;
+        broadcastImpl();
+        persistRoster();
+      },
+      onDeviceAck: (deviceId) => {
+        if (engine === night) sendDeviceViewImpl(deviceId);
+      },
+    });
+    engine = night;
+    engineReady = true;
+    if (!lastNightOver()) engine.restoreDevices(store.listDevices());
+    if (storyBoards === 0) engine.storyBoard(false);
+    await engine.whenIdle();
+    const autosaveRow = eventStore.getAutosave();
+    if (autosaveRow && autosaveRow.format !== AUTOSAVE_FORMAT) {
+      // Q-C3-07: a save from before the current format is dropped, not migrated. The row stays in
+      // the DB, ignored: it is not offered as Continue and play starts fresh. A New game's first
+      // autosave replaces it. Format 2 is a C3 save, written under the C3 tuning switches.
+      const era = autosaveRow.format === 2 ? "pre-C4" : "pre-C3";
+      log.warn(
+        "save-skipped",
+        `save skipped: ${era} format ${autosaveRow.format ?? "none"} (pack ${autosaveRow.packId})`,
+      );
+    } else if (autosaveRow) {
+      if (autosaveRow.sessionId !== sessionId) {
+        eventStore.replaceAutosave({ ...autosaveRow, sessionId });
+      }
+      const checkpoint = eventStore.lastCheckpoint(autosaveRow.gameId);
+      engine.rememberAutosave({
+        gameId: autosaveRow.gameId,
+        packId: autosaveRow.packId,
+        day: checkpoint?.day ?? 1,
+      });
+      engine.syncTowerSnapshot();
+    }
+    await engine.resumeSession();
+  };
+
+  try {
+    await startNight();
+  } catch (error) {
+    opened.close();
+    throw error;
+  }
+
+  /**
+   * Done for tonight ended the night, and someone is back: the TV opened again, or an iPad joined
+   * with the code. The next night starts then, from the join, with nobody seated (DEC-713).
+   */
+  let turning: Promise<void> | undefined;
+  const nextNight = (): Promise<void> => {
+    turning ??= (async () => {
+      const last = engine;
+      await last.cancelDisconnects();
+      await last.endNight();
+      await last.whenIdle();
+      // An iPad still showing the last night has had its closing view. It joins again to play.
+      for (const [socket, client] of clients) {
+        if (client.role !== "device") continue;
+        // A press still on its way over a closing socket belongs to nobody in the new night.
+        clients.set(socket, { role: "pending" });
+        socket.close();
+      }
+      deviceSockets.clear();
+      await startNight();
+      log.info("night-start", "A new night started at the join.");
+    })().finally(() => {
+      turning = undefined;
+    });
+    return turning;
   };
 
   const toastMessage = (text: string): string => {
@@ -466,6 +523,13 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
   const watchMs = options.towerWatchMs ?? 200;
   const timer = watchMs > 0 ? setInterval(syncTower, watchMs) : undefined;
   if (timer) timer.unref?.();
+  const beats = setInterval(() => {
+    for (const [socket, client] of clients) {
+      if (client.role !== "pending")
+        send(socket, { v: PROTOCOL_VERSION, type: "beat", payload: {} });
+    }
+  }, BEAT_MS);
+  beats.unref?.();
 
   const attachDevice = (socket: WebSocket, deviceId: string) => {
     const set = deviceSockets.get(deviceId) ?? new Set<WebSocket>();
@@ -506,6 +570,8 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
       ...(input.correlationId ? { correlationId: input.correlationId } : {}),
       payload,
     });
+    // The page times the host's silence from the first beat, so it gets one at once.
+    send(socket, { v: PROTOCOL_VERSION, type: "beat", payload: {} });
   };
 
   const channelsFor = (deviceId: string) => engine.channelsFor(deviceId);
@@ -516,6 +582,25 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
     const correlationId = message.id;
     if (client.role !== "pending") {
       sendError(socket, "invalid-state", "This socket has already said hello.", correlationId);
+      return;
+    }
+    const arriving = payload.role === "storyboard" || payload.joinCode === joinCode;
+    if (turning || (arriving && engine.state().sessionEnded)) {
+      nextNight()
+        .then(() => {
+          if (clients.has(socket) && !closing) onHello(socket, client, message);
+        })
+        .catch((error: unknown) => {
+          const detail = error instanceof Error ? error.message : String(error);
+          log.error("night-start", `The next night could not start: ${detail}`);
+          sendError(
+            socket,
+            "night-start-failed",
+            "The next night could not start.",
+            correlationId,
+            false,
+          );
+        });
       return;
     }
     if (payload.role === "storyboard") {
@@ -546,6 +631,8 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
       }
       boardSeq += 1;
       client.role = "storyboard";
+      storyBoards += 1;
+      if (storyBoards === 1) engine.storyBoard(true);
       sendWelcome(socket, {
         clientId: `storyboard-${boardSeq}`,
         role: "storyboard",
@@ -778,6 +865,10 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
     socket.on("close", () => {
       const current = clients.get(socket);
       clients.delete(socket);
+      if (current?.role === "storyboard") {
+        storyBoards -= 1;
+        if (storyBoards === 0 && !closing) engine.storyBoard(false);
+      }
       if (!current || closing || !current.deviceId) return;
       detachDevice(socket, current.deviceId);
     });
@@ -836,6 +927,7 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
     });
   } catch (error) {
     if (timer) clearInterval(timer);
+    clearInterval(beats);
     await new Promise<void>((resolveClose) => {
       http.close(() => resolveClose());
     });
@@ -863,13 +955,19 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
     },
     syncTower,
     applyTestSeed: (markers) => engine.applyTestSeed(markers),
-    endNight: () => engine.endNight(),
+    endNight: async () => {
+      // A night just turning over is let finish first; a failure there is logged where it began.
+      await Promise.allSettled([turning]);
+      await engine.endNight();
+    },
     close: () => {
       if (closingPromise) return closingPromise;
       closing = true;
       stopLog();
       if (timer) clearInterval(timer);
+      clearInterval(beats);
       closingPromise = (async () => {
+        await Promise.allSettled([turning]);
         try {
           for (const id of deviceSockets.keys()) engine.disconnect(id);
           deviceSockets.clear();

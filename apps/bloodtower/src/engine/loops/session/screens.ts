@@ -27,3 +27,14 @@ export const isSetupScreen = (screen: ShellScreen): screen is SetupScreen =>
   screen === "game-settings" ||
   screen === "claim-heroes" ||
   screen === "setup";
+
+/** Choosing the game: no game has started, so a lost tower pauses with nothing to quit (#1195). */
+export const CHOOSING_SCREENS = [
+  "pick-story",
+  "not-playable",
+  "game-settings",
+  "claim-heroes",
+] as const;
+
+export const isChoosing = (screen: string | undefined): boolean =>
+  CHOOSING_SCREENS.some((row) => row === screen);

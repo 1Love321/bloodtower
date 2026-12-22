@@ -1,5 +1,6 @@
 import {
   actMessageSchema,
+  BEAT_LOST_MS,
   type BoardView,
   type DeviceView,
   helloPayloadSchema,
@@ -104,6 +105,7 @@ export const openSession = (options: SessionOptions): SessionClient => {
   let joined = false;
   let attempt = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let watch: ReturnType<typeof setTimeout> | undefined;
 
   const sendRaw = (message: unknown) => {
     if (!socket || socket.readyState !== WebSocket.OPEN) return false;
@@ -114,12 +116,38 @@ export const openSession = (options: SessionOptions): SessionClient => {
   const connect = () => {
     const current = create(options.url);
     socket = current;
+    let beating = false;
+    /** The host has gone, whether the socket closed or only fell silent: wait, then try again. */
+    const lose = () => {
+      if (socket !== current) return;
+      socket = undefined;
+      clearTimeout(watch);
+      joined = false;
+      options.onLive(false);
+      if (closed) return;
+      options.onReconnect?.();
+      const delay = reconnectDelay(attempt);
+      attempt += 1;
+      timer = setTimeout(connect, delay);
+    };
+    // A sleeping Mac or a lost Wi-Fi leaves the socket open, so silence counts too. Only a host
+    // that beats is timed.
+    const heard = () => {
+      clearTimeout(watch);
+      if (!beating) return;
+      watch = setTimeout(() => {
+        lose();
+        current.close();
+      }, BEAT_LOST_MS);
+    };
     current.onopen = () => {
       attempt = 0;
       options.onLive(true);
       sendRaw({ v: PROTOCOL_VERSION, type: "hello", payload: hello });
     };
     current.onmessage = (event) => {
+      if (socket !== current) return;
+      heard();
       const failLocal = (code: "invalid-json" | "invalid-payload", message: string) => {
         const payload = { code, message };
         options.onLocalError?.(payload);
@@ -158,6 +186,11 @@ export const openSession = (options: SessionOptions): SessionClient => {
         options.onWelcome(message.data.payload);
         return;
       }
+      if (message.data.type === "beat") {
+        beating = true;
+        heard();
+        return;
+      }
       if (message.data.type === "boardView") {
         options.onBoardView(message.data.payload);
         return;
@@ -175,16 +208,7 @@ export const openSession = (options: SessionOptions): SessionClient => {
         return;
       }
     };
-    current.onclose = () => {
-      if (socket !== current) return;
-      joined = false;
-      options.onLive(false);
-      if (closed) return;
-      options.onReconnect?.();
-      const delay = reconnectDelay(attempt);
-      attempt += 1;
-      timer = setTimeout(connect, delay);
-    };
+    current.onclose = lose;
   };
 
   connect();
@@ -251,7 +275,8 @@ export const openSession = (options: SessionOptions): SessionClient => {
     },
     close: () => {
       closed = true;
-      if (timer) clearTimeout(timer);
+      clearTimeout(timer);
+      clearTimeout(watch);
       socket?.close();
     },
   };

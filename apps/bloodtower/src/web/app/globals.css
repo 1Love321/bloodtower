@@ -634,6 +634,89 @@ body {
   outline-offset: 2px;
 }
 
+/* The iPad with nothing to do on it (Standby.tsx): the landing's painting and a few words. */
+.bt-standby {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  background: #0b0806;
+}
+
+.bt-standby-art {
+  position: absolute;
+  inset: 0;
+  background: url("/landing/hero.webp") 71% top / cover no-repeat;
+  animation: bt-standby-in 1.6s ease-out both;
+}
+
+.bt-standby-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgb(11 8 6 / 94%) 6%, rgb(11 8 6 / 62%) 34%, transparent 62%);
+}
+
+.bt-standby[data-standby="lost"] .bt-standby-art {
+  filter: grayscale(0.7) brightness(0.55);
+}
+
+.bt-standby-words {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: min(100%, 44rem);
+  padding: 2rem clamp(1.75rem, 6vw, 4.5rem) clamp(2.5rem, 7vh, 5rem);
+  color: var(--bt-bone);
+  font-size: 1.4rem;
+  line-height: 1.4;
+  animation: bt-standby-in 1.6s 0.25s ease-out both;
+}
+
+.bt-standby-words p {
+  margin: 0;
+}
+
+.bt-standby-words .bt-kicker {
+  color: var(--bt-candle);
+  font-size: 1rem;
+}
+
+.bt-standby-words h1 {
+  margin: 0;
+  font-size: clamp(2.6rem, 7vw, 4rem);
+  line-height: 1.05;
+}
+
+.bt-standby-save[data-night-save="failed"] {
+  border-left: 4px solid var(--bt-blood);
+  padding-left: 0.9rem;
+}
+
+/* Over the screen the iPad was on, so the game is where it was when the server answers. */
+.bt-standby-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+}
+
+@keyframes bt-standby-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-standby-art,
+  .bt-standby-words {
+    animation: none;
+  }
+}
+
 /* Pressed (about 100 ms): one tone darker, soft inner shadow. */
 .bt-medallion:active:not(:disabled) [data-medallion] {
   background-color: var(--bt-parchment-dark);

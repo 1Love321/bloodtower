@@ -254,4 +254,11 @@ export const readSessionResume = (store: EventStore): ShellState | null => {
   return saved;
 };
 
+/** The last night was ended on purpose, so nothing of it is seated again: not even its iPads (#1195). */
+export const lastNightEnded = (store: EventStore): boolean => {
+  const row = store.latestCheckpoint();
+  if (!row) return false;
+  return (JSON.parse(row.stateJson) as { sessionEnded?: unknown }).sessionEnded === true;
+};
+
 export const shellEngineVersion = () => SHELL_ENGINE_VERSION;
