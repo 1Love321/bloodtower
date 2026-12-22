@@ -157,3 +157,34 @@ Bloodtower reads the same variable: its packs folder is `PACKS_DIR` > `.wt.json`
 | `lib/server/` | Node-only: config, pack loading, writes with the read-only base guard, the compiler call, compile on save, studio actions, approve, drop-in drafts, the AI and GameArt clients |
 
 Client components import only the root of `@dark-tower/pack-core` and pure `lib/` modules; the compiler and studio subpaths are imported in `lib/server/` only.
+
+## Working with T3 and image candidates
+
+From the repository root on the machine running ArtDesign, T3 can run
+`node scripts/artdesign/link.mts THREAD_ID PACK_ID ROW_KEY` with the originating
+conversation ID and exact row key (for example `assets:bd.dawn`). The optional fourth
+argument is the local origin, defaulting to `http://localhost:4799`. Use the same
+home and BLOODTOWER_HOME as the server. Share the resulting one-use link only in
+that conversation. It expires in five minutes. Its secret stays in the fragment
+and is removed when ArtDesign opens. A fresh link is needed after expiry or reuse.
+
+The top bar shows the start of the conversation ID (hover for the full ID).
+Opening a link does not pin anything. Refresh keeps this tab connected for up
+to eight hours. Disconnect revokes the session. Closing the tab drops its local
+reference. Ordinary pack and row links still work without pairing.
+
+Open **Image candidates** in an image or portrait inspector. Import a PNG,
+JPEG or WebP (16 MiB and 32 megapixels maximum). Each import gets its own
+ID even if names repeat. Candidates and connections live in
+`$BLOODTOWER_HOME/.artdesign` or `~/.artdesign` by default. No pack migration,
+approval or change to active artwork occurs. An import without a saved brief
+records a null revision.
+
+The image tools list reads local configuration only. Set GEMINI_API_KEY or
+OPENAI_API_KEY and the corresponding ARTDESIGN_GEMINI_MODEL or
+ARTDESIGN_OPENAI_MODEL on the server. **Check connection** requests metadata
+for only that model. Verified means the provider returned that model ID.
+It does not establish image generation rights or start generation. For a
+known estimate set ARTDESIGN_GEMINI_PRICE and ARTDESIGN_GEMINI_CURRENCY
+(or the OPENAI equivalents) to a decimal amount per image and three-letter
+currency. Update these when switching models. Missing prices display as unknown.

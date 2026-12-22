@@ -42,6 +42,7 @@ import { RowStudio } from "./RowStudio.tsx";
 import { StudioDrawer } from "./StudioDrawer.tsx";
 import { StudioPanel } from "./StudioPanel.tsx";
 import type { StudioContext } from "./studio-context.ts";
+import { Conversation, Workbench } from "./Workbench.tsx";
 
 export type PackOption = {
   id: string | null;
@@ -415,6 +416,7 @@ export function Foundry(props: Props) {
     <div className="foundry">
       <header className="topbar" inert={studioOpen}>
         <h1>Artdesign</h1>
+        <Conversation />
         <label className="field inline">
           <span>Pack</span>
           <select
@@ -800,6 +802,13 @@ export function Foundry(props: Props) {
                 }
                 onOpenRow={row.section === "beats" ? (key) => openBound(row.key, key) : undefined}
               />
+              {row.kind === "atomic" && (row.detail === "image" || row.detail === "portrait") && (
+                <Workbench
+                  key={JSON.stringify([props.packId, row.key])}
+                  pack={props.packId}
+                  row={row.key}
+                />
+              )}
               <RowStudio
                 key={`studio:${row.key}:${JSON.stringify(row.value)}`}
                 ctx={studio}
