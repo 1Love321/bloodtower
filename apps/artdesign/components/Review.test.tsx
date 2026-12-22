@@ -49,7 +49,7 @@ function openOnly(id: string) {
 }
 
 for (const key of ["ArrowLeft", "ArrowRight"]) {
-  it.fails(`keeps the only audio draft ready on ${key}`, () => {
+  it(`keeps the only audio draft ready on ${key}`, () => {
     const { dialog, approve, container } = openOnly("hall-voice");
     fireEvent.canPlay(container.querySelector("audio") as HTMLAudioElement);
     expect(approve.disabled).toBe(false);
@@ -57,7 +57,7 @@ for (const key of ["ArrowLeft", "ArrowRight"]) {
     expect(approve.disabled).toBe(false);
   });
 
-  it.fails(`keeps the only draft's rejection visible on ${key}`, async () => {
+  it(`keeps the only draft's rejection visible on ${key}`, async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     vi.stubGlobal(
       "fetch",
