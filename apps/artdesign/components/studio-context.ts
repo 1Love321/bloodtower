@@ -6,6 +6,7 @@ import type { Mode, Row } from "../lib/rows.ts";
 import { call, type Notice } from "./api.ts";
 
 export type StudioContext = {
+  revisions?: Record<string, string> | undefined;
   packId: string;
   mode: Mode;
   busy: boolean;

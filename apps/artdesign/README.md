@@ -8,6 +8,18 @@ pnpm --dir apps/artdesign build && pnpm --dir apps/artdesign start
 pnpm --dir apps/artdesign test
 ```
 
+## Solo workspace
+
+Open a pack to see **Needs review**, **Browse all assets** and, after the first selection, **Resume**. The browser remembers one row per pack. A link with `?pack=base&row=assets:board.lantern` opens that item directly. Search stays visible. Open **Filters** for grouping, origin and status.
+
+**Preview updated** means a local development compile succeeded. **Release** returns to the latest local release check. **Check again** reads the saved pack and its base using the compiler’s release rules without copying media or writing a manifest. Blockers are grouped by owning pack. A successful check describes the saved files at that time. Pack history compares HEAD with the last fetched origin/main. It cannot see newer remote commits or tell whether uncommitted work has shipped. Another machine sees the change only after the pack changes are published and pulled.
+
+Open a draft group or a draft blocker to review one take at a time. Inherited drafts open in the owning pack. Use Left and Right to flip between takes, change the background to inspect transparent edges, and press Escape to return. **Approve to final** confirms one take. If the file changes, reload and review it again. No review action publishes a pack.
+
+For an audition failure, **Reveal details** shows the file and browser diagnostic. **Retry** reloads that take without touching the editor. A successful start clears the audition notice.
+
+Gamefoundry stays idle during local work. Choose **Gamefoundry: Connect** for assistance and Concept Lab, or **Browse GameArt** then **Search** for references. If the catalog is offline, restart the local service and choose **Retry**. Importing a reference is a separate draft action.
+
 ## Modes
 
 - **`base`**: opens the base pack read/write. Every row edits the base pack's `pack.json`.
@@ -81,7 +93,7 @@ An `image` asset's editor has **Camera move**: 2 to 8 keyframes (`at` 0..1, the 
 
 ## GameArt
 
-**Search GameArt** in the beat, image, audio and character editors searches Gamefoundry's catalog (`GAMEFOUNDRY_URL`, `/api/art/*`) by keyword, type and tags, with picture and sound previews. **Add as draft** copies one downloaded file into the open pack as a **draft** asset (only the story in story mode), and records its catalog id, author, licences, credit line and source URL under `tags.<id>.source` in `gamefoundry.json`. A beat can bind the new asset, a character can put it in a mood slot, and the image and audio editors can add it to a pool that holds the current asset.
+**Browse GameArt** in the beat, image, audio and character editors searches Gamefoundry's catalog (`GAMEFOUNDRY_URL`, `/api/art/*`) by keyword, type and tags, with picture and sound previews. **Add as draft** copies one downloaded file into the open pack as a **draft** asset (only the story in story mode), and records its catalog id, author, licences, credit line and source URL under `tags.<id>.source` in `gamefoundry.json`. A beat can bind the new asset, a character can put it in a mood slot, and the image and audio editors can add it to a pool that holds the current asset.
 
 The browser only talks to Artdesign: previews go through `/api/gameart/media`, and the server fetches only from the Gamefoundry origin, on paths it builds itself, with redirects refused. When Gamefoundry is stopped the panel says GameArt is off, with no error.
 

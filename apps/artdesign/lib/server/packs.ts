@@ -238,6 +238,14 @@ export async function resolveMediaFile(
 ): Promise<string> {
   const summary = (await listPacks(config)).find((pack) => pack.id === packId);
   if (summary === undefined) throw new GfError("GF_PACK_UNKNOWN", `no pack "${packId}".`);
+  return resolveInside(summary, file);
+}
+
+export async function resolveInside(
+  summary: { dir: string; id?: string | undefined },
+  file: string,
+) {
+  const packId = summary.id;
   if (isAbsolute(file) || file.split(/[\\/]/).includes("..")) {
     throw new GfError("GF_MEDIA_PATH", `"${file}" is not a relative path inside ${packId}.`);
   }

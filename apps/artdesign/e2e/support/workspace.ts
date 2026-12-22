@@ -57,15 +57,8 @@ export function workspace(): Workspace {
 const RENDER_STUB = `#!/usr/bin/env node
 import { readFileSync, writeFileSync } from "node:fs";
 const request = JSON.parse(readFileSync(process.argv[2], "utf8"));
-const png = () => {
-  const buf = Buffer.alloc(33);
-  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(buf, 0);
-  buf.writeUInt32BE(13, 8);
-  buf.write("IHDR", 12, "latin1");
-  buf.writeUInt32BE(64, 16);
-  buf.writeUInt32BE(64, 20);
-  return buf;
-};
+// A decodable 64 x 64 PNG for the approval preview.
+const png = () => Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAe0lEQVR4nO3PUQkAIBTAwJfFCmaxfxVD+HEIgwW4zdrn64YLGtCCBrSgAS1oQAsa0IIGtKABLWhACxrQgga0oAEtaEALGtCCBrSgAS1oQAsa0IIGtKABLWhACxrQgga0oAEtaEALGtCCBrSgAS1oQAsa0IIGtKABLXjsAgXgoJdWVvr/AAAAAElFTkSuQmCC","base64");
 // Two seconds of silence (8 kHz, 16-bit mono): long enough to watch it lip-sync.
 const wav = () => {
   const buf = Buffer.alloc(44 + 32000);

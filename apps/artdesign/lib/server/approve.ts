@@ -8,6 +8,7 @@ import { GfError } from "../errors.ts";
 import { assetOf, editableRow, saveAsset } from "./authoring.ts";
 import type { Config } from "./config.ts";
 import { openWorkspace } from "./packs.ts";
+import { takeRevision } from "./review.ts";
 
 /** The confirmation the Approve button sends. Anything else is refused. */
 export const APPROVE_CONFIRM = "final";
@@ -21,6 +22,7 @@ export async function approveAsset(
   packId: string,
   rowKey: string,
   confirm: unknown,
+  expected?: unknown,
 ): Promise<void> {
   if (confirm !== APPROVE_CONFIRM) {
     throw new GfError(
@@ -37,6 +39,11 @@ export async function approveAsset(
   if (asset.status !== "draft") {
     throw new GfError("GF_NOT_EDITABLE", `${row.id} is not a draft.`);
   }
+  if (!expected || (await takeRevision(ws, asset.file)) !== expected)
+    throw new GfError(
+      "GF_APPROVE_CONFIRM",
+      "This take changed. Reload and review it again before approval.",
+    );
   asset.status = "final";
   // A redo note belongs to the take that was rejected; the approved take has none.
   delete asset.redo;

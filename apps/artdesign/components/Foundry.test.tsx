@@ -105,10 +105,10 @@ describe("Foundry shell", () => {
     expect(selectedView()).toBe("All Assets");
   });
 
-  it("keeps an empty stage and inspector until something is selected", () => {
+  it("offers review and browse before selecting an item", () => {
     shell();
-    expect(screen.getByRole("main", { name: "Center Stage" }).textContent).toMatch(/Select/);
-    expect(screen.getByRole("region", { name: "Inspector" }).textContent).toMatch(/Nothing/);
+    expect(screen.getByRole("main", { name: "Center Stage" }).textContent).toMatch(/Needs review/);
+    expect(screen.getByRole("region", { name: "Inspector" }).textContent).toMatch(/Release check/);
   });
 
   it("says what the pack is missing and opens the Studio drawer from it", async () => {
@@ -139,6 +139,7 @@ describe("Foundry shell", () => {
   it("shows quiet Gamefoundry and compile status in the top bar", async () => {
     shell();
     const bar = within(screen.getByRole("banner"));
+    fireEvent.click(bar.getByText("Gamefoundry: Connect"));
     expect(await bar.findByText("Gamefoundry: off")).toBeTruthy();
     expect(bar.getByText("Compile on save: on")).toBeTruthy();
   });
@@ -156,9 +157,11 @@ const api = (routes: Record<string, () => Response>) =>
     ),
   );
 
-const pill = () => within(screen.getByRole("banner")).getByText(/^Compile(:| on save)/).textContent;
+const pill = () =>
+  within(screen.getByRole("banner")).getByText(/^(Compile(:| on save)|Preview updated)/)
+    .textContent;
 const clickCompile = () => fireEvent.click(screen.getByRole("button", { name: "Compile" }));
-const compiled = () => vi.waitFor(() => expect(pill()).toBe("Compile: compiled"));
+const compiled = () => vi.waitFor(() => expect(pill()).toBe("Preview updated"));
 
 describe("Foundry compile status", () => {
   it("drops the last pack's result when the pack changes", async () => {
@@ -204,4 +207,15 @@ describe("Foundry compile status", () => {
     await vi.waitFor(() => expect(pill()).toBe("Compile: did not run (GF_COMPILE)"));
     expect(screen.queryByRole("region", { name: "Compile report" })).toBeNull();
   });
+});
+
+it("resumes only existing rows from this pack without contacting Gamefoundry", async () => {
+  localStorage.setItem("artdesign.resume.base", "assets:foe.troll");
+  const { rerender } = shell();
+  expect(await screen.findByText(/Resume · foe.troll/)).toBeTruthy();
+  localStorage.setItem("artdesign.resume.other", "assets:removed");
+  rerender(foundry({ packId: "other" }));
+  expect(screen.queryByText(/Resume ·/)).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+  localStorage.clear();
 });

@@ -153,7 +153,7 @@ const boxAt = (element: HTMLElement) => {
 
 describe("row → focus editor", () => {
   it("opens the tailored editor, on the Center Stage, for each kind of row", () => {
-    // The AI and GameArt status checks on mount: neither is running.
+    // Local editing also works with the helper offline.
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -743,6 +743,9 @@ describe("partial saves and editors opened in place", () => {
     fireEvent.click(within(nested).getByRole("button", { name: "Delete" }));
     expect(screen.getByRole("alert").textContent).toContain("Save or discard sage first");
     expect(saveButton().disabled).toBe(true);
+    vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    fireEvent.click(within(nested).getByRole("button", { name: "← Back to sage" }));
+    expect(screen.getByRole("region", { name: "Editing space.arrive" })).toBeTruthy();
     // Back on the character, its edit is still there to save.
     fireEvent.click(within(nested).getByRole("button", { name: "← Back to sage" }));
     expect(saveButton().disabled).toBe(false);
@@ -915,14 +918,48 @@ describe("Browse GameArt", () => {
   const posted = (fetchMock: ReturnType<typeof gameart>) =>
     JSON.parse(String(fetchMock.mock.calls.find((c) => c[1]?.method === "POST")?.[1]?.body));
 
-  it("is hidden, without an error, when Gamefoundry is not running", async () => {
+  it("only contacts Gamefoundry on request and offers retry offline", async () => {
     gameart({ available: false, reason: "Gamefoundry is not answering" });
     const { ctx } = setup("base", "assets:hall-voice");
-    expect(await screen.findByText("GameArt is off: Gamefoundry is not running.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Browse GameArt" })).toBeNull();
+    fireEvent.click(screen.getByText("Browse GameArt"));
+    fireEvent.click(screen.getByText("Search"));
+    const retry = await screen.findByText("Retry");
+    const reconnected = gameart(found("hall.ogg"));
+    fireEvent.click(retry);
+    expect(await screen.findByText("Stone Hall!")).toBeTruthy();
+    expect(reconnected.mock.calls.some((c) => c[1]?.method === "POST")).toBe(false);
     expect(ctx.notify).not.toHaveBeenCalled();
   });
 
+  it("ignores late search results after switching assets", async () => {
+    let resolveSearch!: (answer: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      resolveSearch = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => pending),
+    );
+    const { ctx } = setup("base", "assets:hall-voice");
+    await search();
+    cleanup();
+    gameart({
+      ...found("new.png"),
+      items: [{ ...found("new.png").items[0], title: "New result" }],
+    });
+    setup("base", "assets:sage-portrait");
+    openTab("Media & Takes");
+    await search();
+    expect(await screen.findByText("New result")).toBeTruthy();
+    await act(async () =>
+      resolveSearch(
+        Response.json({ error: { code: "GF_NETWORK", message: "old request" } }, { status: 503 }),
+      ),
+    );
+    expect(ctx.notify).not.toHaveBeenCalled();
+    expect(screen.getByText("New result")).toBeTruthy();
+    expect(screen.queryByText("Stone Hall!")).toBeNull();
+  });
   it("previews a result, adds it as a draft and puts it in the binding form", async () => {
     const fetchMock = gameart(found("hall.png"));
     const { ctx } = setup("story", "beats:space.arrive");

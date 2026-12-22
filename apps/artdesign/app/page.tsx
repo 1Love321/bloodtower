@@ -2,6 +2,7 @@ import { Foundry, type PackOption } from "../components/Foundry.tsx";
 import { ERROR_CODES, errorText, GfError } from "../lib/errors.ts";
 import { loadConfig } from "../lib/server/config.ts";
 import { listPacks, openWorkspace, type PackSummary } from "../lib/server/packs.ts";
+import { releaseSnapshot } from "../lib/server/review.ts";
 
 // Packs change on disk while the app runs: read them on every request.
 export const dynamic = "force-dynamic";
@@ -28,6 +29,10 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
     const ws = await openWorkspace(config, one(params.pack));
     return (
       <Foundry
+        key={JSON.stringify([one(params.row), one(params.review)])}
+        snapshot={await releaseSnapshot(ws)}
+        reviewKey={one(params.review)}
+        returnPack={one(params.back)}
         packs={packs.map(optionOf)}
         mode={ws.mode}
         packId={ws.active.id}

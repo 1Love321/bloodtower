@@ -39,6 +39,7 @@ test("grouping the list keeps the thumbnail and status columns narrow", async ({
   await page.goto(`/?pack=${BASE_ID}`);
   await page.getByRole("tab", { name: "All Assets" }).click();
   const list = page.getByRole("table", { name: "All Assets" });
+  await page.locator(".filter-options summary").click();
   await page.getByLabel("Group").selectOption("status");
   await expect(list.locator("tr.group").first()).toBeVisible();
   const cells = list.locator("tbody tr:not(.group)").first().locator("td");

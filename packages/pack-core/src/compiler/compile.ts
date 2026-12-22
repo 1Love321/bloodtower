@@ -26,12 +26,13 @@ export interface CompileOptions {
   baseDir?: string | undefined;
   /** The compiled pack goes to `<outDir>/<pack id>/`. */
   outDir: string;
+  checkOnly?: false;
   /** `release` fails on drafts and missing media; `dev` (the default) only warns. */
   mode?: CompileMode | undefined;
 }
 
 export interface CompileResult {
-  /** True when the compile had no errors and wrote the manifest. */
+  /** True when the compile had no errors and wrote the manifest (or passed checkOnly). */
   ok: boolean;
   packId?: string | undefined;
   outPath?: string | undefined;
@@ -142,14 +143,18 @@ function runtimeOf(pack: MergedPack): unknown {
  * the base pack it extends. Any error blocks the compile and leaves the output as it was;
  * warnings do not. Media is copied incrementally. Never throws for a bad pack.
  */
-export async function compilePack(options: CompileOptions): Promise<CompileResult> {
+export async function compilePack(
+  options: CompileOptions | (Omit<CompileOptions, "outDir" | "checkOnly"> & { checkOnly: true }),
+): Promise<CompileResult> {
   const mode = options.mode ?? "dev";
   const issues: CompileIssue[] = [];
   const media: MediaSync = { copied: [], skipped: [], removed: [] };
   const finish = (packId?: string, outPath?: string): CompileResult => {
     const errors = issues.filter((item) => item.severity === "error");
     return {
-      ok: errors.length === 0 && outPath !== undefined,
+      ok:
+        errors.length === 0 &&
+        (outPath !== undefined || (options.checkOnly === true && packId !== undefined)),
       packId,
       outPath: errors.length === 0 ? outPath : undefined,
       errors,
@@ -212,6 +217,7 @@ export async function compilePack(options: CompileOptions): Promise<CompileResul
   const files = await mediaIssues(pack, dirs, mode);
   issues.push(...files.issues);
 
+  if (options.checkOnly) return finish(pack.id);
   const outPath = join(options.outDir, pack.id);
   if (!runtime.success || issues.some((item) => item.severity === "error")) {
     return finish(pack.id, outPath);

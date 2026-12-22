@@ -1,7 +1,7 @@
 // Client helpers for the API routes. Every failure becomes a Notice with its error code.
 import type { ApiError } from "../lib/errors.ts";
 
-export type Notice = { code: string; message: string };
+export type Notice = { inline?: boolean; code: string; message: string };
 
 /** Call an API route. Resolves to the JSON body, or throws a Notice with the error code. */
 export async function call<T>(url: string, method: string, body?: unknown): Promise<T> {

@@ -197,13 +197,16 @@ test("an upload becomes a new draft asset, never a final one", async ({ page }) 
   await idle(page);
 });
 
-test("GameArt is hidden while Gamefoundry is stopped, and browsable while it runs", async ({
+test("GameArt offers retry while Gamefoundry is stopped, and browsable while it runs", async ({
   page,
 }) => {
   const editor = await openRow(page, BASE_ID, "assets:bd.wild", "bd.wild");
   await openTab(editor, "Media & Takes");
-  await expect(editor).toContainText("GameArt is off: Gamefoundry is not running.");
-  await expect(editor.getByRole("button", { name: "Browse GameArt" })).toHaveCount(0);
+  await editor.getByRole("button", { name: "Browse GameArt" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("GameArt is off");
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   await page.unroute(/\/api\/gameart(\?.*)?$/);
   await gameart(page, true);

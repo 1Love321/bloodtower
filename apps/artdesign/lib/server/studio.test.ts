@@ -7,6 +7,8 @@ import { type Renderer, StudioError } from "@dark-tower/pack-core/studio";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GfError } from "../errors.ts";
 import { APPROVE_CONFIRM, approveAsset } from "./approve.ts";
+import { openWorkspace } from "./packs.ts";
+import { takeRevision } from "./review.ts";
 import {
   studioAttachGlow,
   studioGlow,
@@ -339,7 +341,21 @@ describe("approve to final (DEC-384)", () => {
   });
 
   it("approves a draft with a file when the author confirms", async () => {
-    await approveAsset(packs.config, "base", "assets:sage-mouth", APPROVE_CONFIRM);
+    packs.write("src/bloodtower-pack-base/img/sage-mouth.png", png(16, 16));
+    const ws = await openWorkspace(packs.config, "base");
+    const before = await takeRevision(ws, "img/sage-mouth.png");
+    packs.write("src/bloodtower-pack-base/img/sage-mouth.png", png(32, 32));
+    await expect(
+      approveAsset(packs.config, "base", "assets:sage-mouth", APPROVE_CONFIRM, before),
+    ).rejects.toThrow(/changed/);
+    baseUnchanged();
+    await approveAsset(
+      packs.config,
+      "base",
+      "assets:sage-mouth",
+      APPROVE_CONFIRM,
+      await takeRevision(ws, "img/sage-mouth.png"),
+    );
     expect(asset(packs.baseDir, "sage-mouth").status).toBe("final");
   });
 
@@ -362,7 +378,16 @@ describe("approve to final (DEC-384)", () => {
     ).toBe("GF_BASE_READONLY");
     baseUnchanged();
     await studioRender(packs.config, "ruined-keep", {}, fakeRenderer);
-    await approveAsset(packs.config, "ruined-keep", "assets:keep-bg", APPROVE_CONFIRM);
+    await approveAsset(
+      packs.config,
+      "ruined-keep",
+      "assets:keep-bg",
+      APPROVE_CONFIRM,
+      await takeRevision(
+        await openWorkspace(packs.config, "ruined-keep"),
+        asset(packs.storyDir, "keep-bg").file,
+      ),
+    );
     expect(asset(packs.storyDir, "keep-bg").status).toBe("final");
     baseUnchanged();
   });
