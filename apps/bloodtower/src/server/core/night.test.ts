@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { TEST_STORY } from "../../engine/loops/session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
+import { projectShellView } from "../../engine/loops/session/view.ts";
 import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import { openDatabase } from "../db/client.ts";
 import { createSessionStore } from "../db/store.ts";
@@ -139,6 +140,18 @@ describe("the end of a night (#1195)", () => {
     expect(state.autosave).not.toBeNull();
   });
 
+  it("a press that lands while the night is ending does not start it again", async () => {
+    const { boot } = table();
+    const first = await boot();
+    const seat = await nightOne(first.session);
+    const ending = first.session.endNight();
+    const walk = first.session.state().offered.find((row) => row.open && row.actionId === "walk");
+    if (!walk) throw new Error("no walk offered");
+    await seat.act(walk.promptId, "walk");
+    await ending;
+    expect((await boot()).resumed).toBe(false);
+  });
+
   it("a crash carries on where the table was", async () => {
     const { boot } = table();
     const first = await boot();
@@ -198,6 +211,18 @@ describe("the end of a night (#1195)", () => {
       await again.act("continue-saved-game", "continue");
       expect(second.session.state().openingIndex).toBe(0);
       expect(second.session.state().play).toBeNull();
+      // This iPad is new to the game, so the table picks its party again, then the story runs on.
+      const paused = projectShellView(second.session.state());
+      expect(paused.screen).toBe("pause");
+      expect(paused.heroes.map((hero) => hero.id)).toEqual(expect.arrayContaining(HEROES));
+      expect(paused.levels.at(-1)?.shows).toBe("0 of 4 picked");
+      for (const heroId of HEROES) await again.act("hero-hold", "take", { heroId });
+      expect(second.session.state().screen).toBe("play");
+      await again.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
+      const day = second.session.state();
+      expect(day.play?.dayNumber).toBe(1);
+      expect(day.play?.groups.flatMap((group) => group.heroIds)).toEqual(HEROES);
+      expect(day.offered.some((row) => row.open && row.promptId.endsWith("-roll-done"))).toBe(true);
     }
   });
 });

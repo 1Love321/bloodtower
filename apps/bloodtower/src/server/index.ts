@@ -95,8 +95,17 @@ console.log(
   `${towerLine} It plays only the volume test's sound, after a press, and sends no lights.`,
 );
 
+/** One Ctrl-C can arrive twice, from the terminal and from pnpm. A later one means "stop now". */
+const REPEAT_SIGNAL_MS = 2000;
+let stoppingSince: number | null = null;
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, () => {
+  process.on(signal, () => {
+    if (stoppingSince !== null) {
+      if (performance.now() - stoppingSince < REPEAT_SIGNAL_MS) return;
+      log.error("host-close", "Stopped again before the host had closed, so it was cut short.");
+      process.exit(1);
+    }
+    stoppingSince = performance.now();
     // Ctrl-C ends the night: the next start is a new one. Any other end resumes (#1195).
     (signal === "SIGINT" ? server.endNight() : Promise.resolve())
       .catch((error: unknown) => {

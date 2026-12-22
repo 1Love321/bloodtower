@@ -336,12 +336,8 @@ export const pauseIfNeeded = (state: ShellState): void => {
 
 /** After the opening moved: its save, and, once it is over, the play state built from the picks. */
 const afterOpening = (next: ShellState, beforeOpening: number): void => {
-  if (
-    openingFinishedIndex(next.openingIndex) &&
-    !next.play &&
-    next.playContent &&
-    !next.resumedFromAutosave
-  ) {
+  // A game continued from inside its opening has no table yet either: it is built here the same way.
+  if (openingFinishedIndex(next.openingIndex) && !next.play && next.playContent) {
     const story = next.stories.find((entry) => entry.card.id === next.boundStoryId);
     const seated = (story?.heroes ?? [])
       .map((hero) => hero.id)
@@ -476,6 +472,16 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
     if (!story?.heroes.some((hero) => hero.id === e.heroId)) {
       return withEffects(state, effects);
     }
+    // A pick changes while the party is chosen or picked again. A press that arrives after that must
+    // not empty a seat or change who plays.
+    const choosing = next.screen === "claim-heroes";
+    const pickingAgain = next.stage === "paused" && next.pause?.cause === "disconnect";
+    if (
+      (e.action === "swap" && !choosing) ||
+      (e.action === "release" && !choosing && !pickingAgain)
+    ) {
+      return withEffects(state, effects);
+    }
     // An iPad with one hero changes its mind when the party is full: one press, one hero for another.
     const mine = Object.keys(next.holdings).filter((id) => next.holdings[id] === e.deviceId);
     if (e.action === "swap" && mine.length === 1 && next.holdings[e.heroId] == null) {
@@ -488,8 +494,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       // The disconnect pause picks for the seated party only: an unseated hero is not offered
       // there and a hold on one is refused (CU/16 EV-04).
       if (
-        next.stage === "paused" &&
-        next.pause?.cause === "disconnect" &&
+        pickingAgain &&
         next.play &&
         !next.play.groups.some((group) => group.heroIds.includes(e.heroId))
       ) {
@@ -501,7 +506,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
         next.holdings[e.heroId] = null;
       }
     }
-    if (next.stage === "paused" && next.pause?.cause === "disconnect" && allHeroesHeld(next)) {
+    if (pickingAgain && allHeroesHeld(next)) {
       next.pause = null;
       next.stage = "playing";
       next.screen = next.pieceCheck ? "piece-check" : "play";

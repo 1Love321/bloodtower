@@ -148,6 +148,8 @@ export function TitleScreen() {
 
   const duckRef = useRef(audio.duck);
   duckRef.current = audio.duck;
+  // Leaving the page with the intro open still gives the sound back to the board.
+  useEffect(() => () => duckRef.current(1), []);
   const closeIntro = useCallback(() => {
     videoRef.current?.pause();
     duckRef.current(1);

@@ -938,6 +938,10 @@ describe("the opening plays by itself (#1186)", () => {
       deviceId: "ipad-1",
     }).state;
     expect(state.screen).toBe("pause");
+    // The iPads get the whole party to pick from, and the count, before anyone is seated.
+    const paused = projectShellView(state);
+    expect(paused.heroes.map((hero) => hero.id)).toEqual(TEST_STORY.heroes.map((hero) => hero.id));
+    expect(paused.levels.at(-1)?.shows).toBe("3 of 4 picked");
     // The clock cannot move the story while the table waits for its player.
     expect(stepShell(state, openingEnds("grey-stair.02")).state.openingIndex).toBe(1);
     state = runPresses(state, [
@@ -1017,6 +1021,29 @@ describe("the party the setup chose (#1182)", () => {
       swap("ipad-1", "hero-b"),
     ]);
     expect(held(state)).toEqual([["hero-a", "ipad-0"]]);
+  });
+
+  it("a late change after the party is settled empties no seat and swaps no hero", () => {
+    let state = runPresses(claiming("n-1", "ipad-0"), [
+      takeHero("ipad-0", "hero-a"),
+      press("ipad-0", "continue-claim-heroes", "continue"),
+    ]);
+    const late = () =>
+      runPresses(state, [
+        swap("ipad-0", "hero-b"),
+        { kind: "hero-hold", v: 1, deviceId: "ipad-0", heroId: "hero-a", action: "release" },
+      ]);
+    expect(state.screen).toBe("setup");
+    expect(held(late())).toEqual([["hero-a", "ipad-0"]]);
+    for (const step of state.setupSteps) {
+      if (step.id === "starting-purse")
+        state = runPresses(state, [press("ipad-0", `spin-setup-${step.id}`, "spin")]);
+      state = runPresses(state, [press("ipad-0", `continue-setup-${step.id}`, "continue")]);
+    }
+    state = stepShell(state, press("ipad-0", OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION)).state;
+    expect(state.screen).toBe("play");
+    expect(held(late())).toEqual([["hero-a", "ipad-0"]]);
+    expect(late().screen).toBe("play");
   });
 
   it("a party made smaller than its picks picks again", () => {

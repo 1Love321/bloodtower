@@ -697,7 +697,8 @@ const main = async (args: Args) => {
     // Only the process group this script started; never other dev servers (CLAUDE.md).
     if (child?.pid && child.exitCode === null) {
       try {
-        process.kill(-child.pid, "SIGTERM");
+        // Ending the playtest is a deliberate stop, so it ends the night as Ctrl-C does (#1195).
+        process.kill(-child.pid, "SIGINT");
       } catch {}
     }
   };

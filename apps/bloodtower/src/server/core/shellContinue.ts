@@ -6,7 +6,7 @@ import {
 import { goOnWithout } from "../../engine/loops/session/reconnect.ts";
 import type { ShellState } from "../../engine/loops/session/state.ts";
 import { SHELL_ENGINE_VERSION } from "../../engine/loops/session/state.ts";
-import { stepShell } from "../../engine/loops/session/stepShell.ts";
+import { refreshOffersAfterRestore, stepShell } from "../../engine/loops/session/stepShell.ts";
 import { parseHostPayload } from "../events/kinds.ts";
 import type { AppendEventInput, EventStore, GameMeta } from "../events/store.ts";
 import type { HostLogger } from "../log/hostLog.ts";
@@ -65,6 +65,23 @@ export const openingPressAsWait = (event: ShellEvent): ShellEvent =>
         cause: "timeout",
       }
     : event;
+
+/**
+ * A log from when Begin had its own screen. A save taken there now waits on the last setup step, so
+ * the Begin press that followed it reads as that step's Done.
+ */
+const oldBeginAsSetupDone = (state: ShellState, event: ShellEvent): ShellEvent => {
+  if (event.kind !== "press" || event.promptId !== "continue-begin") return event;
+  const step = state.screen === "setup" ? state.setupSteps[state.setupAt] : undefined;
+  if (!step) return event;
+  // The save still offers the Begin press that is gone.
+  refreshOffersAfterRestore(state);
+  return { ...event, promptId: `continue-setup-${step.id}` };
+};
+
+/** A logged event as this version reads it, for a log written before #1186. */
+export const readLoggedEvent = (state: ShellState, event: ShellEvent): ShellEvent =>
+  oldBeginAsSetupDone(state, openingPressAsWait(event));
 
 const applyShellEvents = (start: ShellState, events: readonly ShellEvent[]): ShellState => {
   let state = start;
@@ -151,7 +168,7 @@ const applyShellEvents = (start: ShellState, events: readonly ShellEvent[]): She
       if (state.screen === "piece-check") ensurePieceCheckOffers(state);
       continue;
     }
-    state = stepShell(state, openingPressAsWait(event)).state;
+    state = stepShell(state, readLoggedEvent(state, event)).state;
   }
   return state;
 };

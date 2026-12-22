@@ -152,7 +152,7 @@ const startGame = async (
   session: CoreSession,
   heroes: string[],
   hooks: {
-    beforeBegin?: (pad: Pad) => Promise<void>;
+    whilePicking?: (pad: Pad) => Promise<void>;
     afterBegin?: (pad: Pad) => Promise<void>;
   } = {},
 ): Promise<Pad> => {
@@ -168,12 +168,12 @@ const startGame = async (
   }
   await pad.act("continue-game-settings", "continue");
   for (const heroId of heroes) await pad.act("hero-hold", "take", { heroId });
+  await hooks.whilePicking?.(pad);
   await pad.act("continue-claim-heroes", "continue");
   for (const step of session.state().setupSteps) {
     if (step.id === "starting-purse") await pad.act(`spin-setup-${step.id}`, "spin");
     await pad.act(`continue-setup-${step.id}`, "continue");
   }
-  await hooks.beforeBegin?.(pad);
   await hooks.afterBegin?.(pad);
   await pad.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
   return pad;
@@ -234,7 +234,7 @@ const startPausedGame = async (
 ) => {
   let second: Pad | undefined;
   return startGame(session, ["hero-a", "hero-b"], {
-    beforeBegin: async (first) => {
+    whilePicking: async (first) => {
       second = await padFor(session);
       await first.act("hero-hold", "release", { heroId: "hero-b" });
       await second.act("hero-hold", "take", { heroId: "hero-b" });
@@ -564,11 +564,17 @@ describe("tap counts and active length come from the log (PT-10)", () => {
   it("EV-18: ten presses of three kinds, per day and in total; the pause is not active time", async () => {
     const { boot, store, clock } = harness();
     const session = await boot();
-    const pad = await startGame(session, HEROES.slice(0, 2));
     // A second iPad holds the second hero, so its drop pauses the game.
-    const second = await padFor(session);
-    await pad.act("hero-hold", "release", { heroId: "hero-b" });
-    await second.act("hero-hold", "take", { heroId: "hero-b" });
+    let holder: Pad | undefined;
+    const pad = await startGame(session, HEROES.slice(0, 2), {
+      whilePicking: async (first) => {
+        holder = await padFor(session);
+        await first.act("hero-hold", "release", { heroId: "hero-b" });
+        await holder.act("hero-hold", "take", { heroId: "hero-b" });
+      },
+    });
+    if (!holder) throw new Error("No second iPad.");
+    const second = holder;
     const gameId = session.state().activeGameId ?? "";
     const before = tapCounts(logged(store, gameId)).total;
 

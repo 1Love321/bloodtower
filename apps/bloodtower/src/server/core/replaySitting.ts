@@ -7,6 +7,7 @@ import type { HostLogger } from "../log/hostLog.ts";
 import type { BloodtowerTower } from "../tower/host.ts";
 import { runShellEffects } from "./effects.ts";
 import { parseShellCheckpoint } from "./shellCheckpoint.ts";
+import { readLoggedEvent } from "./shellContinue.ts";
 
 export type ReplaySittingResult = {
   skippedTowerCommands: number;
@@ -35,7 +36,7 @@ export const replaySittingLog = async (
   for (const row of rows) {
     if (row.kind !== "shell") continue;
     const { event } = parseHostPayload("shell", row.payload);
-    const result = stepShell(state, event);
+    const result = stepShell(state, readLoggedEvent(state, event));
     state = result.state;
     const suppressed: ShellEffect[] = [];
     for (const effect of result.effects) {

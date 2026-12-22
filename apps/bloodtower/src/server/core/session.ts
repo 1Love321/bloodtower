@@ -949,6 +949,9 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
   };
 
   let applyQueue: Promise<void> = Promise.resolve();
+  /** Set once the night's last record is written: nothing after it may write a newer one. */
+  let nightOver = false;
+
   const enqueue = (event: ShellEvent, deviceId: string | null, ackDeviceId?: string): void => {
     let settled = false;
     const ack: PressAck | undefined = ackDeviceId
@@ -966,7 +969,7 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
         }
       : undefined;
     applyQueue = applyQueue
-      .then(() => apply(event, deviceId, ack))
+      .then(() => (nightOver ? undefined : apply(event, deviceId, ack)))
       .catch((error: unknown) => {
         const detail = error instanceof Error ? error.message : String(error);
         options.log.error(
@@ -1517,8 +1520,13 @@ export const createCoreSession = (options: CoreSessionOptions): CoreSession => {
       if (failure) throw failure;
     },
     endNight: async () => {
-      await applyQueue;
-      if (!state.sessionEnded) writeStateCheckpoint({ ...state, sessionEnded: true });
+      const ending = applyQueue.then(() => {
+        nightOver = true;
+        if (!state.sessionEnded) writeStateCheckpoint({ ...state, sessionEnded: true });
+      });
+      // The caller gets a failure through `ending`; the queue itself stays usable.
+      applyQueue = ending.catch(() => undefined);
+      await ending;
     },
     whenIdle: async () => {
       while (true) {

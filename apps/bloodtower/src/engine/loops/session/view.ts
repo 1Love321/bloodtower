@@ -82,6 +82,7 @@ import {
 import { lastChoiceLine, packedLine, QUEST_OPENING_LINES } from "../game/boardLines.ts";
 import { activeOutcome, isOnOutcome } from "../game/loop.ts";
 import {
+  heldCount,
   onPurseStep,
   PURSE_STEP_LABEL,
   partySize,
@@ -1281,7 +1282,9 @@ const showsFor = (state: ShellState, title: string, story: ShellStory | undefine
   }
   if (state.screen === "pause" && state.pause?.cause === "tower-lost") return TOWER_LOST;
   // The disconnect pause counts the seated heroes picked, as the Pick screen does (DEC-953).
-  if (state.screen === "pause" && state.pause?.cause === "disconnect" && state.play) {
+  if (state.screen === "pause" && state.pause?.cause === "disconnect") {
+    // During the opening nobody is seated yet: the table picks its party from the roster again.
+    if (!state.play) return `${heldCount(state)} of ${partySize(state)} picked`;
     const seated = seatedHeroIds(state);
     const held = seated.filter((heroId) => state.holdings[heroId] != null).length;
     return `${held} of ${seated.length} picked`;
@@ -1684,9 +1687,12 @@ export const projectShellView = (
   const story = chosenOrBound(state);
   const screen = state.screen;
   const title = story?.card.title ?? "Story";
-  // The disconnect pause lists the seated party only (DEC-953); every other screen the roster.
+  // The disconnect pause lists the seated party only (DEC-953); every other screen the roster. So
+  // does a pause during the opening, before anyone is seated.
   const seated =
-    screen === "pause" && state.pause?.cause === "disconnect" ? seatedHeroIds(state) : null;
+    screen === "pause" && state.pause?.cause === "disconnect" && state.play
+      ? seatedHeroIds(state)
+      : null;
   const heroes = (story?.heroes ?? [])
     .filter((hero) => seated === null || seated.includes(hero.id))
     .map((hero) => ({
