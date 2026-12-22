@@ -4,8 +4,15 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { GfError } from "../errors.ts";
 
-export function workRoot() {
-  return join(/*turbopackIgnore: true*/ process.env.BLOODTOWER_HOME || homedir(), ".artdesign");
+export function workRoot(value = process.env.BLOODTOWER_HOME, home = homedir()) {
+  const dir = value?.trim() || "~";
+  const root =
+    dir === "~"
+      ? home
+      : dir.startsWith("~/")
+        ? join(/*turbopackIgnore: true*/ home, dir.slice(2))
+        : dir;
+  return join(/*turbopackIgnore: true*/ root, ".artdesign");
 }
 export const digest = (text: string) => createHash("sha256").update(text).digest("hex");
 export function checkOrigin(origin: string | null, host: string | null) {
@@ -73,7 +80,10 @@ export async function connection(
     const session = action === "pair" ? await save(root, "tab", { ...ticket, expires }) : key;
     return { session, thread: ticket.thread, expires };
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw invalid();
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      if (action === "disconnect") return null;
+      throw invalid();
+    }
     throw error;
   }
 }

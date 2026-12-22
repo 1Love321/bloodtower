@@ -64,3 +64,29 @@ export function stringField(body: Record<string, unknown>, name: string): string
 export async function saved(config: Config, packId: string): Promise<WriteResult> {
   return { ok: true, compile: await autoCompile(config, packId) };
 }
+
+/** Bound actual bytes, including multipart requests with no declared size. */
+export async function imageForm(request: Request) {
+  const limit = 17 * 1024 * 1024;
+  const invalid = () => new GfError("GF_DROP_INVALID", "Choose a valid image up to 16 MiB.");
+  if (!request.body || Number(request.headers.get("content-length")) > limit) throw invalid();
+  let size = 0;
+  const stream = request.body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        size += chunk.byteLength;
+        if (size > limit) throw invalid();
+        controller.enqueue(chunk);
+      },
+    }),
+  );
+  try {
+    return Object.fromEntries(
+      await new Response(stream, {
+        headers: { "content-type": request.headers.get("content-type") ?? "" },
+      }).formData(),
+    );
+  } catch {
+    throw invalid();
+  }
+}

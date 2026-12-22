@@ -47,6 +47,8 @@ export async function capability(
         `Model check returned HTTP ${response.status}.`,
       );
     const data = await response.json();
+    if (!data || typeof data !== "object")
+      return result("unknown", "The provider sent an unreadable response.");
     if (gemini ? data.name !== `models/${model}` : data.id !== model)
       return result("unknown", "Model could not be confirmed.");
     return result("verified", "Model connection verified.");

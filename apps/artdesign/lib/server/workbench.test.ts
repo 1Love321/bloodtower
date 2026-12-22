@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { addCandidate, candidates } from "./candidates.ts";
-import { checkOrigin, connection, createLink } from "./pair.ts";
+import { imageForm } from "./http.ts";
+import { checkOrigin, connection, createLink, workRoot } from "./pair.ts";
 import { capability, cost, requireVerified } from "./providers.ts";
 
 let root: string;
@@ -137,4 +138,34 @@ it("distinguishes timeouts from other connection errors", async () => {
     throw new DOMException("timeout", "TimeoutError");
   });
   expect(report.note).toContain("timed out");
+});
+
+it("uses the same home for tilde and blank settings", () => {
+  expect(workRoot(" ~/art ", "/home/test")).toBe("/home/test/art/.artdesign");
+  expect(workRoot("  ", "/home/test")).toBe("/home/test/.artdesign");
+});
+it("disconnects a missing tab without leaving it stuck", async () => {
+  expect(await connection(root, "disconnect", "gone", origin, "", "")).toBeNull();
+});
+it("reads multipart without content length but caps actual bytes", async () => {
+  const form = new FormData();
+  form.set("file", new Blob(["valid"]), "image.png");
+  const request = new Request(origin, { method: "POST", body: form });
+  request.headers.delete("content-length");
+  const result = await imageForm(request);
+  expect(await (result.file as File).text()).toBe("valid");
+  const large = new FormData();
+  large.set("file", new Blob([new Uint8Array(17 * 1024 * 1024)]), "huge.png");
+  await expect(imageForm(new Request(origin, { method: "POST", body: large }))).rejects.toThrow(
+    /16 MiB/,
+  );
+});
+it("reports null metadata separately from network failures", async () => {
+  const report = await capability(
+    "Gemini",
+    true,
+    { GEMINI_API_KEY: "test", ARTDESIGN_GEMINI_MODEL: "study" },
+    async () => Response.json(null),
+  );
+  expect(report.note).toContain("unreadable");
 });

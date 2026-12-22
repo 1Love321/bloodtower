@@ -174,7 +174,8 @@ export function Workbench({ pack, row }: { pack: string; row: string }) {
                   setTools((previous) =>
                     previous.map((item) => (item.tool === t.tool ? report : item)),
                   );
-                  if (report.state !== "verified") setError(`GF_AI_OFFLINE · ${report.note}`);
+                  if (report.state !== "verified")
+                    setError(message({ code: "GF_AI_OFFLINE", message: report.note }));
                 })
               }
             >
