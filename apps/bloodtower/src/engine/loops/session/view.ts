@@ -110,6 +110,16 @@ import { activeLastChoice, TOWER_ACTION, TOWER_LOOP_ID, towerLabel } from "../to
 import { towerSceneOf } from "../tower/view.ts";
 import { checkTheBoard } from "./boardCheck.ts";
 import { BOARD_SET_UP_PROMPT } from "./enter.ts";
+import {
+  FACING_LIGHT_ACTION,
+  FACING_PICK_ACTION,
+  FACING_SAME_ACTION,
+  facingAt,
+  facingLine,
+  facingPickPrompt,
+  facingStatus,
+  kingdomLabel,
+} from "./facing.ts";
 import { fixPositionRefusal } from "./gear.ts";
 import {
   canContinue,
@@ -249,6 +259,16 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
   if (actionId === "reconnect") return "Reconnect";
   if (actionId === "go-on-without") return "Go on without";
   if (actionId === "reconnect-cancel") return "Cancel";
+  if (actionId === FACING_LIGHT_ACTION) {
+    return facingAt(state)?.step === "facing-pick" ? "Light it again" : "Light one side";
+  }
+  if (actionId === FACING_SAME_ACTION && state.facing.kingdom) {
+    return `Still ${kingdomLabel(state.facing.kingdom)}`;
+  }
+  if (actionId === FACING_PICK_ACTION) {
+    const kingdom = (["N", "E", "S", "W"] as const).find((id) => facingPickPrompt(id) === promptId);
+    if (kingdom) return kingdomLabel(kingdom);
+  }
   if (promptId === "tower-connect" && actionId === "tower-connect") return "Connect Tower";
   if (actionId === "play-without-tower") return "Play without Tower";
   if (promptId === "tower-calibrate" && actionId === "tower-calibrate") return "Calibrate";
@@ -1304,6 +1324,8 @@ const showsFor = (state: ShellState, title: string, story: ShellStory | undefine
     return state.enter?.failed ? TOWER_FAILED_LINE : TOWER_QUESTION;
   }
   if (state.screen === "tower-wake") {
+    const facing = facingLine(state);
+    if (facing) return facing;
     if (state.reconnect) {
       return state.reconnect.step === "calibrate"
         ? "The tower is awake. Calibrate it from an iPad."
@@ -1462,6 +1484,7 @@ const screenLabel = (state: ShellState): string => {
 
 const helpScreenFor = (state: ShellState): string => {
   if (state.screen === "pause" && state.pause?.cause === "tower-lost") return "tower-lost";
+  if (state.screen === "tower-wake" && facingAt(state)) return "tower-facing";
   if (onPurseStep(state)) return "starting-purse";
   // The outcome scene (C3/16, EV-10): win, loss, and summary all use outcome-scene help.
   if (state.screen === "play" && !openingMomentId(state) && isOnOutcome(state.loops.stack)) {
@@ -1601,6 +1624,7 @@ const gearSnapshot = (state: ShellState): GearView => {
     inGame,
     // "Connected" here means in use: after Go on without the Menu offers the Tower again (DEC-301).
     towerConnected: state.towerLinked && state.tower.connection === "connected",
+    towerFacing: facingStatus(state.facing),
     sessionScreen,
     sessionOver,
     beforeBegin: !inGame && !sessionScreen,

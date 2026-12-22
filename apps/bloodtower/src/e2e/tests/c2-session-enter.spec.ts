@@ -223,8 +223,35 @@ test("a failed connect or calibrate asks again; nothing physical happens without
 
     await press(pad.page, "tower-connect");
     await press(pad.page, "tower-calibrate");
+
+    // #1184: the Tower lights a side only on a press, and nothing on the TV reads as progress.
+    const answers = ["Arisilon (North)", "Brynthia (East)", "Durnin (South)", "Zenon (West)"];
+    await expect.poll(() => bodyLabels(pad.page)).toEqual(["Light one side", "Play without Tower"]);
+    await expect(boardMain(board.page)).toContainText("Which way does the Tower face?");
+    await expect(board.page.locator(".bt-progress")).toHaveCount(0);
+    await holdsFor(2000, () => expect(sentTypes(tower)).toEqual(["connect", "calibrate"]));
+
+    tower.failNextLights();
+    await press(pad.page, "tower-facing-light");
+    await expect(pad.page.locator('[data-error-code="tower-command-failed"]')).toBeVisible();
+    await expect(boardMain(board.page)).toContainText("The Tower did not light.");
+    await holdsFor(2000, () => expect(sentTypes(tower)).toEqual(["connect", "calibrate"]));
+
+    await press(pad.page, "tower-facing-light");
+    await expect
+      .poll(() => bodyLabels(pad.page))
+      .toEqual([...answers, "Light it again", "Play without Tower"]);
+    await expect(boardMain(board.page)).toContainText("Which kingdom does it face?");
+    expect(tower.sent().at(-1)).toEqual({ type: "lights", sides: ["north"] });
+    await shot(board.page, "tower-facing-board", testInfo);
+    await shot(pad.page, "tower-facing-ipad", testInfo);
+
+    await press(pad.page, "tower-facing-E");
     await untilScreen(pad.page, "pick-story");
-    await holdsFor(3000, () => expect(sentTypes(tower)).toEqual(["connect", "calibrate"]));
+    expect(tower.sent().at(-1)).toEqual({ type: "lights", sides: [] });
+    await holdsFor(3000, () =>
+      expect(sentTypes(tower)).toEqual(["connect", "calibrate", "lights", "lights"]),
+    );
   } finally {
     for (const context of contexts) await context.close().catch(() => undefined);
     await session.host.close();
@@ -259,6 +286,11 @@ const reconnectAfterRestart = async (page: Page) => {
   await expect.poll(() => bodyLabels(page)).toEqual(["Reconnect", "Go on without"]);
   await actOn(page, deviceMain(page).locator('button[data-action-id="reconnect"]'));
   await press(page, "tower-calibrate");
+  // The Tower may have been moved: last time's answer is offered, for one tap and no light (#1184).
+  await expect
+    .poll(() => bodyLabels(page))
+    .toEqual(["Still Arisilon (North)", "Light one side", "Play without Tower"]);
+  await press(page, "tower-facing-same");
 };
 
 for (const track of ["without", "connect"] as const) {
@@ -279,6 +311,8 @@ for (const track of ["without", "connect"] as const) {
       } else {
         await press(pad.page, "tower-connect");
         await press(pad.page, "tower-calibrate");
+        await press(pad.page, "tower-facing-light");
+        await press(pad.page, "tower-facing-N");
       }
       await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "pick-story");
       await pad.context.close();

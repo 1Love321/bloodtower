@@ -240,6 +240,10 @@ function TowerChoicePanel({ view }: { view: BoardView }) {
   );
 }
 
+/** The facing question waits for people, so nothing on the TV reads as progress (#1184). */
+const asksFacing = (view: BoardView): boolean =>
+  view.actions.some((action) => action.open && action.promptId.startsWith("tower-facing-"));
+
 function TowerWakePanel({ view }: { view: BoardView }) {
   return (
     <div data-startup-panel="tower-wake">
@@ -248,9 +252,11 @@ function TowerWakePanel({ view }: { view: BoardView }) {
       <p className="bt-startup-cue" data-tower-progress="">
         {publicLine(view)}
       </p>
-      <div className="bt-progress" aria-hidden="true">
-        <span />
-      </div>
+      {asksFacing(view) ? null : (
+        <div className="bt-progress" aria-hidden="true">
+          <span />
+        </div>
+      )}
     </div>
   );
 }

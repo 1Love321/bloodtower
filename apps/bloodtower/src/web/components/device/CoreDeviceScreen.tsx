@@ -163,6 +163,7 @@ const menuContext = (view: DeviceView): MenuContext | undefined => {
     sessionScreen: gear.sessionScreen,
     sessionOver: gear.sessionOver,
     towerConnected: gear.towerConnected,
+    towerFacing: gear.towerFacing,
     partySplit: gear.partySplit,
     regroupOpen: gear.regroup?.open ?? false,
     itemsHeld: gear.party.some((hero) => (hero.heldItems?.length ?? 0) > 0),
@@ -1107,8 +1108,11 @@ export function CoreDeviceScreen({
   const renderAction = (action: OfferedAction) => {
     const icon = action.actionId === "walk" ? "" : iconFor(action.actionId);
     const connectChoice = body.some((row) => row.actionId === "play-without-tower");
+    // The facing question: its answers lead, and lighting the side leads while it has none.
+    const answered = body.some((row) => /^tower-facing-(?!light)/.test(row.promptId));
     const primary = connectChoice
-      ? action.actionId === "tower-connect"
+      ? action.actionId !== "play-without-tower" &&
+        !(action.actionId === "tower-light-side" && answered)
       : action.promptId !== OPENING_SKIP_PROMPT &&
         // With the Tower on the table its roll leads; the TV's own stands beside it, as good.
         !(towerRoll && action.actionId === "spin" && action.promptId !== towerRoll.promptId);

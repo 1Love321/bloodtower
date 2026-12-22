@@ -20,6 +20,7 @@ import { seatOnContinue } from "../../engine/loops/session/continueSeats.ts";
 import { type ShellEffect, shellEffectSchema } from "../../engine/loops/session/effects.ts";
 import { waitingForTv } from "../../engine/loops/session/enter.ts";
 import { type ShellEvent, sharedHelpEventV1 } from "../../engine/loops/session/events.ts";
+import { facingAt, lightsASide } from "../../engine/loops/session/facing.ts";
 import type { ShellStory } from "../../engine/loops/session/pack.ts";
 import {
   DRUM_ORDER,
@@ -702,6 +703,8 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
           towerLinked: playWithout ? false : live.towerLinked || state.towerLinked,
           towerChoice: playWithout ? "without" : live.towerChoice,
           towerWithout: playWithout,
+          // Tonight's answer, never the saved night's: the Tower was set out again since.
+          facing: live.facing,
           games: live.games,
         };
         const hadPieceCheck = state.pieceCheck !== null;
@@ -949,13 +952,35 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
         );
         continue;
       }
-      if (outcome.capabilityId !== "tower.connect" && outcome.capabilityId !== "tower.calibrate") {
+      if (
+        outcome.capabilityId !== "tower.connect" &&
+        outcome.capabilityId !== "tower.calibrate" &&
+        outcome.capabilityId !== "lighting.set"
+      ) {
+        continue;
+      }
+      // Putting the lit side out waits on nothing. A failure is told; the answer stands.
+      if (outcome.capabilityId === "lighting.set" && facingAt(state)?.step !== "lighting") {
+        if (!ok) {
+          tellDevice(
+            lightsASide(outcome.params)
+              ? "The Tower did not light. Nothing was retried."
+              : "The Tower's light did not go out. Nothing was retried.",
+          );
+        }
         continue;
       }
       // Only the Enter and a Reconnect wait on these.
       if (!state.enter && !state.reconnect) continue;
       enqueue(
-        { kind: "tower-result", v: 1, capabilityId: outcome.capabilityId, ok },
+        {
+          kind: "tower-result",
+          v: 1,
+          capabilityId: outcome.capabilityId,
+          ok,
+          // Every calibration asks which way the Tower stands (DEC-1007).
+          ...(outcome.capabilityId === "tower.calibrate" && ok ? { askFacing: true as const } : {}),
+        },
         null,
         forwardAck(),
       );
@@ -963,7 +988,9 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
         tellDevice(
           outcome.capabilityId === "tower.connect"
             ? "The tower did not answer. Nothing was retried."
-            : "The tower did not calibrate. Nothing was retried.",
+            : outcome.capabilityId === "lighting.set"
+              ? "The Tower did not light. Nothing was retried."
+              : "The tower did not calibrate. Nothing was retried.",
         );
       }
     }
@@ -1562,6 +1589,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
             enter: null,
             towerChoice: migratedResumed.towerChoice,
             towerLinked: migratedResumed.towerChoice === "connect",
+            facing: migratedResumed.facing,
             games: migratedResumed.games,
             screen: landSession ? "session" : "pick-story",
             // The focused door comes back if that story is still loaded, else the default.

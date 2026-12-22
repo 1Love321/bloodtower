@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type * as TowerRuntime from "@dark-tower/tower/runtime";
 import { UltimateDarkTower } from "ultimatedarktower";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sideLights } from "../../engine/loops/session/facing.ts";
 import { createHostLogger, type LogEntry } from "../log/hostLog.ts";
 import { type BloodtowerTower, createBloodtowerTower } from "./host.ts";
 
@@ -84,6 +85,31 @@ describe("tower host command outcomes", () => {
     await connect();
     expect(tower.snapshot().connection).toBe("connected");
     expect(lines.filter((line) => line.level === "error")).toEqual([]);
+  });
+
+  it("reports a connect and a calibrate the tower never finishes as failed, with why (#1184)", async () => {
+    // Not connected: the session keeps the reason in its status and does not throw.
+    expect(await run("tower.calibrate")).toBe("failed");
+    expect(tower.snapshot().calibrated).not.toEqual({ state: "known", calibrated: true });
+    expect(lines.at(-1)).toMatchObject({ level: "error", code: "tower-command-failed" });
+    expect(lines.at(-1)?.message).not.toBe("");
+
+    await connect();
+    const failures = () => lines.filter((line) => line.code === "tower-command-failed").length;
+    const before = failures();
+    seams.write = "throw";
+    expect(await run("tower.calibrate")).toBe("failed");
+    expect(failures()).toBeGreaterThan(before);
+    expect(tower.snapshot().calibrated).not.toEqual({ state: "known", calibrated: true });
+  });
+
+  it("calibrates, and takes the light that shows one side (#1184)", async () => {
+    await connect();
+    expect(await run("tower.calibrate")).toBe("ok");
+    expect(await run("lighting.set", sideLights(true))).toBe("ok");
+    expect(await run("lighting.set", sideLights(false))).toBe("ok");
+    expect(lines.filter((line) => line.level === "error")).toEqual([]);
+    expect(seams.submits.map((row) => row.capabilityId)).toEqual(["lighting.set", "lighting.set"]);
   });
 
   it("reports a rejected light sequence as failed and logs why", async () => {

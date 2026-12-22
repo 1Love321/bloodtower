@@ -16,6 +16,9 @@ const DEFAULT_SKIP = [
   "walk",
   "tower-connect",
   "tower-calibrate",
+  "tower-light-side",
+  "tower-facing",
+  "tower-facing-same",
 ] as const;
 
 /**

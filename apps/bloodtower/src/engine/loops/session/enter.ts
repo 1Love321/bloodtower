@@ -1,6 +1,7 @@
 import type { EngineEffect } from "../../effects.ts";
 import type { LoopContext } from "../../loop/types.ts";
 import type { ShellEffect } from "./effects.ts";
+import { applyFacingLight, askFacing, facingOffers } from "./facing.ts";
 import { beginContinue, beginNewGame, beginPlayAgain, toPickStory } from "./hub.ts";
 import { endReconnect } from "./reconnect.ts";
 import { recordOffer } from "./shellRef.ts";
@@ -28,6 +29,9 @@ const SCREEN: Record<EnterStep, ShellState["screen"]> = {
   connecting: "tower-wake",
   calibrate: "tower-wake",
   calibrating: "tower-wake",
+  facing: "tower-wake",
+  lighting: "tower-wake",
+  "facing-pick": "tower-wake",
 };
 
 /**
@@ -49,6 +53,7 @@ export const renderEnter = (
     offer(PLAY_WITHOUT_TOWER_PROMPT, "play-without-tower");
   }
   if (enter.step === "calibrate") offer(TOWER_CALIBRATE_PROMPT, "tower-calibrate");
+  for (const row of facingOffers(state)) offer(row.promptId, row.actionId);
 };
 
 /** An iPad is here and the TV is not: the night has not begun, and the iPad says so (#1195). */
@@ -85,13 +90,41 @@ export const finishEnter = (
   else toPickStory(state);
 };
 
-/** A connect or calibrate the Enter sent has ended. */
-export const applyTowerResult = (
+/** The facing is known: the Enter's tower block, or the Reconnect, is done. */
+export const finishFacing = (
   state: ShellState,
-  capabilityId: "tower.connect" | "tower.calibrate",
-  ok: boolean,
   effects: Array<EngineEffect | ShellEffect>,
 ): void => {
+  if (state.reconnect) {
+    endReconnect(state, true);
+    return;
+  }
+  state.towerChoice = "connect";
+  finishEnter(state, effects);
+};
+
+/** The link went while the facing question was open: back to where the connect began. */
+export const failFacing = (state: ShellState): void => {
+  if (state.reconnect) {
+    endReconnect(state, false);
+    return;
+  }
+  state.enter = { step: "choice", failed: true };
+  state.towerLinked = false;
+};
+
+/** A connect, calibrate or facing light has ended. */
+export const applyTowerResult = (
+  state: ShellState,
+  capabilityId: "tower.connect" | "tower.calibrate" | "lighting.set",
+  ok: boolean,
+  effects: Array<EngineEffect | ShellEffect>,
+  facingNext = false,
+): void => {
+  if (capabilityId === "lighting.set") {
+    applyFacingLight(state, ok);
+    return;
+  }
   // A Reconnect after a tower was lost mid-game: the connect, then the tower check (DEC-301).
   const running = state.reconnect;
   if (running) {
@@ -99,7 +132,8 @@ export const applyTowerResult = (
       if (ok) state.reconnect = { ...running, step: "calibrate" };
       else endReconnect(state, false);
     } else if (capabilityId === "tower.calibrate" && running.step === "calibrating") {
-      endReconnect(state, ok);
+      if (ok && facingNext) askFacing(state);
+      else endReconnect(state, ok);
     }
     return;
   }
@@ -107,6 +141,10 @@ export const applyTowerResult = (
   if (capabilityId === "tower.connect" && step === "connecting") {
     state.enter = ok ? { step: "calibrate", failed: false } : { step: "choice", failed: true };
   } else if (capabilityId === "tower.calibrate" && step === "calibrating") {
+    if (ok && facingNext) {
+      askFacing(state);
+      return;
+    }
     if (ok) {
       state.towerChoice = "connect";
       finishEnter(state, effects);

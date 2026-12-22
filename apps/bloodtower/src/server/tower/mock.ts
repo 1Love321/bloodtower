@@ -42,6 +42,10 @@ export interface MockTower extends TowerPort {
    * next rotate; 2 = succeed the first rotate, fail the second, EV-06).
    */
   failNextRotate: (atAttempt?: number) => void;
+  /** `lighting.set`. Recorded as `{ type: "lights", sides }` once per dispatch; no raw bytes. */
+  setLights: (sides: string[]) => Promise<"written" | "failed">;
+  /** The next setLights fails once: the Tower did not light. */
+  failNextLights: () => void;
   /** Drops the link while keeping prior calibration readings (tower-lost pause). */
   loseConnection: () => void;
   onSnapshotChange: (listener: () => void) => () => void;
@@ -60,6 +64,7 @@ export const createMockTower = (options: MockTowerOptions = {}): MockTower => {
   let failIdle = false;
   let failConnect = false;
   let failCalibrate = false;
+  let failLights = false;
   let failRotateCountdown = 0;
   let idleAttempts = 0;
   const snapshotListeners = new Set<() => void>();
@@ -150,6 +155,18 @@ export const createMockTower = (options: MockTowerOptions = {}): MockTower => {
         ...(soundIndex === undefined ? {} : { soundIndex }),
       });
       return "written";
+    },
+    setLights: async (sides) => {
+      if (snapshot.connection !== "connected") return "failed";
+      if (failLights) {
+        failLights = false;
+        return "failed";
+      }
+      sent.push({ type: "lights", sides });
+      return "written";
+    },
+    failNextLights: () => {
+      failLights = true;
     },
     rotateDrum: async (drumIndex, position) => {
       if (

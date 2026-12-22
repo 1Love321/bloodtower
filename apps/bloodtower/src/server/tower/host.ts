@@ -129,6 +129,19 @@ export const createBloodtowerTower = (options: TowerHostOptions = {}): Bloodtowe
     return "failed";
   };
 
+  /** A connect or calibrate is ok only when the session's own status says it happened. */
+  const ended = (capabilityId: string, ok: boolean, log: HostLogger): "ok" | "failed" => {
+    if (ok) return "ok";
+    const error = session.status().error;
+    log.error(
+      "tower-command-failed",
+      error
+        ? [error.message, error.actionable].filter(Boolean).join(" ")
+        : `Tower command ${capabilityId} did not finish.`,
+    );
+    return "failed";
+  };
+
   const runCapability = async (
     capabilityId: string,
     params: Record<string, unknown>,
@@ -140,12 +153,13 @@ export const createBloodtowerTower = (options: TowerHostOptions = {}): Bloodtowe
         // is there, so there is nothing to connect. The tower check that follows still runs.
         if (session.status().state !== "connected") await session.connect();
         notify();
-        return "ok";
+        // The session reports a failed attempt in its status and does not throw.
+        return ended(capabilityId, session.status().state === "connected", log);
       }
       if (capabilityId === "tower.calibrate") {
         await session.calibrate();
         notify();
-        return "ok";
+        return ended(capabilityId, session.status().calibration === "calibrated", log);
       }
       const end = await submit(capabilityId, params);
       notify();

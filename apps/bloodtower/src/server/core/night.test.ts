@@ -306,6 +306,8 @@ describe("a tower lost before play (#1195)", () => {
     await seat.act("base-board-done", "board-set-up");
     await seat.act("tower-connect", "tower-connect");
     await seat.act("tower-calibrate", "tower-calibrate");
+    await seat.act("tower-facing-light", "tower-light-side");
+    await seat.act("tower-facing-N", "tower-facing");
     await toDayOne(first.session, seat);
     const gameId = first.session.currentGameId();
     if (!gameId) throw new Error("no game");

@@ -168,7 +168,7 @@ export const CHECKS: readonly Check[] = [
     section: "E",
     who: "Tower",
     tower: true,
-    do: 'Wait 10 seconds without pressing anything, then press "Connect tower", then Calibrate.',
+    do: 'Wait 10 seconds without pressing anything, then press "Connect tower", then Calibrate, then Light one side, and tap the kingdom the lit side faces.',
     expect:
       "The tower does nothing until the press. It connects only on Connect and calibrates only on Calibrate. On a failure it shows the error and does not retry. The board and device show the state.",
   },

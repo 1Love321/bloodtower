@@ -102,6 +102,8 @@ const playAndQuitWithSeed = async (session: CoreSession, markers: string) => {
   await act("base-board-done", "board-set-up");
   await act("tower-connect", "tower-connect");
   await act("tower-calibrate", "tower-calibrate");
+  await act("tower-facing-light", "tower-light-side");
+  await act("tower-facing-N", "tower-facing");
   session.syncTowerSnapshot();
   await session.whenIdle();
   await act("continue-pick-story-test", "continue");
@@ -512,6 +514,8 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
       await act("base-board-done", "board-set-up");
       await act("tower-connect", "tower-connect");
       await act("tower-calibrate", "tower-calibrate");
+      await act("tower-facing-light", "tower-light-side");
+      await act("tower-facing-N", "tower-facing");
       first.session.syncTowerSnapshot();
       await first.session.whenIdle();
       await act("continue-pick-story-test", "continue");
@@ -563,9 +567,13 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
         await act2(pauseReconnectPrompt(second.session.state().pauseSerial), "reconnect");
         expect(second.session.state().screen).toBe("tower-wake");
         await act2("tower-calibrate", "tower-calibrate");
+        await act2("tower-facing-light", "tower-light-side");
+        await act2("tower-facing-N", "tower-facing");
         expect(second.session.state().screen).toBe("pick-story");
         await act2("continue-saved-game", "continue");
         expect(second.session.state().screen).toBe("piece-check");
+        // #1184: the saved game takes the facing a player confirmed tonight.
+        expect(second.session.state().facing).toEqual({ kingdom: "N", confirmed: true });
         expect(second.session.state().pieceCheck?.steps).toEqual([
           "hero-minis",
           "skulls",
@@ -738,6 +746,8 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     await act("base-board-done", "board-set-up");
     await act("tower-connect", "tower-connect");
     await act("tower-calibrate", "tower-calibrate");
+    await act("tower-facing-light", "tower-light-side");
+    await act("tower-facing-N", "tower-facing");
     first.session.syncTowerSnapshot();
     await first.session.whenIdle();
     await act("continue-pick-story-test", "continue");
