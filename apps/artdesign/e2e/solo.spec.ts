@@ -96,3 +96,23 @@ test("first visit and removed resume targets still allow keyboard browsing", asy
     await expect(page.getByRole("button", { name: /Resume ·/ })).toHaveCount(0);
   }
 });
+
+test("flat stand-ins say they need art, from the home page to the piece", async ({ page }) => {
+  const { baseDir } = workspace();
+  const before = readFileSync(join(baseDir, "pack.json"));
+  await page.goto(`/?pack=${BASE_ID}`);
+  const needs = page.getByRole("region", { name: "Needs art" });
+  await expect(needs).toBeVisible();
+  const count = await needs.getByRole("listitem").count();
+  await expect(page.getByRole("region", { name: "Inspector" })).toContainText(
+    `${count} pictures are still flat stand-ins. The release checks do not look for this.`,
+  );
+  // The mark fits its narrow column in the list.
+  const mark = page.locator("td.marks:has(.needs-art)").first();
+  expect(await mark.evaluate((cell) => cell.scrollWidth - cell.clientWidth)).toBe(0);
+  await needs.getByRole("button", { name: "bd.dawn", exact: true }).press("Enter");
+  const editor = page.getByRole("complementary", { name: "Editor: bd.dawn" });
+  await expect(editor.getByText("Needs art", { exact: true })).toBeVisible();
+  await expect(editor.locator(".status-final")).toHaveCount(0);
+  expect(readFileSync(join(baseDir, "pack.json"))).toEqual(before);
+});

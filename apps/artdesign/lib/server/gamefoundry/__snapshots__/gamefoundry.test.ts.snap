@@ -1,0 +1,313 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the contract > reads art-item as recorded 1`] = `
+{
+  "credit": {
+    "author": "A. Maker",
+    "licenses": [
+      "CC-BY 3.0",
+    ],
+    "line": ""Piece 1" by A. Maker (CC-BY 3.0)",
+    "page": "https://art.example/piece-1",
+    "required": true,
+  },
+  "description": "A short description.",
+  "files": [
+    {
+      "here": false,
+      "name": "piece-1.png",
+      "type": "image/png",
+    },
+  ],
+  "id": 1,
+  "kind": "image",
+  "previews": [
+    "https://opengameart.org/sites/default/files/preview-1.png",
+  ],
+  "tags": [
+    "stone",
+    "hall",
+  ],
+  "title": "Piece 1",
+}
+`;
+
+exports[`the contract > reads art-search as recorded 1`] = `
+{
+  "items": [
+    {
+      "credit": {
+        "author": "A. Maker",
+        "licenses": [
+          "CC-BY 3.0",
+        ],
+        "line": ""Piece 1" by A. Maker (CC-BY 3.0)",
+        "page": "https://art.example/piece-1",
+        "required": true,
+      },
+      "description": "A short description.",
+      "files": [
+        {
+          "here": false,
+          "name": "piece-1.png",
+          "type": "image/png",
+        },
+      ],
+      "id": 1,
+      "kind": "image",
+      "previews": [
+        "https://opengameart.org/sites/default/files/preview-1.png",
+      ],
+      "tags": [
+        "stone",
+        "hall",
+      ],
+      "title": "Piece 1",
+    },
+    {
+      "credit": {
+        "author": "A. Maker",
+        "licenses": [
+          "GPL 3.0",
+          "GPL 2.0",
+        ],
+        "line": ""Piece 2" by A. Maker (GPL 3.0, GPL 2.0)",
+        "page": "https://art.example/piece-2",
+        "required": true,
+      },
+      "description": "A short description.",
+      "files": [
+        {
+          "here": false,
+          "name": "piece-2.png",
+          "type": "image/png",
+        },
+      ],
+      "id": 2,
+      "kind": "image",
+      "previews": [
+        "https://opengameart.org/sites/default/files/preview-2.png",
+      ],
+      "tags": [
+        "stone",
+        "hall",
+      ],
+      "title": "Piece 2",
+    },
+  ],
+  "more": true,
+  "total": 212,
+}
+`;
+
+exports[`the contract > reads collections as recorded 1`] = `
+[
+  {
+    "count": 69,
+    "name": "study-a",
+  },
+  {
+    "count": 11,
+    "name": "study-b",
+  },
+  {
+    "count": 198,
+    "name": "study-c",
+  },
+]
+`;
+
+exports[`the contract > reads concept as recorded 1`] = `
+{
+  "brief": {
+    "avoid": [],
+    "mood": [
+      "dark",
+    ],
+    "palette": [
+      "obsidian",
+    ],
+    "sound": [
+      "wind",
+    ],
+    "style": [],
+    "subject": "a tower on a hill",
+    "traits": [
+      "a tower on a hill",
+    ],
+  },
+  "byModel": false,
+  "candidates": [
+    {
+      "credit": {
+        "author": "A. Maker",
+        "licenses": [
+          "CC0",
+        ],
+        "line": ""Piece 1" by A. Maker (CC0)",
+        "page": "https://art.example/piece-1",
+        "required": false,
+      },
+      "description": "A short description.",
+      "files": [
+        {
+          "here": false,
+          "name": "piece-1.png",
+          "type": "image/png",
+        },
+      ],
+      "id": 1,
+      "kind": "image",
+      "previews": [
+        "https://opengameart.org/sites/default/files/preview-1.png",
+      ],
+      "tags": [
+        "stone",
+        "hall",
+      ],
+      "title": "Piece 1",
+    },
+    {
+      "credit": {
+        "author": "A. Maker",
+        "licenses": [
+          "CC-BY 3.0",
+        ],
+        "line": ""Piece 2" by A. Maker (CC-BY 3.0)",
+        "page": "https://art.example/piece-2",
+        "required": true,
+      },
+      "description": "A short description.",
+      "files": [
+        {
+          "here": false,
+          "name": "piece-2.mp3",
+          "type": "audio/mpeg",
+        },
+      ],
+      "id": 2,
+      "kind": "audio",
+      "previews": [
+        "https://opengameart.org/sites/default/files/preview-2.png",
+      ],
+      "tags": [
+        "stone",
+        "hall",
+      ],
+      "title": "Piece 2",
+    },
+  ],
+  "id": "concept-000000000001",
+  "pinned": [],
+  "rejected": [],
+  "subject": "a tower on a hill",
+  "turns": [
+    {
+      "at": "2026-12-23T11:47:31.120888Z",
+      "input": "a tower on a hill",
+    },
+  ],
+}
+`;
+
+exports[`the contract > reads concept-sample as recorded 1`] = `
+{
+  "avoid": "blurry, watermark, text overlay, cluttered background",
+  "brief": {
+    "avoid": [],
+    "mood": [
+      "dark",
+    ],
+    "palette": [
+      "obsidian",
+    ],
+    "sound": [
+      "wind",
+    ],
+    "style": [],
+    "subject": "a tower on a hill",
+    "traits": [
+      "a tower on a hill",
+    ],
+  },
+  "id": "concept-000000000001",
+  "picture": "A tower on a hill, dark mood.",
+  "pinned": [],
+  "sound": "Wind around a tower.",
+}
+`;
+
+exports[`the contract > reads concepts as recorded 1`] = `
+[
+  {
+    "id": "concept-000000000001",
+    "subject": "a tower on a hill",
+    "turns": 1,
+    "updated": "2026-12-23T11:47:31.120888Z",
+  },
+]
+`;
+
+exports[`the contract > reads reference-item as recorded 1`] = `
+{
+  "collection": "study-a",
+  "from": 0,
+  "id": 1,
+  "kind": "image",
+  "length": 747,
+  "more": true,
+  "path": "study-a/items/item-1.jpg",
+  "summary": "A short summary.",
+  "tags": [
+    "study-a",
+    "tower",
+  ],
+  "text": "The first part of the text.",
+  "title": "Item 1",
+}
+`;
+
+exports[`the contract > reads reference-search as recorded 1`] = `
+{
+  "items": [
+    {
+      "collection": "study-a",
+      "id": 1,
+      "kind": "audio",
+      "path": "study-a/items/item-1.mp3",
+      "summary": "A short summary.",
+      "tags": [
+        "study-a",
+        "tower",
+      ],
+      "title": "Item 1",
+    },
+    {
+      "collection": "study-a",
+      "id": 2,
+      "kind": "audio",
+      "path": "study-a/items/item-2.mp3",
+      "summary": "A short summary.",
+      "tags": [
+        "study-a",
+        "tower",
+      ],
+      "title": "Item 2",
+    },
+    {
+      "collection": "study-a",
+      "id": 3,
+      "kind": "audio",
+      "path": "study-a/items/item-3.mp3",
+      "summary": "A short summary.",
+      "tags": [
+        "study-a",
+        "tower",
+      ],
+      "title": "Item 3",
+    },
+  ],
+  "more": true,
+  "total": 268,
+}
+`;

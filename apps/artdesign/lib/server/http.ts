@@ -3,6 +3,7 @@ import type { WriteResult } from "../compile-report.ts";
 import { type ApiError, type ErrorCode, errorText, GfError } from "../errors.ts";
 import { autoCompile } from "./auto-compile.ts";
 import type { Config } from "./config.ts";
+import type { Opened } from "./edit.ts";
 
 const STATUS: Partial<Record<ErrorCode, number>> = {
   GF_BAD_REQUEST: 400,
@@ -24,6 +25,7 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   GF_RENDERER_MISSING: 409,
   GF_APPROVE_CONFIRM: 403,
   GF_ASSET_EXISTS: 409,
+  GF_EDIT_CONFLICT: 409,
   GF_DROP_INVALID: 422,
   GF_AI_OFFLINE: 503,
   GF_AI_RESPONSE: 502,
@@ -35,7 +37,9 @@ export function errorResponse(error: unknown, where: string): Response {
   const code: ErrorCode = gf?.code ?? "GF_INTERNAL";
   const message = errorText(error);
   console.error(`[${code}] ${where}: ${message}`);
-  const body: ApiError = { error: { code, message } };
+  const body: ApiError = {
+    error: { code, message, ...(gf?.conflict ? { conflict: gf.conflict } : {}) },
+  };
   return Response.json(body, { status: STATUS[code] ?? 500 });
 }
 
@@ -59,6 +63,20 @@ export function stringField(body: Record<string, unknown>, name: string): string
     throw new GfError("GF_BAD_REQUEST", `"${name}" must be a non-empty string.`);
   }
   return value;
+}
+
+/**
+ * What the author's editor opened with (`opened`), and, once they chose to keep their version over a
+ * newer one, that newer version (`over`). Required: without it a stale tab erases newer work.
+ */
+export function openedWith(body: Record<string, unknown>): Opened {
+  if (!Object.hasOwn(body, "opened")) {
+    throw new GfError("GF_BAD_REQUEST", '"opened" is missing: send the value the editor opened.');
+  }
+  return {
+    opened: body.opened,
+    ...(Object.hasOwn(body, "over") ? { over: body.over } : {}),
+  };
 }
 
 /** A write's answer: ok, plus what the compile-on-save did (never fails the write). */

@@ -79,6 +79,9 @@ describe("write routes compile on save", () => {
       request("PUT", {
         pack: "ruined-keep",
         row: "assets:keep-bg",
+        opened: JSON.parse(readFileSync(join(packs.storyDir, "pack.json"), "utf8")).assets[
+          "keep-bg"
+        ],
         value: { type: "atomic", kind: "image", file: "img/keep.png", prompt: "a ruined keep" },
       }),
     );

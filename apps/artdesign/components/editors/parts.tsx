@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 import { type Authoring, type AuthoringOp, own } from "../../lib/authoring.ts";
 import type { Mode, Row } from "../../lib/rows.ts";
 import type { Notice } from "../api.ts";
+import type { Opened } from "../opened.ts";
 import type { StudioContext } from "../studio-context.ts";
 
 export type EditorContext = {
@@ -20,6 +21,10 @@ export type EditorContext = {
   /** The open pack's `gamefoundry.json`, and in story mode the base's (read-only). */
   authoring: Authoring;
   baseAuthoring: Authoring;
+  /** What the edits on screen started from. */
+  opened: Opened;
+  /** Nothing is unsaved here any more, so a refused save has nothing left to settle. */
+  settled: () => void;
   /** Save an edited entry; `touched` names the top-level fields changed (for extend overrides). */
   save: (next: unknown, touched?: readonly string[]) => Promise<boolean>;
   /** Save the raw value stored at the row's `editPath` (an override as it is written). */

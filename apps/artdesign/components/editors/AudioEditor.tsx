@@ -565,7 +565,7 @@ export function PoolStudio({ ctx, pool }: { ctx: EditorContext; pool: Pool }) {
     }));
     // The entry goes last: it holds the draft's order, weights and mode over the ops.
     if (JSON.stringify(draft) !== JSON.stringify(base)) {
-      writes.push({ kind: "entry", row: ctx.row, value: draft });
+      writes.push({ kind: "entry", row: ctx.row, value: draft, opened: base });
     }
     void saveAll(ctx, writes);
   };

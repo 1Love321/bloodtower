@@ -166,7 +166,7 @@ it("the ordinary editor finishes interrupted history before writing the next pro
     new Request(`${origin}/api/authoring`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...target, op: "prompt", prompt: "Later" }),
+      body: JSON.stringify({ ...target, op: "prompt", prompt: "Later", opened: "Edited proposal" }),
     }),
   );
   expect(response.status).toBe(200);

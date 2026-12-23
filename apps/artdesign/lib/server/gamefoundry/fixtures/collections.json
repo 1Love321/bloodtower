@@ -1,0 +1,38 @@
+{
+  "ready": true,
+  "builtAt": "2026-12-12T16:46:38.677494Z",
+  "totalItems": 278,
+  "totalChunks": 592,
+  "collections": [
+    {
+      "name": "study-a",
+      "itemsCount": 69,
+      "sizeBytes": 14235406,
+      "byModality": {
+        "audio": 4,
+        "document": 2,
+        "image": 43,
+        "sfx": 20
+      }
+    },
+    {
+      "name": "study-b",
+      "itemsCount": 11,
+      "sizeBytes": 3093895,
+      "byModality": {
+        "document": 1,
+        "image": 10
+      }
+    },
+    {
+      "name": "study-c",
+      "itemsCount": 198,
+      "sizeBytes": 139938792,
+      "byModality": {
+        "document": 15,
+        "image": 176,
+        "table": 7
+      }
+    }
+  ]
+}

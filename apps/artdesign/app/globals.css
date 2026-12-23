@@ -465,6 +465,14 @@ table.list {
 
 .list td.marks {
   text-align: right;
+  white-space: normal;
+  padding-left: 0;
+}
+
+/* The longest mark still fits the narrow column. */
+.list td.marks .badge {
+  padding: 0 3px;
+  white-space: nowrap;
 }
 
 .list td.item div {
@@ -564,6 +572,25 @@ table.list {
 .status-final {
   color: var(--ok);
   border-color: var(--ok);
+}
+
+/* Flat stand-ins wait for a painting: the draft tone, since neither is finished. */
+.needs-art {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.needs-art-note {
+  color: var(--warn);
+}
+
+.needs-art-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
 }
 
 /* Not sticky itself: the column holding it and the Row studio is (issue #1013), so the studio

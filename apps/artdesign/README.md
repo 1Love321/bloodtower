@@ -14,6 +14,8 @@ Open a pack to see **Needs review**, **Browse all assets** and, after the first 
 
 **Preview updated** means a local development compile succeeded. **Release** returns to the latest local release check. **Check again** reads the saved pack and its base using the compiler’s release rules without copying media or writing a manifest. Blockers are grouped by owning pack. A successful check describes the saved files at that time. Pack history compares HEAD with the last fetched origin/main. It cannot see newer remote commits or tell whether uncommitted work has shipped. Another machine sees the change only after the pack changes are published and pulled.
 
+**Needs art** marks a picture or portrait that is still one flat colour, and whatever shows it. The home page lists them and **Release** names the count beside its result, because the compiler takes any file with no status as final. ArtDesign reads the pixels only: the mark changes no pack, status or release rule. Masks (`glow.*` and the assets a character's `anchor` slots name) are flat by design and left out. A picture it cannot open is listed with `GF_MEDIA_READ`.
+
 Open a draft group or a draft blocker to review one take at a time. Inherited drafts open in the owning pack. Use Left and Right to flip between takes, change the background to inspect transparent edges, and press Escape to return. **Approve to final** confirms one take. If the file changes, reload and review it again. No review action publishes a pack.
 
 For an audition failure, **Reveal details** shows the file and browser diagnostic. **Retry** reloads that take without touching the editor. A successful start clears the audition notice.
@@ -36,6 +38,8 @@ Beats come from the Engine Beat Registry in `@dark-tower/pack-core`. A beat row 
 ## Focus editors
 
 Clicking a row opens its focus editor (issue #953). Every editor saves through the server, which validates the whole pack against the pack-v3 Source schema before an atomic write, and keeps the base read-only in story mode (`GF_BASE_READONLY`). Each editor has a live `<StagePlayer />` preview with a **Cycle variant / Test mood** bar, playing the unsaved draft. **Raw JSON** stays available for every pack row.
+
+**Two tabs, or a file changed on disk** (issue #1239): every save says what it was opened with. If the stored piece changed since, edits to different fields are merged. An edit to the same field is refused (`GF_EDIT_CONFLICT`): your words stay in the editor, and you choose between **Keep mine** and loading the newer version. A take and its status count as one field, as do a pool's variants and weights. Briefs, mouth anchors, art direction and bindings are single values, so any newer one is a conflict. An editor remembers what its unsaved edits started from, so a page reload under it does not hide a newer version.
 
 | Row | Editor |
 | --- | --- |

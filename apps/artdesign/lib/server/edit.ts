@@ -3,16 +3,16 @@
 import { randomUUID } from "node:crypto";
 import { rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { sourcePackSchema } from "@dark-tower/pack-core";
 import { errorText, GfError } from "../errors.ts";
+import { isObject, type Json } from "../objects.ts";
 import type { Row } from "../rows.ts";
 import type { Config } from "./config.ts";
+import { mergeEdits, plain } from "./merge.ts";
 import { openWorkspace, PACK_FILE, type Workspace } from "./packs.ts";
 
-export type Json = Record<string, unknown>;
-
-export const isObject = (value: unknown): value is Json =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+export { isObject, type Json };
 
 /** Set `value` at `path`, making any missing objects on the way. Mutates `target`. */
 export function setIn(target: Json, path: readonly string[], value: unknown): void {
@@ -73,12 +73,46 @@ export const rawOf = (ws: Workspace): Json => {
   return raw;
 };
 
+/** The value an editor opened with, and the newer one its author chose to replace. */
+export type Opened = { opened: unknown; over?: unknown };
+
+/**
+ * What to store for `mine` when `stored` may have changed since the editor opened: both edits when
+ * they touch different fields, mine when the author saw this newer version and chose to keep theirs,
+ * or GF_EDIT_CONFLICT with nothing written.
+ */
+export function settle(what: string, seen: Opened, stored: unknown, mine: unknown): unknown {
+  const { value, conflicts } = mergeEdits(seen.opened, stored, mine);
+  if (conflicts.length > 0 && !chosen(seen, stored)) {
+    throw conflict(`The ${conflicts.join(" and ")} of ${what}`, conflicts, stored);
+  }
+  return value;
+}
+
+/** The same rule for a single value (a brief, an anchor, a binding): there is nothing to merge. */
+export function refuseStale(what: string, seen: Opened, stored: unknown, mine: unknown): void {
+  const now = plain(stored);
+  if (isDeepStrictEqual(now, plain(seen.opened)) || isDeepStrictEqual(now, plain(mine))) return;
+  if (!chosen(seen, stored)) throw conflict(what, [], stored);
+}
+
+const chosen = (seen: Opened, stored: unknown): boolean =>
+  Object.hasOwn(seen, "over") && isDeepStrictEqual(plain(seen.over), plain(stored));
+
+const conflict = (what: string, fields: string[], stored: unknown): GfError =>
+  new GfError(
+    "GF_EDIT_CONFLICT",
+    `${what} changed after you opened it. Nothing was replaced, and your version is still in the editor.`,
+    { conflict: { fields, stored: plain(stored) } },
+  );
+
 /** Replace the value a row edits. Refuses read-only rows (inherited base rows, beats). */
 export async function saveEntry(
   config: Config,
   packId: string,
   rowKey: string,
   value: unknown,
+  seen?: Opened | undefined,
 ): Promise<void> {
   const ws = await openWorkspace(config, packId);
   const row = rowOf(ws, rowKey);
@@ -92,7 +126,11 @@ export async function saveEntry(
     throw new GfError("GF_READONLY", `${row.key} is read-only.`);
   }
   const next = rawOf(ws);
-  setIn(next, row.editPath, value);
+  setIn(
+    next,
+    row.editPath,
+    seen === undefined ? value : settle(row.id, seen, row.editValue ?? row.value, value),
+  );
   await writePack(ws, next);
 }
 

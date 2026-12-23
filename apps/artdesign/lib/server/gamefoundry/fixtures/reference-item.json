@@ -1,0 +1,20 @@
+{
+  "id": 1,
+  "collection": "study-a",
+  "path": "study-a/items/item-1.jpg",
+  "title": "Item 1",
+  "modality": "image",
+  "mediaType": "image/jpeg",
+  "ext": ".jpg",
+  "sizeBytes": 31894,
+  "pageCount": 0,
+  "tags": ["study-a", "tower"],
+  "summary": "A short summary.",
+  "streamUrl": "/api/references/files/study-a/items/item-1.jpg",
+  "localPath": "/data/references/study-a/items/item-1.jpg",
+  "sections": ["Section"],
+  "content": "The first part of the text.",
+  "totalChars": 747,
+  "offsetChars": 0,
+  "hasMoreText": true
+}

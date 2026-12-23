@@ -2,11 +2,20 @@ import type { StageLibrary } from "@dark-tower/stage-player";
 import type { BoardView } from "bloodtower-protocols";
 import { setPageLogSocket } from "../../lib/pageLog.ts";
 
-export type Arrival = { caption: string; image: Blob; expires: number };
+/** `players`: the live TV's own layers. `painting`: the place's picture hidden, to judge the art. */
+export type ArrivalView = "players" | "painting";
+export const isArrivalView = (value: unknown): value is ArrivalView =>
+  value === "players" || value === "painting";
+
+/** Says this build can show both views, so ArtDesign never labels a view it did not get. */
+export const ARRIVAL_READY = { type: "bt-arrival-ready", views: ["players", "painting"] } as const;
+
+export type Arrival = { caption: string; image: Blob; expires: number; view: ArrivalView };
 export function validArrival(value: unknown, now: number): value is Arrival {
   const item = value as Partial<Arrival> | null;
   return (
     !!item &&
+    isArrivalView(item.view) &&
     typeof item.caption === "string" &&
     !!item.caption.trim() &&
     Array.from(item.caption).length <= 120 &&
@@ -49,7 +58,8 @@ export function firstArrival(caption: string): BoardView {
           kingdomLabel: "Arisilon (N)",
           spaceId: "N-egans-end",
           spaceName: "Egan’s End",
-          building: null,
+          // As the Board prints it: live play shows this building's picture behind the party.
+          building: "village",
           inside: false,
           alone: true,
         },
