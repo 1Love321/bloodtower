@@ -13,6 +13,8 @@ import { call } from "../api.ts";
 import { MediaPreview } from "../MediaPreview.tsx";
 import { type Opened, useFollow } from "../opened.ts";
 import type { StudioContext } from "../studio-context.ts";
+import { Compare } from "./compare/Compare.tsx";
+import { useMarks } from "./marks.ts";
 import { TakePicture } from "./TakePicture.tsx";
 import { isPicture, type Take, useTakes } from "./takes.ts";
 import { type EaselPart, type EaselView, VIEWS, type ViewName } from "./view.ts";
@@ -38,7 +40,7 @@ const Stage: EaselPart = (view) => (
   </div>
 );
 
-const PARTS: Partial<Record<ViewName, EaselPart>> = {};
+const PARTS: Partial<Record<ViewName, EaselPart>> = { Compare };
 
 export function Easel(props: {
   ctx: StudioContext;
@@ -58,6 +60,7 @@ export function Easel(props: {
   // Nothing typed here is unsaved, so a save starts from what the page shows.
   useFollow(props.opened, true, ctx.rows, props.authoring);
   const { takes, loading, error, unreadable, reload } = useTakes(ctx.packId, row);
+  const marks = useMarks(ctx.packId, row.key);
   const [chosen, setChosen] = useState<ViewName | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [seen, setSeen] = useState("");
@@ -84,7 +87,9 @@ export function Easel(props: {
     const at = event.target as HTMLElement;
     if (event.metaKey || event.ctrlKey || event.altKey || document.querySelector("dialog[open]"))
       return;
-    if (at.closest("input,textarea,select,[contenteditable],audio,.menu")) return;
+    if (at.closest("input:not([type=range]),textarea,select,[contenteditable],audio,.menu")) return;
+    // A slider has the arrow keys while it is focused.
+    if (at.matches("input") && event.key.startsWith("Arrow")) return;
     const step = VIEWS[Number(event.key) - 1];
     if (step) setChosen(step);
     else if (event.key === "Escape") props.onWall();
@@ -211,10 +216,11 @@ export function Easel(props: {
     takes,
     take,
     pick: setPicked,
+    marks,
     go: setChosen,
     reload,
   };
-  const Part = PARTS[view] ?? Stage;
+  const Part = (isPicture(row) && PARTS[view]) || Stage;
 
   return (
     <main className="easel" aria-label="Easel" ref={root} tabIndex={-1}>
@@ -272,9 +278,13 @@ export function Easel(props: {
                 <button
                   type="button"
                   aria-pressed={item === take}
-                  aria-label={
-                    item.now && item.name !== "In use" ? `${item.name}, in use` : item.name
-                  }
+                  aria-label={[
+                    item.name,
+                    item.now && item.name !== "In use" && "in use",
+                    marks.of(item.id).favourite && "favourite",
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
                   onClick={() => setPicked(item.id)}
                 >
                   {item.missing ? (
@@ -283,6 +293,7 @@ export function Easel(props: {
                     // biome-ignore lint/performance/noImgElement: a local take at tray size
                     <img src={item.small} alt="" loading="lazy" />
                   )}
+                  {marks.of(item.id).favourite && <span className="easel-star">★</span>}
                 </button>
               </li>
             ))}

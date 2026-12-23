@@ -145,7 +145,9 @@ const show = (piece: string | null, home: "wall" | "list", details = false) => {
 };
 
 const dirty = () =>
-  !!document.querySelector('.focus-editor[data-dirty="true"],.focus-editor[data-waiting="true"]');
+  !!document.querySelector(
+    '.focus-editor[data-dirty="true"],.focus-editor[data-waiting="true"],.easel [data-dirty="true"]',
+  );
 
 export function Foundry(props: Props) {
   const router = useRouter();

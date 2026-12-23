@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import type { Row } from "../../lib/rows.ts";
 import type { StudioContext } from "../studio-context.ts";
+import type { TakeMarks } from "./marks.ts";
 import type { Take } from "./takes.ts";
 
 export const VIEWS = ["Explore", "Develop", "Create", "Compare", "Review"] as const;
@@ -19,6 +20,8 @@ export type EaselView = {
   /** The take on the stage. */
   take: Take | undefined;
   pick: (id: string) => void;
+  /** Favourites and notes on the takes. */
+  marks: TakeMarks;
   go: (view: ViewName) => void;
   /** Read the added pictures again. */
   reload: () => Promise<void>;

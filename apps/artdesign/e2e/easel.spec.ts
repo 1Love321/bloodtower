@@ -3,39 +3,14 @@
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { getSharp } from "next/experimental/image-optimizer-transform.js";
 import { readPack } from "./support/packs.ts";
+import { addTake, picture } from "./support/takes.ts";
 import { STORY_ID, workspace } from "./support/workspace.ts";
 
 const { storyDir } = workspace();
 const file = join(storyDir, "pack.json");
 const id = "bd.egans-end";
 const row = `assets:${id}`;
-
-const picture = (background: string, width = 1600, height = 900) =>
-  getSharp(
-    undefined,
-    undefined,
-  )({ create: { width, height, channels: 3, background } })
-    .composite([
-      { input: { create: { width: 200, height: 200, channels: 3, background: "#fff" } } },
-    ])
-    .png()
-    .toBuffer();
-
-/** Put a take on this computer the way the app does. */
-async function addTake(page: Page, name: string, buffer: Buffer): Promise<void> {
-  const response = await page.request.post("/api/workbench", {
-    headers: { origin: new URL(page.url()).origin },
-    multipart: {
-      action: "import",
-      pack: STORY_ID,
-      row,
-      file: { name, mimeType: "image/png", buffer },
-    },
-  });
-  expect(response.ok(), await response.text()).toBe(true);
-}
 
 const easel = (page: Page) => page.getByRole("main", { name: "Easel" });
 const open = (page: Page) => page.goto(`/?pack=${STORY_ID}&row=${encodeURIComponent(row)}`);
@@ -46,8 +21,8 @@ test("a take goes from the tray to draft to final, and the pack changes only the
   const before = readFileSync(file);
   await open(page);
   await expect(easel(page)).toBeVisible();
-  await addTake(page, "dusk.png", await picture("#432"));
-  await addTake(page, "night.png", await picture("#124"));
+  await addTake(page, row, "dusk.png", await picture("#432"));
+  await addTake(page, row, "night.png", await picture("#124"));
   try {
     await page.reload();
     const takes = page.getByRole("list", { name: "Takes" }).getByRole("button");

@@ -111,6 +111,66 @@
   padding: 8px 20px 14px 8px;
   overflow: auto;
 }
+.easel-side .easel-note {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #1a1a1c;
+  font-size: 14px;
+}
+.easel-side p[role="alert"] {
+  color: var(--error);
+  font-size: 14px;
+}
+.easel-side p[role="status"] {
+  min-height: 21px;
+  color: #a3a3a0;
+  font-size: 14px;
+}
+.easel textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #2b2b2e;
+  border-radius: 8px;
+  background: #1a1a1c;
+  font: inherit;
+  resize: vertical;
+}
+.easel-choice {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: 9px;
+  background: #1a1a1c;
+}
+.easel-choice legend {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+.easel .easel-choice button {
+  flex: 1;
+  min-height: 36px;
+  padding: 6px;
+  color: #a3a3a0;
+  font-size: 14px;
+}
+.easel .easel-choice [aria-pressed="true"] {
+  background: #ffffff1f;
+  color: var(--text);
+}
+.easel-mark {
+  display: grid;
+  gap: 8px;
+}
+.easel-mark header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
 .easel-words {
   max-width: 820px;
   max-height: 100%;
@@ -152,6 +212,7 @@
   flex: none;
 }
 .easel-tray li button {
+  position: relative;
   display: block;
   padding: 0;
   overflow: hidden;
@@ -161,6 +222,15 @@
 }
 .easel-tray li button:hover {
   opacity: 1;
+}
+.easel-star {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  color: #fff;
+  font-size: 14px;
+  line-height: 20px;
+  text-shadow: 0 0 4px #000;
 }
 .easel-tray li [aria-pressed="true"] {
   border-color: #fff;

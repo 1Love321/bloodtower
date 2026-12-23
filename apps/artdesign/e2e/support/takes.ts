@@ -1,0 +1,70 @@
+// Takes for the easel's specs: pictures made here and added the way the app adds them.
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { getSharp } from "next/experimental/image-optimizer-transform.js";
+import { STORY_ID, workspace } from "./workspace.ts";
+
+/** A plain picture with a white square in its middle. */
+export const picture = (background: string, width = 1600, height = 900): Promise<Buffer> =>
+  getSharp(
+    undefined,
+    undefined,
+  )({ create: { width, height, channels: 3, background } })
+    .composite([
+      { input: { create: { width: 200, height: 200, channels: 3, background: "#fff" } } },
+    ])
+    .png()
+    .toBuffer();
+
+/** Put a take of a story's piece on this computer. The page must be open. */
+export async function addTake(page: Page, row: string, name: string, buffer: Buffer) {
+  const response = await page.request.post("/api/workbench", {
+    headers: { origin: new URL(page.url()).origin },
+    multipart: {
+      action: "import",
+      pack: STORY_ID,
+      row,
+      file: { name, mimeType: "image/png", buffer },
+    },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+}
+
+export const easel = (page: Page): Locator => page.getByRole("main", { name: "Easel" });
+export const takes = (page: Page): Locator =>
+  page.getByRole("list", { name: "Takes" }).getByRole("button");
+export const openPiece = (page: Page, row: string, pack = STORY_ID) =>
+  page.goto(`/?pack=${pack}&row=${encodeURIComponent(row)}`);
+export const view = (page: Page, name: string): Promise<void> =>
+  page.getByRole("navigation", { name: "Views" }).getByRole("button", { name }).click();
+
+/** Run a spec on the story and put its pack back after, with any take it used. */
+export async function onStory(job: () => Promise<void>): Promise<void> {
+  const { storyDir } = workspace();
+  const files = ["pack.json", "gamefoundry.json"].map((name) => join(storyDir, name));
+  const read = (file: string) => {
+    try {
+      return readFileSync(file);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw error;
+    }
+  };
+  const media = join(storyDir, "media");
+  const before = files.map(read);
+  const kept = new Set(readdirSync(media));
+  try {
+    await job();
+  } finally {
+    files.forEach((file, at) => {
+      const bytes = before[at];
+      if (bytes) writeFileSync(file, bytes);
+      else rmSync(file, { force: true });
+    });
+    for (const name of readdirSync(media)) {
+      if (name.startsWith("take-") && !kept.has(name))
+        rmSync(join(media, name), { recursive: true });
+    }
+  }
+}
