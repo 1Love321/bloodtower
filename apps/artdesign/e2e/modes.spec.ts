@@ -38,6 +38,7 @@ test("story mode shows inherited rows read-only and refuses a write", async ({ p
       pack: STORY_ID,
       row: `assets:${id}`,
       value: { type: "atomic", kind: "voice", text: "not allowed" },
+      opened: null,
     },
   });
   expect(response.status()).toBe(403);

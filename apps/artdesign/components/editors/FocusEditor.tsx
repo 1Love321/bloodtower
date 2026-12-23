@@ -10,7 +10,8 @@ import { asAsset, editableEntry, storageOf } from "../../lib/edit-target.ts";
 import { bucketOf } from "../../lib/entities.ts";
 import { ERROR_CODES } from "../../lib/errors.ts";
 import type { Row } from "../../lib/rows.ts";
-import { call } from "../api.ts";
+import { saveRow } from "../api.ts";
+import { StatusBadges } from "../Review.tsx";
 import { AudioEditor, CueEditor, PoolStudio } from "./AudioEditor.tsx";
 import { BeatEditor } from "./BeatEditor.tsx";
 import { CharacterEditor } from "./CharacterEditor.tsx";
@@ -171,8 +172,7 @@ function nestedContext(ctx: EditorContext, row: Row): EditorContext {
     row,
     editable: !row.readOnly && row.editPath !== undefined,
     save: (next, touched) => put(() => send(ctx, { kind: "entry", row, value: next, touched })),
-    saveStored: (value) =>
-      put(() => call("/api/entry", "PUT", { pack: ctx.packId, row: row.key, value })),
+    saveStored: (value) => put(() => saveRow(ctx.packId, row, value)),
   };
 }
 
@@ -268,8 +268,8 @@ export function FocusEditor(props: {
       <div hidden={nested !== undefined}>
         <p>
           <span className={`badge origin-${row.origin}`}>{row.origin}</span>{" "}
-          <span className={`badge status-${row.status}`}>{row.status}</span>{" "}
-          {row.suppressed && <span className="badge">suppressed</span>} {row.section} · {row.kind}
+          <StatusBadges row={row} /> {row.suppressed && <span className="badge">suppressed</span>}{" "}
+          {row.section} · {row.kind}
           {row.detail ? ` · ${row.detail}` : ""}
           {storage.kind === "extend" && <span className="muted small"> · extend override</span>}
           {storage.kind === "replace" && <span className="muted small"> · replace override</span>}
@@ -325,7 +325,7 @@ export function FocusEditor(props: {
           <h3 className="mono">{inner.row.id}</h3>
           <p>
             <span className={`badge origin-${inner.row.origin}`}>{inner.row.origin}</span>{" "}
-            <span className={`badge status-${inner.row.status}`}>{inner.row.status}</span>
+            <StatusBadges row={inner.row} />
             {!inner.editable && inner.row.section !== "beats" && (
               <span className="muted small"> · read-only here</span>
             )}

@@ -1,10 +1,8 @@
 // What a focus editor edits for a row, and how an edited entry goes back into the value stored at
 // the row's `editPath`. Pure and client-safe.
 import type { SourceAsset, SourceCharacter } from "@dark-tower/pack-core";
+import { isObject } from "./objects.ts";
 import type { Row } from "./rows.ts";
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** How the open pack stores the row's value. */
 export type Storage =

@@ -10,7 +10,31 @@ export type Snapshot = {
   errors: ReportIssue[];
   checked: string;
   revisions: Record<string, string>;
+  /** Pictures the look for flat stand-ins could not open. */
+  unreadable: { pack: string; key: string; file: string; message: string }[];
 };
+
+/** Pictures that are still one flat colour. A character or beat showing one is not counted again. */
+export const standInsOf = (rows: readonly Row[]): Row[] =>
+  rows.filter((row) => row.standIn && row.section === "assets");
+
+/** A row's marks. A flat stand-in never reads as final. */
+export function StatusBadges({ row }: { row: Row }) {
+  const statuses = (row.beat?.statuses ?? [row.status]).filter(
+    (status) => !row.standIn || status !== "final",
+  );
+  return (
+    <>
+      {row.standIn && <span className="badge needs-art">Needs art</span>}
+      {statuses.map((status) => (
+        <span key={status} className={`badge status-${status}`}>
+          {status}
+        </span>
+      ))}
+    </>
+  );
+}
+
 export function Release({
   snapshot,
   rows,
@@ -23,9 +47,18 @@ export function Release({
   recheck: () => void;
 }) {
   const issues = snapshot.errors;
+  const flat = standInsOf(rows).length;
   return (
     <section className="release">
       <h2>{issues.length ? "Release blockers" : "Local release checks passed"}</h2>
+      {flat > 0 && (
+        <p className="needs-art-note">
+          {flat === 1
+            ? "1 picture is still a flat stand-in."
+            : `${flat} pictures are still flat stand-ins.`}{" "}
+          The release checks do not look for this.
+        </p>
+      )}
       <p className="muted">
         Local files · {snapshot.checked.slice(11, 19)} UTC. Other machines need the published pack
         changes.
@@ -38,6 +71,21 @@ export function Release({
       <button type="button" onClick={recheck}>
         Check again
       </button>
+      {snapshot.unreadable.length > 0 && (
+        <section>
+          <h3>Pictures that could not be read</h3>
+          {snapshot.unreadable.map((item) => (
+            <div key={item.key} className="blocker">
+              <button type="button" onClick={() => open(item.pack, item.key, false)}>
+                {item.file}
+              </button>
+              <p>
+                <span className="code">GF_MEDIA_READ</span> {item.message}
+              </p>
+            </div>
+          ))}
+        </section>
+      )}
       {Array.from(new Set(issues.map((i) => i.pack))).map((pack) => (
         <section key={pack}>
           <h3>{pack}</h3>

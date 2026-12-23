@@ -34,18 +34,28 @@ export const ERROR_CODES = {
   GF_AI_OFFLINE: "The local AI helper cannot be reached.",
   GF_AI_RESPONSE: "The local AI helper sent an answer Artdesign cannot use.",
   GF_BAD_REQUEST: "The request is malformed.",
+  GF_EDIT_CONFLICT: "This piece changed after you opened it.",
   GF_INTERNAL: "An unexpected server error.",
   GF_NETWORK: "The server could not be reached.",
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_CODES;
 
+/** What a refused save ran into: the fields both sides changed, and what is stored now. */
+export type EditConflict = { fields: string[]; stored: unknown };
+
 export class GfError extends Error {
   readonly code: ErrorCode;
-  constructor(code: ErrorCode, message: string, options?: { cause?: unknown }) {
+  readonly conflict: EditConflict | undefined;
+  constructor(
+    code: ErrorCode,
+    message: string,
+    options?: { cause?: unknown; conflict?: EditConflict },
+  ) {
     super(message, options);
     this.name = "GfError";
     this.code = code;
+    this.conflict = options?.conflict;
   }
 }
 
@@ -53,4 +63,6 @@ export const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
 /** The JSON an API route sends for a failure: `{ error: { code, message } }`. */
-export type ApiError = { error: { code: string; message: string } };
+export type ApiError = {
+  error: { code: string; message: string; conflict?: EditConflict | undefined };
+};

@@ -3,6 +3,7 @@ import { ERROR_CODES, errorText, GfError } from "../lib/errors.ts";
 import { loadConfig } from "../lib/server/config.ts";
 import { listPacks, openWorkspace, type PackSummary } from "../lib/server/packs.ts";
 import { releaseSnapshot } from "../lib/server/review.ts";
+import { markStandIns } from "../lib/server/stand-in.ts";
 
 // Packs change on disk while the app runs: read them on every request.
 export const dynamic = "force-dynamic";
@@ -27,10 +28,14 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
   try {
     packs = await listPacks(config);
     const ws = await openWorkspace(config, one(params.pack));
+    const [snapshot, { rows, unreadable }] = await Promise.all([
+      releaseSnapshot(ws),
+      markStandIns(ws),
+    ]);
     return (
       <Foundry
         key={JSON.stringify([one(params.row), one(params.review)])}
-        snapshot={await releaseSnapshot(ws)}
+        snapshot={{ ...snapshot, unreadable }}
         reviewKey={one(params.review)}
         returnPack={one(params.back)}
         packs={packs.map(optionOf)}
@@ -38,7 +43,7 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
         packId={ws.active.id}
         packName={ws.active.pack.name}
         baseId={ws.base.id}
-        rows={ws.rows}
+        rows={rows}
         packsDir={config.packsDir}
         initialRow={one(params.row) ?? null}
         // The editors read each layer's effective bindings: pack.json `beats`, then legacy ones.

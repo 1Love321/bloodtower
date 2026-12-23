@@ -334,7 +334,7 @@ describe("character editor", () => {
       ],
       [
         "/api/authoring",
-        { pack: "base", op: "prompt", row: "assets:hall-voice", prompt: "a whisper" },
+        { pack: "base", op: "prompt", row: "assets:hall-voice", prompt: "a whisper", opened: "" },
       ],
       [
         "/api/entry",
@@ -344,6 +344,10 @@ describe("character editor", () => {
           value: {
             type: "composite",
             layers: { speaker: { character: "sage" }, voice: "hall-voice" },
+          },
+          opened: {
+            type: "composite",
+            layers: { speaker: { character: "sage", mood: "angry" }, voice: "hall-voice" },
           },
         },
       ],
@@ -684,16 +688,26 @@ describe("pool editor", () => {
           row: "assets:greetings",
           ref: "hall-scene",
           enabled: false,
+          opened: null,
         },
       ],
       [
         "/api/authoring",
-        { pack: "base", op: "variant", row: "assets:greetings", ref: "keep-out", enabled: true },
+        {
+          pack: "base",
+          op: "variant",
+          row: "assets:greetings",
+          ref: "keep-out",
+          enabled: true,
+          opened: null,
+        },
       ],
       [
         "/api/entry",
         expect.objectContaining({
           value: expect.objectContaining({ refs: ["keep-out", "hall-line"] }),
+          // The list as its own two switches leave it, so they do not read as someone else's.
+          opened: expect.objectContaining({ refs: ["hall-line", "keep-out"] }),
         }),
       ],
     ]);

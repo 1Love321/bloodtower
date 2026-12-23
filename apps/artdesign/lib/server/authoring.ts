@@ -9,6 +9,7 @@ import {
   type Authoring,
   type AuthoringOp,
   bindingIssues,
+  opTarget,
   own,
   type PackBinding,
   parseAuthoring,
@@ -19,7 +20,7 @@ import { editableEntry, storedValueFor } from "../edit-target.ts";
 import { errorText, GfError } from "../errors.ts";
 import type { Row } from "../rows.ts";
 import type { Config } from "./config.ts";
-import { isObject, rawOf, rowOf, setIn, writePack } from "./edit.ts";
+import { isObject, type Opened, rawOf, refuseStale, rowOf, setIn, writePack } from "./edit.ts";
 import { openWorkspace, type Workspace } from "./packs.ts";
 
 const isUnit = (value: unknown): value is number =>
@@ -139,8 +140,14 @@ export async function applyAuthoring(
   config: Config,
   packId: string,
   op: AuthoringOp,
+  seen?: Opened | undefined,
 ): Promise<void> {
   const ws = await openWorkspace(config, packId);
+  const target = opTarget(op, ws.rows, { ...ws.active.authoring, bindings: ws.active.bindings });
+  // Nothing stored is nothing to lose: a first anchor, or a binding deleted earlier in this save.
+  if (seen !== undefined && target !== undefined && target.value !== null) {
+    refuseStale(target.what, seen, target.value, target.next);
+  }
   const next: Authoring = structuredClone(ws.active.authoring);
   switch (op.op) {
     case "anchor": {

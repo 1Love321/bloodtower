@@ -18,6 +18,7 @@ import {
   type View,
 } from "../lib/entities.ts";
 import { ERROR_CODES, type ErrorCode } from "../lib/errors.ts";
+import { isObject } from "../lib/objects.ts";
 import { BEAT_ORIGINS, type Mode, ORIGINS, type Row, STATUSES } from "../lib/rows.ts";
 import {
   ALL,
@@ -34,11 +35,18 @@ import {
   type RowGroup,
   type ViewFilter,
 } from "../lib/view.ts";
-import { asNotice, call, type Notice } from "./api.ts";
+import { asNotice, call, type Notice, saveOp, saveRow } from "./api.ts";
 import { BriefReview } from "./BriefReview.tsx";
 import { FocusEditor } from "./editors/FocusEditor.tsx";
 import { MediaPreview } from "./MediaPreview.tsx";
-import { draftGroups, Release, Review, type Snapshot } from "./Review.tsx";
+import {
+  draftGroups,
+  Release,
+  Review,
+  type Snapshot,
+  StatusBadges,
+  standInsOf,
+} from "./Review.tsx";
 import { RowStudio } from "./RowStudio.tsx";
 import { StudioDrawer } from "./StudioDrawer.tsx";
 import { StudioPanel } from "./StudioPanel.tsx";
@@ -171,6 +179,7 @@ export function Foundry(props: Props) {
   const missingButton = useRef<HTMLButtonElement>(null);
 
   const kinds = useMemo(() => kindsOf(props.rows), [props.rows]);
+  const standIns = useMemo(() => standInsOf(props.rows), [props.rows]);
   const viewRows = useMemo(() => rowsInView(props.rows, view), [props.rows, view]);
   /** Beats & Scenes has two lists: the registry beats, then the quests and scene assets. */
   const beatRows = useMemo(
@@ -364,9 +373,7 @@ export function Foundry(props: Props) {
     });
 
   const saveStored = (target: Row, stored: unknown) =>
-    write("save", () =>
-      call<WriteBody>("/api/entry", "PUT", { pack: props.packId, row: target.key, value: stored }),
-    );
+    write("save", () => saveRow(props.packId, target, stored));
 
   const saveEntry = (target: Row, next: unknown, touched: readonly string[] = []) =>
     write("save", async () => {
@@ -376,15 +383,11 @@ export function Foundry(props: Props) {
       } catch (error) {
         throw { code: "GF_READONLY", message: String(error) } satisfies Notice;
       }
-      return call<WriteBody>("/api/entry", "PUT", {
-        pack: props.packId,
-        row: target.key,
-        value: stored,
-      });
+      return saveRow(props.packId, target, stored);
     });
 
   const authoringOp = (op: AuthoringOp) =>
-    write(op.op, () => call<WriteBody>("/api/authoring", "POST", { pack: props.packId, ...op }));
+    write(op.op, () => saveOp(props.packId, op, props.rows, props.authoring));
 
   const notify = (found: Notice) => {
     console.error(`[${found.code}] ${found.message}`);
@@ -458,7 +461,9 @@ export function Foundry(props: Props) {
         <span className="spacer" />
         {props.snapshot && (
           <button type="button" onClick={() => select(null)}>
-            Release · {props.snapshot.errors.length || "Checked"}
+            Release ·{" "}
+            {props.snapshot.errors.length ||
+              (standIns.length > 0 ? `${standIns.length} need art` : "Checked")}
           </button>
         )}
         <button
@@ -501,7 +506,18 @@ export function Foundry(props: Props) {
           </div>
         )}
 
-        {notice && (
+        {notice?.conflict && (
+          <Conflict
+            message={notice.message}
+            conflict={notice.conflict}
+            onNewer={() => {
+              setNotice(null);
+              startReload(() => router.refresh());
+            }}
+          />
+        )}
+
+        {notice && !notice.conflict && (
           <div className="alert" role="alert">
             <b>{ERROR_CODES[notice.code as ErrorCode] ?? "Error"}</b>{" "}
             <span className="code">{notice.code}</span>
@@ -673,11 +689,7 @@ export function Foundry(props: Props) {
                           </div>
                         </td>
                         <td className="marks">
-                          {item.beat?.statuses.map((status) => (
-                            <span key={status} className={`badge status-${status}`}>
-                              {status}
-                            </span>
-                          ))}
+                          <StatusBadges row={item} />
                         </td>
                       </tr>
                     ))}
@@ -759,6 +771,26 @@ export function Foundry(props: Props) {
                   </small>
                 </button>
               ))}
+              {standIns.length > 0 && (
+                <section aria-label="Needs art">
+                  <h3>Needs art · {standIns.length}</h3>
+                  <p className="muted">
+                    These are still one flat colour, so they are not finished.
+                  </p>
+                  <ul className="needs-art-list">
+                    {standIns.map((item) => (
+                      <li key={item.key}>
+                        <button
+                          type="button"
+                          onClick={() => open(item.media?.pack ?? props.packId, item.key)}
+                        >
+                          {item.name}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -894,6 +926,66 @@ export function Foundry(props: Props) {
   );
 }
 
+/** A save refused because the piece changed meanwhile. The author's words stay in the editor. */
+function Conflict(props: {
+  message: string;
+  conflict: NonNullable<Notice["conflict"]>;
+  onNewer: () => void;
+}) {
+  const [keeping, setKeeping] = useState(false);
+  const { fields, stored } = props.conflict;
+  return (
+    <div className="alert" role="alert">
+      <b>{ERROR_CODES.GF_EDIT_CONFLICT}</b> <span className="code">GF_EDIT_CONFLICT</span>
+      <p>{props.message}</p>
+      <details>
+        <summary>See the newer version</summary>
+        <pre className="newer">{newerText(stored, fields)}</pre>
+      </details>
+      {keeping ? (
+        <p role="status">Save again to replace the newer version with yours.</p>
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              props.conflict.keepMine();
+              setKeeping(true);
+            }}
+          >
+            Keep mine
+          </button>{" "}
+          <button type="button" onClick={props.onNewer}>
+            Discard mine and load the newer version
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+const FIELD_OF: Record<string, string> = {
+  brief: "prompt",
+  words: "text",
+  "camera move": "camera",
+  take: "file",
+  variants: "refs",
+};
+
+/** The newer value of the fields in question, as plain words where they are words. */
+function newerText(stored: unknown, fields: readonly string[]): string {
+  const show = (value: unknown) =>
+    typeof value === "string" ? value : JSON.stringify(value ?? null, null, 2);
+  const inner = isObject(stored) && "op" in stored ? stored.value : stored;
+  if (!isObject(inner) || fields.length === 0) return show(inner) || "(empty)";
+  return fields
+    .map((name) => {
+      const key = FIELD_OF[name] ?? name;
+      return key in inner ? `${name}: ${show(inner[key])}` : `${name}: (empty)`;
+    })
+    .join("\n\n");
+}
+
 /** A row's facts in one line: its kind, who and which mood, how many variants, where it is from. */
 const factsOf = (row: Row): string =>
   [
@@ -966,7 +1058,7 @@ function ItemTable(props: {
                 </div>
               </td>
               <td className="marks">
-                <span className={`badge status-${item.status}`}>{item.status}</span>
+                <StatusBadges row={item} />
               </td>
             </tr>
           ))}
