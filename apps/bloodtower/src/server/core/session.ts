@@ -93,6 +93,9 @@ export const GRACE_MS = 60_000;
 
 /** An iPad that joined before the TV opened (#1195). */
 export const TV_WAIT_LINE = "Waiting for the TV";
+/** What an iPad hears when it presses something else while the table counts the skulls (#1223). */
+export const COUNT_HOLDS_LINE =
+  "The table is counting the skulls. Finish the count, or go back to the game.";
 
 type DeviceRecord = {
   id: string;
@@ -613,8 +616,45 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
   /** Set once the night's last record is written: nothing after it may write a newer one. */
   let nightOver = false;
 
-  const apply = async (raw: ShellEvent, deviceId: string | null, ack?: PressAck) => {
+  // Stop for tonight (#1223): while the table counts, and until the game has stopped after it, the
+  // game holds still. What an iPad sends is refused before it is logged, so a replay sees the same
+  // game. A timed step that ended meanwhile ends when the table goes back to the game.
+  const stops = new WeakSet<ShellEvent>();
+  const skips = new WeakSet<ShellEvent>();
+  let stopping = false;
+  let endedInCount: ShellEvent[] = [];
+  const heldForCount = (event: ShellEvent, deviceId: string | null): boolean => {
+    // A late "Stop without counts" after the table went back to the game stops nothing.
+    if (skips.has(event)) return stopping || state.skullCount === null;
+    if (stops.has(event) || (state.skullCount === null && !stopping)) return false;
+    if (event.kind === "wait-end" || event.kind === "hint-end") {
+      endedInCount.push(event);
+      return true;
+    }
+    if (event.kind === "battle-silent") return true;
+    if (
+      event.kind !== "press" &&
+      event.kind !== "gear" &&
+      event.kind !== "hero-hold" &&
+      event.kind !== "set-setting"
+    )
+      return false;
+    if (deviceId) options.onDeviceError?.(deviceId, "invalid-state", COUNT_HOLDS_LINE);
+    return true;
+  };
+
+  const apply = async (queued: ShellEvent, deviceId: string | null, ack?: PressAck) => {
     if (nightOver) return;
+    if (heldForCount(queued, deviceId)) {
+      options.log.debug("skull-count-holds", `Held a ${queued.kind} while the skulls are counted.`);
+      ack?.bump();
+      if (deviceId) options.onDeviceAck?.(deviceId);
+      return;
+    }
+    // The stop is for where the game stands now: the Tower can be lost while it waits its turn.
+    const stopsNow = deviceId !== null && (stops.has(queued) || skips.has(queued));
+    const raw = stopsNow ? stopPress(deviceId) : queued;
+    if (stopsNow) stopping = false;
     // A tap that got in while the die is on the TV, and a setting changed after its screen closed (two
     // iPads at once), change nothing. Both are expected, so neither is an error.
     const late =
@@ -663,6 +703,21 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       state.skullCount === null;
     if (event.kind === "skull-count" && countsSaved && before.skullCount) {
       logged = { ...event, counts: { ...before.skullCount.counts } };
+    }
+    // The counts go in the log with this event; the next one stops the game, as when no count was needed.
+    if (countsSaved && deviceId) {
+      stopping = true;
+      const stop = stopPress(deviceId);
+      stops.add(stop);
+      enqueue(stop, deviceId);
+    }
+    if (stopsNow && state.screen !== "session") {
+      options.log.error("skull-count-stop", "The game did not stop after the skull count.");
+    }
+    if (stopsNow || (before.skullCount !== null && state.skullCount === null)) {
+      const ended = endedInCount;
+      endedInCount = [];
+      if (!countsSaved && !stopsNow) for (const late of ended) enqueue(late, null);
     }
     const continued = state.continueRequested && state.autosave !== null;
     let pieceCheckStartEvent: ShellEvent | null = null;
@@ -928,8 +983,6 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       if (next !== undefined) forwardedAck = true;
       return next;
     };
-    // The counts are in the log: now the game stops, as it does when no count was needed.
-    if (countsSaved && deviceId) enqueue(stopPress(deviceId), deviceId);
     for (const outcome of outcomes) {
       const ok = outcome.result === "ok";
       if (outcome.capabilityId === "sound.play-stateful" && event.kind === "volume-play") {
@@ -1069,6 +1122,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       state.screen === "play" &&
       state.stage === "playing" &&
       state.pause === null &&
+      state.skullCount === null &&
       !state.gearPaused &&
       (outcomeWait === null || state.hint === null);
     const key = running && wait ? wait.id : null;
@@ -1104,6 +1158,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       state.screen === "play" &&
       state.stage === "playing" &&
       state.pause === null &&
+      state.skullCount === null &&
       !state.gearPaused;
     const key = running ? (openSeatSilence()?.key ?? null) : null;
     if (key === silenceFor) return;
@@ -1399,7 +1454,9 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       }
       if (promptId === "skull-count" && actionId === "skip") {
         // Stop without counts: Continue then says that they are unavailable.
-        enqueue(stopPress(deviceId), deviceId, deviceId);
+        const skip = stopPress(deviceId);
+        skips.add(skip);
+        enqueue(skip, deviceId, deviceId);
         return;
       }
       if (promptId === "skull-count") {

@@ -1495,6 +1495,7 @@ const screenLabel = (state: ShellState): string => {
 };
 
 const helpScreenFor = (state: ShellState): string => {
+  if (state.skullCount) return "skull-count";
   if (state.screen === "pause" && state.pause?.cause === "tower-lost") return "tower-lost";
   if (state.screen === "tower-wake" && facingAt(state)) return "tower-facing";
   if (onPurseStep(state)) return "starting-purse";

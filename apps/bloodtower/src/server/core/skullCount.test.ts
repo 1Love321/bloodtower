@@ -8,13 +8,15 @@ import {
 } from "../../engine/loops/day/clock.ts";
 import type { DayLocal } from "../../engine/loops/day/loop.ts";
 import { type ShellStory, TEST_STORY } from "../../engine/loops/session/pack.ts";
-import type { CoreSession } from "./session.ts";
+import { applySkullCount, stopNeedsCounts } from "../../engine/loops/session/skullCount.ts";
+import { COUNT_HOLDS_LINE, type CoreSession } from "./session.ts";
 import {
   boardOf,
   goOn,
   type PieceChecks,
   playOf,
   type Seat,
+  sit,
   startDayOne,
   type Table,
   table,
@@ -76,6 +78,7 @@ describe("Stop for tonight counts the skulls (#1223)", () => {
     const { session, seat } = await dropped(t, 2);
     const reserve = clockOf(session).supply;
     expect(session.projectDevice(seat.pad).countToStop).toBe(true);
+    const { pad: other } = await sit(session);
     await seat.act("skull-count", "open");
     expect(boardOf(session).screen).toBe("skull-count");
     expect(boardOf(session).table ?? null).toBeNull();
@@ -88,7 +91,10 @@ describe("Stop for tonight counts the skulls (#1223)", () => {
     expect(countOf(session)).toMatchObject({ inside: null, problem: null });
 
     await set(seat, BAZAAR, 2);
-    expect(session.projectDevice(seat.pad).skullCount).toEqual(countOf(session));
+    for (const pad of [seat.pad, other]) {
+      expect(session.projectDevice(pad).skullCount).toEqual(countOf(session));
+      expect(session.projectDevice(pad).gear?.helpScreen).toBe("skull-count");
+    }
     await seat.act("skull-count", "done");
     expect(session.state().screen).toBe("play");
     await seat.act("skull-count", "rest");
@@ -201,6 +207,78 @@ describe("Stop for tonight counts the skulls (#1223)", () => {
     expect(shown.skulls?.skullCounts).toBe("unavailable");
   });
 
+  it("holds the game still while it counts: a second iPad and a timed step change nothing", async () => {
+    const errors: string[] = [];
+    const t = table({
+      allowTestSeed: true,
+      onDeviceError: (device, code, message) => errors.push(`${device} ${code} ${message}`),
+    });
+    const { session, seat } = await dropped(t, 1);
+    const { pad: other } = await sit(session);
+    const late = offers(session).find((row) => row.promptId.startsWith("skull-put-day-1"));
+    await seat.act("skull-count", "open");
+    const held = JSON.stringify(session.state().loops);
+    const logged = t.store.listEvents(session.state().activeGameId ?? "", 0).length;
+    session.act(other, late?.promptId ?? "", late?.actionId ?? "", {});
+    session.act(other, "gear", "pick", { item: "split", pick: "split", heroId: "hero-b" });
+    await session.whenIdle();
+    expect(errors).toEqual([
+      `${other} invalid-state ${COUNT_HOLDS_LINE}`,
+      `${other} invalid-state ${COUNT_HOLDS_LINE}`,
+    ]);
+    expect(JSON.stringify(session.state().loops)).toBe(held);
+    // A replay sees no press that was refused.
+    expect(t.store.listEvents(session.state().activeGameId ?? "", 0)).toHaveLength(logged);
+
+    // Back: the same press counts now. The next day's moves have a time on the TV.
+    await seat.act("skull-count", "close");
+    await seat.act(late?.promptId ?? "", late?.actionId ?? "");
+    expect(phaseOf(session)).toBe("roll");
+    await seat.act("skull-count", "open");
+    expect(await t.endWait(session)).toBeUndefined();
+    expect(phaseOf(session)).toBe("roll");
+    await seat.act("skull-count", "close");
+    expect(await t.endWait(session)).toBeDefined();
+    expect(phaseOf(session)).not.toBe("roll");
+  });
+
+  it("a timed step that ended as the count opened ends when the table goes back", async () => {
+    const t = table({ allowTestSeed: true });
+    const { session, seat } = await dropped(t, 1);
+    await press(session, seat, "skull-put-day-1");
+    expect(phaseOf(session)).toBe("roll");
+    // Both in the queue at once: the count opens first, then the time is up.
+    session.act(seat.pad, "skull-count", "open", {});
+    await t.endWait(session);
+    expect(boardOf(session).screen).toBe("skull-count");
+    expect(phaseOf(session)).toBe("roll");
+    await seat.act("skull-count", "close");
+    expect(phaseOf(session)).not.toBe("roll");
+  });
+
+  it("a press behind the save, or a late stop after Back, changes nothing", async () => {
+    const t = table({ allowTestSeed: true });
+    const { session, seat } = await dropped(t, 1);
+    const late = offers(session).find((row) => row.promptId.startsWith("skull-put-day-1"));
+    await seat.act("skull-count", "open");
+    session.act(seat.pad, "skull-count", "close", {});
+    session.act(seat.pad, "skull-count", "skip", {});
+    await session.whenIdle();
+    expect(boardOf(session).screen).toBe("play");
+
+    await seat.act("skull-count", "open");
+    await seat.act("skull-count", "rest");
+    session.act(seat.pad, "skull-count", "done", {});
+    session.act(seat.pad, late?.promptId ?? "", late?.actionId ?? "", {});
+    await session.whenIdle();
+    expect(session.state().screen).toBe("session");
+    const again = await t.boot();
+    const shown: PieceChecks = {};
+    await goOn(again, shown);
+    expect(shown["trapped-skulls"]?.trappedSkulls).toBe(1);
+    expect(phaseOf(again)).toBe("skull-put");
+  });
+
   it("asks nothing without the Tower: the app knows where every skull went", async () => {
     const t = table({ allowTestSeed: true });
     const session = await t.boot();
@@ -209,6 +287,23 @@ describe("Stop for tonight counts the skulls (#1223)", () => {
     expect(session.projectDevice(seat.pad).countToStop).toBeUndefined();
     await seat.act("skull-count", "open");
     expect(boardOf(session).screen).toBe("play");
+  });
+
+  it("asks nothing once the game is won or lost: it never goes on", async () => {
+    const t = table({ allowTestSeed: true });
+    const { session, seat } = await dropped(t, 1);
+    expect(stopNeedsCounts(session.state())).toBe(true);
+    const game = session.state().loops.stack.find((frame) => frame.loopId === "game");
+    if (!game) throw new Error("No game is running.");
+    game.local = {
+      ...(game.local as object),
+      phase: "outcome",
+      outcome: { end: { outcome: "won" } },
+    };
+    expect(stopNeedsCounts(session.state())).toBe(false);
+    // The same check guards the iPad's tap.
+    const tap = { kind: "skull-count", v: 1, deviceId: seat.pad, action: "open" } as const;
+    expect(applySkullCount(session.state(), tap).skullCount).toBeNull();
   });
 
   it("asks nothing before the first drop, and in the opening", async () => {

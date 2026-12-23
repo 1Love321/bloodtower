@@ -10,6 +10,7 @@ import {
   recordCounts,
   trappedFrom,
 } from "../day/clock.ts";
+import { isOnOutcome } from "../game/loop.ts";
 import type { SkullCountEvent } from "./events.ts";
 import type { ShellState } from "./state.ts";
 
@@ -30,6 +31,8 @@ export const stopNeedsCounts = (state: ShellState): boolean => {
     (state.screen === "play" && state.stage === "playing") ||
     (state.screen === "pause" && state.stage === "paused");
   if (!play || !live || state.pieceCheck) return false;
+  // A game that was won or lost never goes on, so there is nothing to set back up.
+  if (isOnOutcome(state.loops.stack)) return false;
   return peekClock(play)?.landingsUnknown === true && !isGameLost(play);
 };
 
@@ -99,10 +102,10 @@ export const applySkullCount = (state: ShellState, event: SkullCountEvent): Shel
   if (event.action === "open") {
     return state.skullCount || !stopNeedsCounts(state)
       ? state
-      : { ...state, skullCount: opened(play, clock) };
+      : { ...state, skullCount: opened(play, clock), sharedHelp: null };
   }
   if (!state.skullCount) return state;
-  if (event.action === "close") return { ...state, skullCount: null };
+  if (event.action === "close") return { ...state, skullCount: null, sharedHelp: null };
   const before = state.skullCount.counts;
   if (event.action === "rest") {
     const rest = standing(play).flatMap((space) =>
