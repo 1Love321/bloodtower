@@ -461,7 +461,7 @@ describe("DEC-1003 skulls nobody reports", () => {
     for (let at = 0; at < 8; at += 1) {
       const drop = simulateSkullDrop(h.shell.seed, () => "E");
       if (!drop.landed) throw new Error("A standing building was there to name.");
-      expect(isFallen(h.play, drop.spaceId) && drop.spaceId === fallen).toBe(false);
+      expect(isFallen(h.play, drop.spaceId)).toBe(false);
       named.add(drop.spaceId);
       setBuildingSkulls(h.play, counted, 1);
     }

@@ -311,6 +311,8 @@ export type TableBand = {
   chapterBeat?: ChapterBeatView | null;
   /** The board's line while a broken seal's freed skulls wait to be placed (C4/13). */
   skullsNote?: string | null;
+  /** The buildings the table said fell while the freed skulls were placed. */
+  skullsFell?: string[];
   /** The iPad's "A building fell" list, kingdom then building, while it can be told (DEC-1003). */
   fallenPick?: FallenPick | null;
   /** The outcome scene and one-line summary at the end of a game, only while it shows (C3/16). */

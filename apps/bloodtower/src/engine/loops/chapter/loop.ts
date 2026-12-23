@@ -262,7 +262,11 @@ const breakSeal = (
   store.rollBonus = (store.rollBonus ?? 0) + (seal.moves ?? 0);
   if (!recordsLandings()) {
     store.placing = skullsMayBeInside(play);
-    if (store.placing) stopRecording(play);
+    if (store.placing) {
+      stopRecording(play);
+      // The TV names the buildings this break fells, not last night's.
+      clock.nightFallen = [];
+    }
     return seal;
   }
   const min = Math.min(store.plan.sealBreakMin, clock.held);
@@ -663,7 +667,7 @@ export const handleChapterPress = (
       note(store, ".29");
       return { ...local, awaitingPress: false };
     }
-    if (parseFellPrompt(promptId) && applyFellPress(promptId)) {
+    if (actionId === "record" && parseFellPrompt(promptId) && applyFellPress(promptId)) {
       checkpoint(play);
       return { ...local, awaitingPress: false };
     }

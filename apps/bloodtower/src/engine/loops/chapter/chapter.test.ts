@@ -274,11 +274,14 @@ describe("chapter loop (MEC-033)", () => {
   it("EV-04: with the tower a won chapter breaks a seal; its skulls go back after Set the table", () => {
     const run = setup({ tower: true });
     ensureClock(run.play).held = 2;
+    ensureClock(run.play).nightFallen = ["last-night"];
     const supplyBefore = ensureClock(run.play).supply;
     script = { 1: { done: ["herald", "ambush"] } };
     start(run);
     const store = ensureChapters(run.play);
     expect(store.brokenSeals).toHaveLength(1);
+    // The TV names only what this break fells.
+    expect(ensureClock(run.play).nightFallen).toEqual([]);
     // Seal N breaks at chapter N.
     const sealed = { ...PLAN.seals[0], number: 1 };
     expect(store.brokenSeals).toEqual(["seal-a"]);

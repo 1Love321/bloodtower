@@ -1097,6 +1097,7 @@ const tableBandSchema = z.strictObject({
   lastChoice: lastChoiceSceneSchema.nullable().optional(),
   /** The board's line while a broken seal's freed skulls wait to be placed (C4/13). */
   skullsNote: z.string().min(1).max(120).nullable().optional(),
+  skullsFell: z.array(z.string().min(1).max(120)).max(16).optional(),
   /** The iPad's "A building fell" list, kingdom then building (DEC-1003). */
   fallenPick: z
     .strictObject({

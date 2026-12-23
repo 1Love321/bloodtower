@@ -460,6 +460,15 @@ test.describe("C4/13 the seal break live", { tag: "@ipad-only" }, () => {
       await table.pad.locator("[data-fallen-open]").click();
       await expect(table.pad.locator("button[data-fallen-kingdom]")).toHaveText(KINGDOMS);
       await table.pad.locator("[data-fallen-back]").click();
+      await expect(table.board.locator("[data-fell]")).toHaveCount(0);
+      await table.pad.locator("[data-fallen-open]").click();
+      await table.pad.locator('button[data-fallen-kingdom="S"]').click();
+      await table.pad.locator('button[data-fallen-building="Citadel"]').click();
+      await table.pad.locator("button[data-fallen-confirm]").click();
+      await expect(table.board.locator("[data-fell]")).toHaveText(
+        "The Citadel in Durnin (S) falls.",
+      );
+      await table.board.screenshot({ path: testInfo.outputPath("seal-fell-board.png") });
 
       // EV-14: quit before Done, Continue: the same step, asked once.
       table = await restart(browser, testInfo, table);

@@ -557,6 +557,13 @@ describe("C3/15 Set the table after the next chapter's card (PT-21)", () => {
     await game.act(press, "record");
     // The step stays up, and the fallen building is no longer a choice.
     expect(first()).toMatchObject({ promptId: null });
+    // The TV names it too, and nothing from last night with it.
+    const tv = game.session.projectBoard({
+      code: "000000",
+      url: "http://x",
+      reachable: true,
+    }).table;
+    expect(tv?.skullsFell).toEqual([`The ${first()?.name} in Brynthia (E)`]);
     expect(ensureClock(playOf(game)).supply).toBe(reserve);
     await game.act("seal-skulls--2", "continue");
     expect(table()?.fallenPick ?? null).toBeNull();

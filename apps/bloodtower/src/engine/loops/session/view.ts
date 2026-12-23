@@ -328,6 +328,19 @@ export const heroName = (state: ShellState, heroId: string): string => {
  * Without the tower the board names where each skull landed, one line per skull in drop order,
  * so the table can place it (DEC-305, PT-07). No line is cut, joined or dropped.
  */
+/** "The Bazaar in Brynthia (E)" for each building, once. */
+const fallenNames = (
+  board: NonNullable<ShellState["play"]>["content"]["board"],
+  ids: string[],
+): string[] =>
+  [...new Set(ids)].map((id) => {
+    const space = board.spaceById.get(id);
+    if (!space?.building) return space?.name ?? id;
+    const kingdom = board.kingdoms.find((row) => row.id === space.kingdom)?.label;
+    const building = `The ${buildingTitle(space.building)}`;
+    return kingdom ? `${building} in ${kingdom}` : building;
+  });
+
 const simulatedSkullLines = (state: ShellState): string[] => {
   const play = state.play;
   if (!play) return [];
@@ -450,13 +463,7 @@ const buildDayPanels = (
           : local?.phase === "skull-prompt"
             ? NIGHT_COPY.drop(Math.min(local.skullsLeft, clock.supply))
             : NIGHT_COPY.put,
-      fell: [...new Set(fallen)].map((id) => {
-        const space = board.spaceById.get(id);
-        if (!space?.building) return space?.name ?? id;
-        const kingdom = board.kingdoms.find((row) => row.id === space.kingdom)?.label;
-        const building = `The ${buildingTitle(space.building)}`;
-        return kingdom ? `${building} in ${kingdom}` : building;
-      }),
+      fell: fallenNames(board, fallen),
       ...(phase === "skull-sim" ? { lines: simulatedSkullLines(state) } : {}),
     };
   }
@@ -1036,6 +1043,7 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
   const rolled = actingHeroId ? play.dayRolls[actingHeroId] : undefined;
   const dayPanels = buildDayPanels(state);
   const leads = ending ? [] : questLeads(play, actingHeroId);
+  const skullsNote = outcome ? null : freedSkullsLine(play, state.loops.stack.at(-1)?.loopId);
 
   return {
     chapter,
@@ -1068,7 +1076,8 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
     chapterBeat: outcome
       ? null
       : buildChapterBeat(play, state.loops.stack.at(-1)?.loopId, state.towerLinked),
-    skullsNote: outcome ? null : freedSkullsLine(play, state.loops.stack.at(-1)?.loopId),
+    skullsNote,
+    ...(skullsNote ? { skullsFell: fallenNames(board, clock?.nightFallen ?? []) } : {}),
     fallenPick: outcome
       ? null
       : fallenPick(
