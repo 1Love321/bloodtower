@@ -3,15 +3,17 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/p
 import { join } from "node:path";
 import { getSharp } from "next/experimental/image-optimizer-transform.js";
 import { GfError } from "../errors.ts";
+import { resolveInside } from "./packs.ts";
 import { digest } from "./pair.ts";
 
 type Target = { pack: string; row: string };
-type Candidate = Target & {
+export type Candidate = Target & {
   id: string;
   source: string;
   width: number;
   height: number;
   revision: string | null;
+  brief?: string | null;
   created: string;
   size: number;
 };
@@ -28,6 +30,7 @@ export async function addCandidate(
   source: string,
   revision: string | null,
   bytes: Buffer,
+  brief: string | null = null,
 ) {
   if (
     !bytes.length ||
@@ -59,6 +62,7 @@ export async function addCandidate(
     id,
     source,
     revision,
+    brief,
     width: info.width,
     height: info.height,
     created: new Date().toISOString(),
@@ -93,6 +97,8 @@ export async function candidates(root: string, target: Target) {
           if (
             typeof item.created !== "string" ||
             typeof item.source !== "string" ||
+            (item.brief != null && typeof item.brief !== "string") ||
+            (item.revision != null && typeof item.revision !== "string") ||
             !Number.isSafeInteger(item.width) ||
             !Number.isSafeInteger(item.height) ||
             !Number.isSafeInteger(item.size) ||
@@ -119,4 +125,36 @@ export async function candidates(root: string, target: Target) {
       }),
   );
   return records.sort((a, b) => b.created.localeCompare(a.created));
+}
+
+export async function candidateImage(root: string, target: Target, id: string, small = false) {
+  if (!/^[a-f0-9-]{36}$/.test(id)) throw bad();
+  const relative = join("candidates", digest(JSON.stringify([target.pack, target.row])), id);
+  const info: Candidate = JSON.parse(
+    await readFile(await resolveInside({ dir: root }, join(relative, "info.json")), "utf8"),
+  );
+  if (info.id !== id || info.row !== target.row || info.pack !== target.pack) throw bad();
+  const path = await resolveInside({ dir: root }, join(relative, "image"));
+  if ((await stat(path)).size !== info.size || info.size > 16 * 1024 * 1024) throw bad();
+  const bytes = await readFile(path);
+  const image = getSharp(undefined, undefined)(bytes, {
+    limitInputPixels: 32000000,
+  });
+  const { format } = await image.metadata();
+  if (!["png", "jpeg", "webp"].includes(format)) throw bad();
+  const output = small
+    ? await image
+        .autoOrient()
+        .resize(240, 144, { fit: "inside", withoutEnlargement: true })
+        .webp()
+        .toBuffer()
+    : bytes;
+  return new Response(new Uint8Array(output), {
+    headers: {
+      "Content-Type": small ? "image/webp" : `image/${format}`,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Cross-Origin-Resource-Policy": "same-origin",
+    },
+  });
 }

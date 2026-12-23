@@ -1,9 +1,17 @@
 import { GfError } from "../../../lib/errors.ts";
-import { addCandidate, candidates } from "../../../lib/server/candidates.ts";
+import { addCandidate, candidateImage, candidates } from "../../../lib/server/candidates.ts";
 import { loadConfig } from "../../../lib/server/config.ts";
+import { savedBrief, scope } from "../../../lib/server/context.ts";
 import { errorResponse, imageForm, jsonBody, stringField } from "../../../lib/server/http.ts";
 import { openWorkspace } from "../../../lib/server/packs.ts";
-import { checkOrigin, connection, workRoot } from "../../../lib/server/pair.ts";
+import {
+  checkOrigin,
+  connection,
+  digest,
+  pinAsset,
+  visiblePin,
+  workRoot,
+} from "../../../lib/server/pair.ts";
 import { capability } from "../../../lib/server/providers.ts";
 
 export async function POST(request: Request) {
@@ -16,22 +24,27 @@ export async function POST(request: Request) {
       ? await imageForm(request)
       : await jsonBody(request);
     const action = stringField(body, "action");
-    if (action === "resume" || action === "disconnect")
+    const config = loadConfig();
+    const session = async (action: "pair" | "resume" | "disconnect", pack = "", row = "") => {
+      const tab = await connection(root, action, stringField(body, "key"), origin, pack, row);
       return Response.json(
-        await connection(root, action, stringField(body, "key"), origin, "", ""),
+        tab ? { ...tab, pin: await visiblePin(root, tab.thread, scope(config)) } : null,
       );
+    };
+    if (action === "resume" || action === "disconnect") return await session(action);
     const pack = stringField(body, "pack");
     const row = stringField(body, "row");
-    const workspace = await openWorkspace(loadConfig(), pack);
+    const workspace = await openWorkspace(config, pack);
     const entry = workspace.rows.find((item) => item.key === row);
-    if (!entry)
+    if (!entry || entry.suppressed)
       throw new GfError("GF_ROW_UNKNOWN", "Asset no longer exists. Ask T3 for a fresh link.");
-    if (action === "pair")
-      return Response.json(
-        await connection(root, action, stringField(body, "key"), origin, pack, row),
-      );
+    if (action === "pair") return await session(action, pack, row);
     if (entry.kind !== "atomic" || !["image", "portrait"].includes(entry.detail ?? ""))
       throw new GfError("GF_BAD_REQUEST", "Choose an image asset.");
+    if (action === "pin")
+      return Response.json(
+        await pinAsset(root, stringField(body, "key"), origin, scope(config), { pack, row }),
+      );
     if (action === "tools" || action === "check") {
       const selected = body.tool;
       if (action === "check" && selected !== "Gemini" && selected !== "OpenAI")
@@ -47,14 +60,15 @@ export async function POST(request: Request) {
       return Response.json(result);
     }
     if (action === "import" && body.file instanceof File) {
-      // Imports made before a saved brief exists have no revision.
+      const brief = savedBrief(entry);
       return Response.json(
         await addCandidate(
           root,
           { pack, row },
           body.file.name,
-          null,
+          brief === null ? null : digest(brief),
           Buffer.from(await body.file.arrayBuffer()),
+          brief,
         ),
       );
     }
@@ -62,5 +76,26 @@ export async function POST(request: Request) {
     throw new GfError("GF_BAD_REQUEST", "Unknown workbench action.");
   } catch (error) {
     return errorResponse(error, "workbench");
+  }
+}
+
+export async function GET(request: Request) {
+  try {
+    if (request.headers.get("sec-fetch-site") !== "same-origin")
+      throw new GfError("GF_BAD_REQUEST", "Open the gallery in ArtDesign.");
+    const query = new URL(request.url).searchParams;
+    const pack = query.get("pack") ?? "",
+      row = query.get("row") ?? "";
+    const ws = await openWorkspace(loadConfig(), pack);
+    if (!ws.rows.some((item) => item.key === row && !item.suppressed))
+      throw new GfError("GF_ROW_UNKNOWN", "Image unavailable.");
+    return await candidateImage(
+      workRoot(),
+      { pack, row },
+      query.get("id") ?? "",
+      query.get("size") === "thumb",
+    );
+  } catch (error) {
+    return errorResponse(error, "candidate image");
   }
 }

@@ -419,7 +419,7 @@ export function Foundry(props: Props) {
     <div className="foundry">
       <header className="topbar" inert={studioOpen}>
         <h1>Artdesign</h1>
-        <Conversation />
+        <Conversation pack={props.packId} row={row} />
         <label className="field inline">
           <span>Pack</span>
           <select
@@ -805,13 +805,16 @@ export function Foundry(props: Props) {
                 }
                 onOpenRow={row.section === "beats" ? (key) => openBound(row.key, key) : undefined}
               />
-              {row.kind === "atomic" && (row.detail === "image" || row.detail === "portrait") && (
-                <Workbench
-                  key={JSON.stringify([props.packId, row.key])}
-                  pack={props.packId}
-                  row={row.key}
-                />
-              )}
+              {!row.suppressed &&
+                row.kind === "atomic" &&
+                (row.detail === "image" || row.detail === "portrait") && (
+                  <Workbench
+                    key={JSON.stringify([props.packId, row.key])}
+                    brief={(row.value as { prompt?: string }).prompt ?? null}
+                    pack={props.packId}
+                    row={row.key}
+                  />
+                )}
               <RowStudio
                 key={`studio:${row.key}:${JSON.stringify(row.value)}`}
                 ctx={studio}

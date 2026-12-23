@@ -87,3 +87,58 @@ export async function connection(
     throw error;
   }
 }
+
+export type Pin = { pack: string; row: string };
+type StoredPin = Pin & { tab: string; workspace: string };
+async function activePin(root: string, thread: string): Promise<StoredPin | null> {
+  try {
+    const pin: StoredPin = JSON.parse(await readFile(file(root, "pin", thread), "utf8"));
+    if (!/^[a-f0-9]{64}$/.test(pin.tab)) throw invalid();
+    const ticket: Ticket = JSON.parse(
+      await readFile(join(root, "connections", `tab-${pin.tab}`), "utf8"),
+    );
+    if (ticket.thread !== thread || ticket.expires <= Date.now()) return null;
+    return pin;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+/** A tab may reconnect in another workspace without inheriting its pin.
+ * The CLI still requires an exact workspace match before returning context. */
+export async function visiblePin(
+  root: string,
+  thread: string,
+  workspace: string,
+): Promise<Pin | null> {
+  const pin = await activePin(root, thread);
+  return pin?.workspace === workspace ? { pack: pin.pack, row: pin.row } : null;
+}
+export async function pinned(root: string, thread: string, workspace: string): Promise<Pin | null> {
+  const pin = await activePin(root, thread);
+  if (!pin) return null;
+  if (pin.workspace !== workspace)
+    throw new GfError(
+      "GF_BAD_REQUEST",
+      "Use the same packs folder as the paired ArtDesign server.",
+    );
+  return { pack: pin.pack, row: pin.row };
+}
+export async function pinAsset(
+  root: string,
+  key: string,
+  origin: string,
+  workspace: string,
+  target: Pin,
+) {
+  const tab = await connection(root, "resume", key, origin, "", "");
+  if (!tab) throw invalid();
+  const path = file(root, "pin", tab.thread);
+  const temp = `${path}.${randomBytes(12).toString("hex")}`;
+  await writeFile(temp, JSON.stringify({ ...target, workspace, tab: digest(key) }), {
+    flag: "wx",
+    mode: 0o600,
+  });
+  await rename(temp, path);
+  return target;
+}

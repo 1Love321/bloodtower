@@ -1,8 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import type { Row } from "../lib/rows.ts";
 import type { candidates } from "../lib/server/candidates.ts";
+import type { Pin } from "../lib/server/pair.ts";
 import type { Capability } from "../lib/server/providers.ts";
 import { asNotice, call } from "./api.ts";
+import { Gallery } from "./Gallery.tsx";
 
 const post = <T,>(body: unknown) => call<T>("/api/workbench", "POST", body);
 const message = (error: unknown) => {
@@ -10,9 +13,10 @@ const message = (error: unknown) => {
   console.error(notice.code, notice.message);
   return `${notice.code} · ${notice.message}`;
 };
-type Tab = { session: string; thread: string; expires: number };
+type Tab = { session: string; thread: string; expires: number; pin: Pin | null };
 const storage = "artdesign.t3";
-export function Conversation() {
+export function Conversation({ pack, row }: { pack: string; row: Row | undefined }) {
+  const [saving, setSaving] = useState(false);
   const started = useRef(false);
   const [tab, setTab] = useState<Tab | null>(null);
   const [error, setError] = useState("");
@@ -59,12 +63,43 @@ export function Conversation() {
     setTab(null);
     setError("");
   }
+  async function pin() {
+    if (!tab || !row) return;
+    setSaving(true);
+    try {
+      const target = await post<Pin>({ action: "pin", key: tab.session, pack, row: row.key });
+      setTab((current) =>
+        current?.session === tab.session ? { ...current, pin: target } : current,
+      );
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+  const selected = tab?.pin?.pack === pack && tab.pin.row === row?.key;
   return (
     <>
+      {tab?.pin && (
+        <strong role="status">
+          Pinned · {tab.pin.pack} / {tab.pin.row.slice(7)}
+        </strong>
+      )}
+      {tab &&
+        row?.kind === "atomic" &&
+        !row.suppressed &&
+        (row.detail === "image" || row.detail === "portrait") &&
+        !selected && (
+          <button type="button" disabled={saving} onClick={pin}>
+            {tab.pin ? `Switch T3 to ${row.id}` : "Work with T3"}
+          </button>
+        )}
       {tab && (
         <button
           type="button"
           title={tab.thread}
+          disabled={saving}
           onClick={() => disconnect().catch((e) => setError(message(e)))}
         >
           T3 · {tab.thread.slice(0, 8)} · Disconnect
@@ -76,7 +111,16 @@ export function Conversation() {
 }
 
 type Items = Awaited<ReturnType<typeof candidates>>;
-export function Workbench({ pack, row }: { pack: string; row: string }) {
+export function Workbench({
+  pack,
+  row,
+  brief,
+}: {
+  pack: string;
+  row: string;
+  brief: string | null;
+}) {
+  const [opened, setOpened] = useState<string | null>(null);
   const [items, setItems] = useState<Items>([]);
   const [tools, setTools] = useState<Capability[]>([]);
   const [busy, setBusy] = useState(false);
@@ -127,6 +171,7 @@ export function Workbench({ pack, row }: { pack: string; row: string }) {
             void run(async () => {
               const item = await post<Items[number]>(form);
               setItems((old) => [item, ...old]);
+              setOpened(item.id);
             });
           }}
         />
@@ -141,7 +186,9 @@ export function Workbench({ pack, row }: { pack: string; row: string }) {
             </li>
           ) : (
             <li key={item.id}>
-              {item.source} · {item.width} × {item.height}{" "}
+              <button type="button" disabled={item.missing} onClick={() => setOpened(item.id)}>
+                {item.source} · {item.width} × {item.height}
+              </button>{" "}
               {item.missing && (
                 <strong role="alert">GF_MEDIA_READ · File missing or incomplete</strong>
               )}
@@ -149,6 +196,17 @@ export function Workbench({ pack, row }: { pack: string; row: string }) {
           ),
         )}
       </ul>
+      {opened && (
+        <Gallery
+          items={items.filter(
+            (item): item is Extract<Items[number], { source: string }> =>
+              "source" in item && !item.missing,
+          )}
+          initial={opened}
+          brief={brief}
+          close={() => setOpened(null)}
+        />
+      )}
       <h3>Image tools</h3>
       {tools.map((t) => (
         <div key={t.tool}>

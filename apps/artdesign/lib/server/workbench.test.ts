@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { addCandidate, candidates } from "./candidates.ts";
+import { addCandidate, candidateImage, candidates } from "./candidates.ts";
 import { imageForm } from "./http.ts";
 import { checkOrigin, connection, createLink, workRoot } from "./pair.ts";
 import { capability, cost, requireVerified } from "./providers.ts";
@@ -168,4 +168,15 @@ it("reports null metadata separately from network failures", async () => {
     async () => Response.json(null),
   );
   expect(report.note).toContain("unreadable");
+});
+it("preserves the original brief and isolates candidate bytes by pack and row", async () => {
+  const item = await addCandidate(root, target, "study.png", "v1", image, "Original brief");
+  expect(await candidates(root, target)).toContainEqual(
+    expect.objectContaining({ brief: "Original brief", revision: "v1" }),
+  );
+  const response = await candidateImage(root, target, item.id);
+  expect(Buffer.from(await response.arrayBuffer())).toEqual(image);
+  await expect(candidateImage(root, { ...target, pack: "base" }, item.id)).rejects.toThrow();
+  await expect(candidateImage(root, { ...target, row: "assets:other" }, item.id)).rejects.toThrow();
+  await expect(candidateImage(root, target, `../${item.id}`)).rejects.toThrow();
 });

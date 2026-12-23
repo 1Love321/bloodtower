@@ -181,10 +181,15 @@ export type Speaker = { character: string; mood?: string | undefined };
 /** Every voice line, with the characters (and moods) the composites have speak it. */
 export function speakersByLine(
   assets: Readonly<Record<string, SourceAsset | RuntimeAsset>>,
+  { includeCaptions = false } = {},
 ): Map<string, Speaker[]> {
   const lines = new Map<string, Speaker[]>();
   for (const [id, asset] of Object.entries(assets)) {
-    if (asset.type === "atomic" && asset.kind === "voice") lines.set(id, []);
+    if (
+      asset.type === "atomic" &&
+      (asset.kind === "voice" || (includeCaptions && asset.kind === "caption"))
+    )
+      lines.set(id, []);
   }
   const reach = (id: string, seen: Set<string>): string[] => {
     if (seen.has(id)) return [];

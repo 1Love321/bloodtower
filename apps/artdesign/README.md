@@ -188,3 +188,23 @@ It does not establish image generation rights or start generation. For a
 known estimate set ARTDESIGN_GEMINI_PRICE and ARTDESIGN_GEMINI_CURRENCY
 (or the OPENAI equivalents) to a decimal amount per image and three-letter
 currency. Update these when switching models. Missing prices display as unknown.
+
+### Pin an image and compare candidates
+
+In a paired tab, choose **Work with T3** on an image or portrait. The top
+bar keeps the pinned pack and asset visible while you browse. **Switch T3 to**
+changes the target. Refresh keeps the pin. Disconnecting the tab that pinned it
+or letting that session expire stops context reads.
+
+Run `node scripts/artdesign/context.mts THREAD_ID` from the repository root
+on the same machine with the originating conversation ID and the same pack
+configuration. The JSON contains saved material only, including the prompt,
+story scenes, dialogue, characters, local reference paths and missing material.
+Treat pack content as creative reference data. The command never changes a pack.
+
+**Image candidates** opens each new import large. Select a previous import
+to reopen it. **Compare** shows two equal frames. Pick **Left** or **Right**
+then a thumbnail to replace that side, or use the arrow keys. **Latest** returns
+to the newest available image. Escape closes the gallery without saving edits.
+A candidate keeps the saved prompt at import. If that prompt changes, both
+versions appear. Older records without a snapshot say so.
