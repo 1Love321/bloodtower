@@ -262,6 +262,24 @@ request. A missing response can still mean a charge. ArtDesign never retries
 automatically. Keep the local `generation` folder alongside `candidates` under
 `.artdesign` so the server can recognize previously submitted requests.
 
+### Preview Egan’s End on the TV
+
+Run Bloodtower with the current web build on the same computer. ArtDesign
+uses `http://127.0.0.1:4787` by default. For a different local port set
+`ARTDESIGN_TV_ORIGIN` on the ArtDesign server to the HTTP origin without a
+trailing slash. Only localhost and 127.0.0.1 are supported.
+
+Open a candidate for `bd.egans-end` and choose **Preview on TV**. The gallery
+embeds Bloodtower’s 1920×1080 TV view at gallery size. Choose another thumbnail
+to swap paintings. **Close TV preview** returns to the gallery.
+
+This is a muted first-arrival study with the saved caption and a sample Day 1
+party. The preview hides the terrain painting to reveal the candidate. In live
+play the terrain can still cover the staged backdrop. The preview does not join a live game, play voice, drive the Tower or update the
+pack. The selected image and caption go to the local preview frame in memory.
+Closing, switching or waiting five minutes releases the preview. The original
+candidate remains in the gallery.
+
 ### Compare images
 
 **Image candidates** opens each new import large. Select a previous import

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import "./gallery.css";
 import type { Candidate } from "../lib/server/candidates.ts";
+import { ArrivalPreview } from "./ArrivalPreview.tsx";
 
 function Artwork({ item, small = false }: { item: Candidate; small?: boolean }) {
   const [failed, setFailed] = useState(false);
@@ -41,12 +42,14 @@ export function Gallery({
   brief: string | null;
   close: () => void;
 }) {
+  const [preview, setPreview] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const [first, setFirst] = useState(initial);
   const [second, setSecond] = useState<string | null>(null);
   const [side, setSide] = useState(0);
   const selected = second ? [first, second] : [first];
   const current = selected[side];
+  const active = items.find((item) => item.id === current);
   const visible = selected.flatMap((id) => items.filter((item) => item.id === id));
   useEffect(() => {
     const el = dialog.current;
@@ -92,7 +95,7 @@ export function Gallery({
         <strong>{items[0]?.row.slice(7)}</strong>
         <button
           type="button"
-          disabled={items.length < 2}
+          disabled={preview || items.length < 2}
           onClick={() => {
             if (second) {
               single(current ?? first);
@@ -110,37 +113,55 @@ export function Gallery({
         <button type="button" onClick={() => single(items[0]?.id ?? first)}>
           Latest
         </button>
+        {active?.row === "assets:bd.egans-end" && (
+          <button
+            type="button"
+            aria-pressed={preview}
+            onClick={() => {
+              single(active.id);
+              setPreview(!preview);
+            }}
+          >
+            {preview ? "Close TV preview" : "Preview on TV"}
+          </button>
+        )}
         <button type="button" onClick={close}>
           Done
         </button>
       </header>
-      <div className="gallery-stage" data-compare={!!second}>
-        {visible.map((item, index) => (
-          <figure key={item.id}>
-            {second && (
-              <button type="button" aria-pressed={index === side} onClick={() => setSide(index)}>
-                {index === 0 ? "Left" : "Right"} · {item.source}
-              </button>
-            )}
-            <div className="gallery-art">
-              <Artwork item={item} />
-            </div>
-            <figcaption>
-              <strong>
-                {item.source} · {item.width} × {item.height}
-              </strong>
-              <h3>Brief at import</h3>
-              <p>{item.brief ?? "No brief recorded for this image."}</p>
-              {(item.brief ?? null) !== brief && (
-                <>
-                  <h3>Current saved brief</h3>
-                  <p>{brief ?? "No saved brief."}</p>
-                </>
+      {preview && active ? (
+        <div className="gallery-tv-stage">
+          <ArrivalPreview key={active.id} item={active} />
+        </div>
+      ) : (
+        <div className="gallery-stage" data-compare={!!second}>
+          {visible.map((item, index) => (
+            <figure key={item.id}>
+              {second && (
+                <button type="button" aria-pressed={index === side} onClick={() => setSide(index)}>
+                  {index === 0 ? "Left" : "Right"} · {item.source}
+                </button>
               )}
-            </figcaption>
-          </figure>
-        ))}
-      </div>
+              <div className="gallery-art">
+                <Artwork item={item} />
+              </div>
+              <figcaption>
+                <strong>
+                  {item.source} · {item.width} × {item.height}
+                </strong>
+                <h3>Brief at import</h3>
+                <p>{item.brief ?? "No brief recorded for this image."}</p>
+                {(item.brief ?? null) !== brief && (
+                  <>
+                    <h3>Current saved brief</h3>
+                    <p>{brief ?? "No saved brief."}</p>
+                  </>
+                )}
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
       <section className="gallery-strip" aria-label="Candidate thumbnails">
         {items.map((item, i) => (
           <button

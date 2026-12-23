@@ -1,4 +1,5 @@
 import { GfError } from "../../../lib/errors.ts";
+import { arrivalPreview } from "../../../lib/server/arrival.ts";
 import { type ReviewRequest, reviewBrief } from "../../../lib/server/brief.ts";
 import { addCandidate, candidateImage, candidates } from "../../../lib/server/candidates.ts";
 import { loadConfig } from "../../../lib/server/config.ts";
@@ -81,6 +82,10 @@ export async function POST(request: Request) {
     if (action === "pair") return await session(action, pack, row);
     if (entry.kind !== "atomic" || !["image", "portrait"].includes(entry.detail ?? ""))
       throw new GfError("GF_BAD_REQUEST", "Choose an image asset.");
+    if (action === "arrival")
+      return Response.json(arrivalPreview(workspace, row), {
+        headers: { "Cache-Control": "no-store" },
+      });
     if (action === "pin")
       return Response.json(
         await serialize(() =>

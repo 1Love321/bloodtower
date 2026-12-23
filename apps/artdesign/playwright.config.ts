@@ -42,6 +42,7 @@ export default defineConfig({
       // Every config variable is set, so no default under the home folder is used.
       HOME: ws.home,
       BLOODTOWER_HOME: ws.home,
+      ARTDESIGN_TV_ORIGIN: "http://127.0.0.1:4787",
       GEMINI_API_KEY: "",
       OPENAI_API_KEY: "",
       ARTDESIGN_PACKS_ROOT: ws.packsRoot,

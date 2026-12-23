@@ -109,3 +109,21 @@
     width: 100%;
   }
 }
+.gallery-tv-stage {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  background: #09090a;
+}
+.gallery-tv {
+  border: 0;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1920px;
+  height: 1080px;
+  max-width: none;
+  max-height: none;
+}

@@ -1,0 +1,4 @@
+/* Keep the travel plate and ledger. The stage supplies the painting in this view. */
+.arrival-preview .bt-travel .bt-scene-painting {
+  display: none;
+}
