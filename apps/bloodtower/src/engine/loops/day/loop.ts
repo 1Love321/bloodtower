@@ -24,12 +24,12 @@ import {
   recordSkippedDrop,
   takeSeedKingdom,
 } from "./clock.ts";
-import { requestMoveRollCue } from "./cues.ts";
+import { requestDayStartCue } from "./cues.ts";
 import { applyRegroupQueue, regroupQueue } from "./regroup.ts";
-import { rollDayMoves } from "./roll.ts";
+import { setDayMoves } from "./roll.ts";
 import { dropsThisNight, kingdomFromD4 } from "./rules.ts";
 import { offerSkullPlacement, simulateSkullDrop } from "./skull.ts";
-import { type EffectsWait, effectsWaitFor, eventWaitFor } from "./wait.ts";
+import { type EffectsWait, effectsWaitFor, eventWaitFor, movesWaitFor } from "./wait.ts";
 
 export type DayPhase =
   | "regroup"
@@ -52,11 +52,12 @@ export type DayLocal = {
   skullPlaced: boolean;
   skullsLeft: number;
   /**
-   * The effects panel's wait, as data (C3/20): the engine names it and never times it. The host
-   * runs the timer and the audio-end event and answers with `wait-end`. Absent on an old save.
+   * The wait of the day's moves, an event's result or the effects panel, as data (C3/20): the
+   * engine names it and never times it. The host runs the timer and the audio-end event and
+   * answers with `wait-end`. Absent on an old save.
    */
   wait?: EffectsWait | null;
-  /** Set by `wait-end`. The body then leaves the wait for the chapter exit check. */
+  /** Set by `wait-end`. The body then leaves the wait for the day's next step. */
   waitDone?: boolean;
   /**
    * The event scene after a group's turn (C3/12): `choose` while the present heroes pick (or
@@ -127,7 +128,7 @@ const enterEvent = (local: DayLocal, groupId: string): DayLocal => {
 };
 
 /**
- * The day start (DEC-640 timing, PT-18): a queued Split or Rejoin applies here, before the roll.
+ * The day start (DEC-640 timing, PT-18): a queued Split or Rejoin applies here, before the moves are set.
  * There is no prompt. A day whose start applied a change marks the board's groups card (Q4.1);
  * an action that cannot apply is dropped with its error (Q4.2).
  */
@@ -149,9 +150,16 @@ const leaveRegroup = (local: DayLocal): DayLocal => {
   const play = playState();
   const shell = shellState();
   noteNode(play, ".2");
-  rollDayMoves(play, shell.seed);
-  requestMoveRollCue();
-  return { ...local, phase: "roll", awaitingPress: false, awaitingChild: false };
+  setDayMoves(play, shell.seed);
+  requestDayStartCue();
+  return {
+    ...local,
+    phase: "roll",
+    awaitingPress: false,
+    awaitingChild: false,
+    wait: movesWaitFor(play.dayNumber, play.regroupCardDay === play.dayNumber),
+    waitDone: false,
+  };
 };
 
 /** Adds a game's skull-drop count the way a recorded drop does (SCR-019 slice). */
@@ -416,13 +424,16 @@ export const dayLoop: LoopDefinition<DayLocal, DayResult> = {
     }
 
     if (local.phase === "roll") {
-      if (!local.awaitingPress) {
-        const promptId = `day-${play.dayNumber}-roll-done`;
-        ctx.offerPrompt(promptId, "continue");
-        recordOffer(promptId, "continue");
-        return { local: { ...local, awaitingPress: true }, passComplete: false };
-      }
-      local = { ...local, phase: "groups", groupIndex: 0, awaitingPress: false };
+      // The TV shows the moves and nobody presses (DEC-108): the host answers with `wait-end`.
+      if (!local.waitDone) return { local, passComplete: false };
+      local = {
+        ...local,
+        phase: "groups",
+        groupIndex: 0,
+        awaitingPress: false,
+        wait: null,
+        waitDone: false,
+      };
     }
 
     if (local.phase === "groups") {

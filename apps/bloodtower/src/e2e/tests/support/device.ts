@@ -394,7 +394,7 @@ export const pressOpen = async (
   return { promptId: pick.promptId, actionId: pick.actionId, seq };
 };
 
-/** The buttons a table presses between turns: the roll, the skull, done, a turn end. */
+/** The buttons a table presses between turns: the skull, done, a turn end. */
 export const BETWEEN_TURNS = ["continue", "record", "done", "end-turn"] as const;
 
 /** The `BETWEEN_TURNS` buttons the iPad offers now, in page order. */
@@ -403,7 +403,7 @@ export const betweenTurnButtons = (pad: Page, actions: readonly string[] = BETWE
 
 /**
  * Presses the first of the `BETWEEN_TURNS` buttons the iPad offers, through `act`. Returns false
- * when none is offered. A roll panel can swap out under the press: if that very button is gone
+ * when none is offered. A panel can swap out under the press: if that very button is gone
  * afterwards, the screen moved on and the caller looks again. Any other failure is thrown.
  */
 export const pressBetween = async (

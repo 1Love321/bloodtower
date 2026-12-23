@@ -25,6 +25,7 @@ import { stepClock } from "../timing/clock.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
 import { loadStoryCatalog } from "./loadStories.ts";
+import { movesAtOnce } from "./movesKit.ts";
 import { deserializeShellState, type SerializedShellState } from "./serialize.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
 import { shellCheckpointFromState } from "./shellCheckpoint.ts";
@@ -98,10 +99,10 @@ const realGame = async (
       log,
       onChange: () => {},
       graceMs: 10,
-      waitTimer: (fire) => {
+      waitTimer: movesAtOnce((fire) => {
         const handle = setTimeout(fire, 0);
         return () => clearTimeout(handle);
-      },
+      }),
     });
     await session.whenIdle();
     const joined = session.join({ joinCode: "000000", formFactor: "ipad" });
@@ -192,7 +193,7 @@ const pressOffer = async (game: Game, actionId: string) => {
   await game.pad.act(found.promptId, found.actionId);
 };
 
-/** Presses Continue (the day's roll) until the first group turn offers a walk or an Enter. */
+/** Presses Continue until the first group turn offers a walk or an Enter. */
 const toGroupTurn = async (game: Game) => {
   for (let guard = 0; guard < 20; guard += 1) {
     if (offer(game, "walk") ?? offer(game, "enter")) return;

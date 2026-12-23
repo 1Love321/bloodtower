@@ -303,10 +303,7 @@ const chooseOffer = (
   const pool = choices.length > 0 ? choices : open;
   if (pool.length === 1) return pool[0] as Offer;
 
-  // 1. Immediate progression prompts (day roll, seal break, skull placement, tower enter/open, finale vote).
-  const dayRoll = pool.find((o) => o.promptId.endsWith("-roll-done"));
-  if (dayRoll) return dayRoll;
-
+  // 1. Immediate progression prompts (seal break, skull placement, tower enter/open, finale vote).
   const towerEnter = pool.find(
     (o) =>
       o.promptId.endsWith("--enter") ||

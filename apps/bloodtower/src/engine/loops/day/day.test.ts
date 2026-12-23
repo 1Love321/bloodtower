@@ -41,7 +41,7 @@ import {
   setBuildingSkulls,
   setHeroSheet,
 } from "./clock.ts";
-import { MOVE_ROLL_CUE_SOUND_INDEX } from "./cues.ts";
+import { DAY_START_CUE_SOUND_INDEX } from "./cues.ts";
 import { type DayLocal, type DayResult, dayLoop } from "./loop.ts";
 import { handleDayPress } from "./press.ts";
 import {
@@ -52,6 +52,7 @@ import {
   queueRegroupPick,
   regroupPicks,
 } from "./regroup.ts";
+import { withRolledMoves } from "./roll.ts";
 import { buildingMenu, CITADEL_ABOVE_CLEANSE, dayTuningFrom, kingdomFromD4 } from "./rules.ts";
 import {
   applySkullRecord,
@@ -174,10 +175,10 @@ const setupThroughBegin = () => {
 };
 
 describe("day slice cues and skull record", () => {
-  it("emits the move-roll tower cue when the first day starts", () => {
+  it("emits the start-of-day Tower cue when the first day starts", () => {
     const { towerCues } = setupThroughBegin();
     expect(towerCues).toContainEqual({
-      soundIndex: MOVE_ROLL_CUE_SOUND_INDEX,
+      soundIndex: DAY_START_CUE_SOUND_INDEX,
       volume: 2,
     });
   });
@@ -307,7 +308,6 @@ const choose = (h: Harness, kind: string, id?: string): Offer => {
     if (kind === "record" && id) return offer.promptId.endsWith(`--${id}`);
     if (kind === "record")
       return offer.actionId === "record" && !offer.promptId.endsWith("--inside");
-    if (kind === "roll") return offer.promptId.includes("roll-done");
     if (kind === "drop") return offer.promptId.startsWith("skull-drop");
     return offer.actionId === kind;
   });
@@ -324,7 +324,7 @@ const runDay = (
   opts?: {
     questWins?: number;
     place?: (index: number) => string | undefined;
-    onRoll?: () => void;
+    onMoves?: () => void;
     beforeRecord?: () => void;
     /** Called as each group's turn starts, with the group and its moves (CU/04 EV-08). */
     onTurn?: (groupId: string, moves: number) => void;
@@ -347,6 +347,12 @@ const runDay = (
       status = pump(h);
       continue;
     }
+    if (status === "wait" && h.local.phase === "roll") {
+      // The host's part: the TV has shown the day's moves, so it answers `wait-end`.
+      opts?.onMoves?.();
+      status = endWait(h);
+      continue;
+    }
     if (status === "wait" && h.local.phase === "event") {
       // The host's part (C3/12): the event's result wait ended, so it answers `wait-end`.
       h.local = { ...h.local, waitDone: true };
@@ -365,11 +371,6 @@ const runDay = (
       continue;
     }
     if (status !== "prompt") throw new Error(`Day stuck in ${h.local.phase} (${status}).`);
-    if (h.offers.some((offer) => offer.promptId.includes("roll-done"))) {
-      opts?.onRoll?.();
-      status = pressOffer(h, choose(h, "roll"));
-      continue;
-    }
     if (h.offers.some((offer) => offer.promptId.startsWith("skull-drop"))) {
       status = pressOffer(h, choose(h, "drop"));
       continue;
@@ -391,6 +392,12 @@ const runDay = (
   return dayLoop.resultUp(h.local, dayCtx(h));
 };
 
+/** The host's part: the open wait is over. */
+const endWait = (h: Harness): "prompt" | "child" | "done" | "wait" => {
+  h.local = { ...h.local, waitDone: true };
+  return pump(h);
+};
+
 const pressOffer = (h: Harness, offer: Offer): "prompt" | "child" | "done" | "wait" => {
   h.local = handleDayPress(h.local, offer.promptId, offer.actionId);
   return pump(h);
@@ -403,70 +410,69 @@ const groupSignature = (play: PlayState): string =>
     .join("|");
 
 describe("C3 04 day clock", () => {
-  it("EV-01 move roll is seeded 2d3, floor 2, with virtue and corruption shifts", () => {
-    const seed = "ev-01";
-    const h = boot(seed, ["vera", "cain", "cain2"], false);
+  it("EV-01 a group's moves are 3, plus helping cards, less every corruption, never below 2", () => {
+    const h = boot("ev-01", ["vera", "cain", "cain2", "burden", "plain"], false);
     try {
       const board = h.play.content.board;
-      setHeroSheet(h.play, "vera", { helpingVirtues: 1, corruptions: 0 });
-      setHeroSheet(h.play, "cain", { helpingVirtues: 0, corruptions: 2 });
-      setHeroSheet(h.play, "cain2", { helpingVirtues: 0, corruptions: 1 });
-      h.play.groups = [
-        {
-          id: "virtue",
-          heroIds: ["vera"],
-          spaceId: citadelForKingdom(board, "N").id,
-          insideBuilding: false,
-          order: 0,
-        },
-        {
-          id: "corrupt",
-          heroIds: ["cain", "cain2"],
-          spaceId: citadelForKingdom(board, "E").id,
-          insideBuilding: false,
-          order: 1,
-        },
-      ];
-      h.play.turnOrder = ["virtue", "corrupt"];
-      expect(h.play.rngSeq).toBe(1);
-      // No Regroup prompt (CU/04): the day start goes straight to the roll.
-      const status = beginDay(h);
-      expect(status).toBe("prompt");
-      expect(h.offers.map((offer) => offer.promptId)).toEqual(["day-1-roll-done"]);
-      const shifts = ensureClock(h.play).shifts;
-      const virtue = shifts.virtue;
-      const corrupt = shifts.corrupt;
-      expect(virtue).toBeDefined();
-      expect(corrupt).toBeDefined();
-      expect(eventRng(seed, 1).roll("2d3").total).toBe(virtue?.raw);
-      expect(eventRng(seed, 2).roll("2d3").total).toBe(corrupt?.raw);
-      // Two groups: the party is split, so each also takes the split shift (PT-06, CU/04).
-      expect(virtue).toMatchObject({
-        virtue: 1,
-        corruption: 0,
-        split: -1,
-        total: Math.max(2, (virtue?.raw ?? 0) + 1 - 1),
+      setHeroSheet(h.play, "vera", { helpingVirtues: 2, corruptions: 0 });
+      setHeroSheet(h.play, "cain", { helpingVirtues: 3, corruptions: 1 });
+      setHeroSheet(h.play, "cain2", { helpingVirtues: 1, corruptions: 2 });
+      setHeroSheet(h.play, "burden", { helpingVirtues: 0, corruptions: 5 });
+      const groups = {
+        virtue: ["vera"],
+        corrupt: ["cain", "cain2"],
+        heavy: ["burden"],
+        none: ["plain"],
+      };
+      h.play.groups = Object.entries(groups).map(([id, heroIds], order) => ({
+        id,
+        heroIds,
+        spaceId: citadelForKingdom(board, "N").id,
+        insideBuilding: false,
+        order,
+      }));
+      h.play.turnOrder = Object.keys(groups);
+      const seq = h.play.rngSeq;
+      // No press: the day start puts the moves on the TV and waits for the host's timer.
+      expect(beginDay(h)).toBe("wait");
+      expect(h.offers).toEqual([]);
+      expect(h.local.wait).toEqual({ id: "moves-day-1", maxMs: AUTO_ADVANCE_MS, lineId: null });
+      // Four groups, and none loses a move for the split (DEC-1000). Two heroes' corruptions add up.
+      expect(ensureClock(h.play).shifts).toEqual({
+        virtue: { raw: 3, virtue: 2, corruption: 0, total: 5 },
+        corrupt: { raw: 3, virtue: 4, corruption: -3, total: 4 },
+        heavy: { raw: 3, virtue: 0, corruption: -5, total: 2 },
+        none: { raw: 3, virtue: 0, corruption: 0, total: 3 },
       });
-      expect(corrupt).toMatchObject({
-        virtue: 0,
-        corruption: -2,
-        split: -1,
-        total: Math.max(2, (corrupt?.raw ?? 0) - 2 - 1),
-      });
-      expect(virtue?.total).toBeGreaterThanOrEqual(2);
-      expect(corrupt?.total).toBeGreaterThanOrEqual(2);
-
-      closeHarness();
-      const heavy = boot("ev-01-floor", ["burden"], false);
-      setHeroSheet(heavy.play, "burden", { helpingVirtues: 0, corruptions: 5 });
-      beginDay(heavy);
-      const weighed = ensureClock(heavy.play).shifts.burden;
-      expect(weighed).toBeDefined();
-      expect((weighed?.raw ?? 0) + (weighed?.corruption ?? 0)).toBeLessThan(2);
-      expect(weighed?.total).toBe(2);
+      // Nothing was drawn for it.
+      expect(h.play.rngSeq).toBe(seq);
+      const lines = projectShellView({ ...h.shell, screen: "play" }).table?.rolls ?? [];
+      expect(lines.map((line) => rollLine(line).replace(/^.*: /, ""))).toEqual([
+        "5 moves (+2 virtue)",
+        "4 moves (+4 virtue) (−3 corruption)",
+        "2 moves (−5 corruption) (never below 2)",
+        "3 moves",
+      ]);
+      const turns: Record<string, number> = {};
+      endWait(h);
+      expect(h.child).toBe("virtue");
+      const input = h.play.childInput;
+      if (input?.kind === "group-turn") turns.virtue = input.moves;
+      expect(turns).toEqual({ virtue: 5 });
     } finally {
       closeHarness();
     }
+  });
+
+  it("the pack's own base and floor set the moves, and an older pack's dice do not (#1220)", () => {
+    expect(dayTuningFrom({ day: { moves: { base: 4, floor: 1 } } })).toMatchObject({
+      moveBase: 4,
+      moveFloor: 1,
+    });
+    // A pack from before #1220 has only `move_roll`: its floor holds, its dice are for old replays.
+    const old = dayTuningFrom({ day: { move_roll: { dice: "2d4", floor: 1 } } });
+    expect(old).toMatchObject({ moveBase: 3, moveFloor: 1, moveDice: "2d4" });
+    expect(dayTuningFrom({})).toMatchObject({ moveBase: 3, moveFloor: 2 });
   });
 
   it("EV-02 drops one skull a night for two heroes and 1,2,1,2 for three or four", () => {
@@ -630,7 +636,7 @@ describe("C3 04 day clock", () => {
     try {
       let seq = 0;
       runDay(h, {
-        onRoll: () => {
+        onMoves: () => {
           seq = h.play.rngSeq;
         },
       });
@@ -679,15 +685,11 @@ describe("C3 04 day clock", () => {
       );
       expect(turned.movesLeft).toBe(2);
       expect(groupSignature(h.play)).toBe(before);
-      handleDayPress(
-        { ...idleLocal(), phase: "roll", awaitingPress: true },
-        "regroup-split--G--a",
-        "split",
-      );
+      handleDayPress({ ...idleLocal(), phase: "roll" }, "regroup-split--G--a", "split");
       expect(groupSignature(h.play)).toBe(before);
       // Nothing queued: the day start asks nothing and splits nothing.
-      expect(beginDay(h)).toBe("prompt");
-      expect(h.offers.map((offer) => offer.promptId)).toEqual(["day-1-roll-done"]);
+      expect(beginDay(h)).toBe("wait");
+      expect(h.offers).toEqual([]);
       expect(groupSignature(h.play)).toBe(before);
       closeHarness();
       const q = boot("ev-08-queued", ["a", "b"], false);
@@ -817,7 +819,7 @@ describe("C3 04 day clock", () => {
     expect(atFive.lost).toBeNull();
   });
 
-  it("EV-13 continue at a group turn does not re-roll, and the next drop matches", () => {
+  it("EV-13 continue at a group turn does not set the moves again, and the next drop matches", () => {
     const finishFromTurn = (h: Harness): void => {
       let status: "prompt" | "child" | "done" | "wait" = "child";
       for (let guard = 0; guard < 48 && status !== "done"; guard++) {
@@ -829,13 +831,11 @@ describe("C3 04 day clock", () => {
           continue;
         }
         if (status !== "prompt") throw new Error(`Continue stuck in ${h.local.phase}.`);
-        const offer = h.offers.some((row) => row.promptId.includes("roll-done"))
-          ? choose(h, "roll")
-          : h.offers.some((row) => row.promptId.startsWith("skull-drop"))
-            ? choose(h, "drop")
-            : h.offers.some((row) => row.promptId.startsWith("skull-sim-day-"))
-              ? (h.offers.find((row) => row.promptId.startsWith("skull-sim-day-")) as Offer)
-              : choose(h, "record");
+        const offer = h.offers.some((row) => row.promptId.startsWith("skull-drop"))
+          ? choose(h, "drop")
+          : h.offers.some((row) => row.promptId.startsWith("skull-sim-day-"))
+            ? (h.offers.find((row) => row.promptId.startsWith("skull-sim-day-")) as Offer)
+            : choose(h, "record");
         status = pressOffer(h, offer);
       }
       if (status !== "done") throw new Error("Continue did not finish the day.");
@@ -847,8 +847,8 @@ describe("C3 04 day clock", () => {
       runDay(h);
       let status = beginDay(h);
       while (status !== "child") {
-        if (status !== "prompt") throw new Error(`Could not reach day 3 (${h.local.phase}).`);
-        status = pressOffer(h, choose(h, "roll"));
+        if (status !== "wait") throw new Error(`Could not reach day 3 (${h.local.phase}).`);
+        status = endWait(h);
       }
       return h;
     };
@@ -1255,7 +1255,7 @@ describe("CU/04 queued split and rejoin (PT-18, PT-06)", () => {
     }
   });
 
-  it("EV-03 a queued split applies at the next day start, before the roll, once", () => {
+  it("EV-03 a queued split applies at the next day start, before the moves are set, once", () => {
     const h = boot("cu04-ev03", ["hero-a", "hero-b"], false);
     try {
       oneSpace(h, [{ id: "G", heroIds: ["hero-a", "hero-b"] }]);
@@ -1270,7 +1270,7 @@ describe("CU/04 queued split and rejoin (PT-18, PT-06)", () => {
       expect(h.play.groups).toHaveLength(1);
       expect(h.play.regroupQueue).toHaveLength(1);
 
-      expect(beginDay(h)).toBe("prompt");
+      expect(beginDay(h)).toBe("wait");
       expect(h.play.dayNumber).toBe(3);
       expect(h.play.groups).toHaveLength(2);
       const last = h.play.turnOrder.at(-1);
@@ -1310,7 +1310,7 @@ describe("CU/04 queued split and rejoin (PT-18, PT-06)", () => {
       expect(h.play.dayNumber).toBe(3);
       expect(h.play.groups).toHaveLength(2);
       expect(splitLabel(h)).toBe("Rejoin party");
-      expect(beginDay(h)).toBe("prompt");
+      expect(beginDay(h)).toBe("wait");
       expect(h.play.groups).toEqual([
         expect.objectContaining({ id: "G", heroIds: ["hero-a", "hero-b"], order: 0 }),
       ]);
@@ -1322,7 +1322,7 @@ describe("CU/04 queued split and rejoin (PT-18, PT-06)", () => {
     }
   });
 
-  it("EV-05 each group takes the per-split-group shift while split, floor 2, read from tuning", () => {
+  it("EV-05 a day replayed from before #1220 keeps its dice and its split shift, floor 2", () => {
     const seed = "cu04-ev05";
     const seq = seqWithRaws(seed, [4, 2]);
     const split = boot(seed, ["hero-a", "hero-b"], false);
@@ -1332,15 +1332,15 @@ describe("CU/04 queued split and rejoin (PT-18, PT-06)", () => {
         { id: "S", heroIds: ["hero-b"] },
       ]);
       split.play.rngSeq = seq;
-      beginDay(split);
+      withRolledMoves(() => beginDay(split));
       const shifts = ensureClock(split.play).shifts as Record<string, Record<string, number>>;
       expect(shifts.G).toEqual({ raw: 4, virtue: 0, corruption: 0, split: -1, total: 3 });
       // A split-off group of one also takes it; raw 2 stays at the floor.
       expect(shifts.S).toEqual({ raw: 2, virtue: 0, corruption: 0, split: -1, total: 2 });
       const rolls = projectShellView({ ...split.shell, screen: "play" }).table?.rolls ?? [];
       expect(rolls.map((roll) => rollLine(roll))).toEqual([
-        "hero-a: 3 (−1 split)",
-        "hero-b: 2 (−1 split)",
+        "hero-a: 3 moves (−1 split)",
+        "hero-b: 2 moves (−1 split) (never below 2)",
       ]);
       expect(rolls[0]).toMatchObject({ corruption: 0, split: -1 });
     } finally {
@@ -1355,7 +1355,7 @@ describe("CU/04 queued split and rejoin (PT-18, PT-06)", () => {
       try {
         oneSpace(one, [{ id: "G", heroIds: ["hero-a", "hero-b"] }]);
         one.play.rngSeq = seqWithRaws(seed, [raw]);
-        beginDay(one);
+        withRolledMoves(() => beginDay(one));
         expect(ensureClock(one.play).shifts.G).toEqual({ raw, virtue: 0, corruption: 0, total });
       } finally {
         closeHarness();
@@ -1371,7 +1371,7 @@ describe("CU/04 queued split and rejoin (PT-18, PT-06)", () => {
         { id: "S", heroIds: ["hero-b"] },
       ]);
       tuned.play.rngSeq = seqWithRaws(seed, [6, 6]);
-      beginDay(tuned);
+      withRolledMoves(() => beginDay(tuned));
       expect(ensureClock(tuned.play).shifts.G?.total).toBe(4);
       expect(ensureClock(tuned.play).shifts.S?.total).toBe(4);
     } finally {
@@ -1482,7 +1482,7 @@ describe("CU/04 queued split and rejoin (PT-18, PT-06)", () => {
     }
   });
 
-  it("EV-23 an unsplit, unqueued party rolls as before, with no split term and no regroup node", () => {
+  it("EV-23 an unsplit, unqueued party has 3 moves every day and no regroup node", () => {
     for (const heroes of [
       ["hero-a", "hero-b"],
       ["hero-a", "hero-b", "hero-c", "hero-d"],
@@ -1491,12 +1491,9 @@ describe("CU/04 queued split and rejoin (PT-18, PT-06)", () => {
       try {
         oneSpace(h, [{ id: "G", heroIds: heroes }]);
         for (let day = 1; day <= 5; day++) {
-          const seq = h.play.rngSeq;
-          // The roll is the first draw of the day: the stream is where it was with the prompt.
-          const raw = eventRng(h.shell.seed, seq).roll("2d3").total;
           runDay(h);
           expect(ensureClock(h.play).shifts).toEqual({
-            G: { raw, virtue: 0, corruption: 0, total: Math.max(2, raw) },
+            G: { raw: 3, virtue: 0, corruption: 0, total: 3 },
           });
         }
         const nodes = dayTrace(h.play).nodes;
@@ -1639,9 +1636,9 @@ describe("CU/04 queued split and rejoin (PT-18, PT-06)", () => {
       try {
         oneSpace(h, [{ id: "G", heroIds: ["hero-a", "hero-b"] }]);
         queueRegroupPick(h.play, "split", "hero-b", "pad");
-        // The day loop does not wait for the card: the roll is offered at once.
-        expect(beginDay(h)).toBe("prompt");
-        expect(h.offers.map((offer) => offer.promptId)).toEqual(["day-1-roll-done"]);
+        // The card goes first, so the day's moves have twice the time, and nobody presses.
+        expect(beginDay(h)).toBe("wait");
+        expect(h.offers).toEqual([]);
         h.shell.screen = "play";
         h.shell.loops.stack.push({ loopId: "day", phase: "body", local: h.local } as never);
         return project(h.shell).table?.groupsCard?.holdMs;
@@ -1754,6 +1751,10 @@ describe("C3/20 EV-01 the effects wait is an engine step", () => {
         status = pump(h);
         continue;
       }
+      if (status === "wait") {
+        status = endWait(h);
+        continue;
+      }
       const offer = h.offers[0];
       if (!offer) throw new Error(`Stuck in ${h.local.phase}.`);
       status = pressOffer(h, offer);
@@ -1822,7 +1823,7 @@ describe("C3/20 EV-05 two heroes on one space: no Regroup prompt, the queued spl
       expect(h.play.groups).toHaveLength(1);
       expect(h.play.groups[0]?.heroIds).toEqual(expect.arrayContaining(["hero-a", "hero-b"]));
       const first = beginDay(h);
-      expect(first).toBe("prompt");
+      expect(first).toBe("wait");
       expect(h.offers.filter((offer) => offer.promptId.startsWith("regroup"))).toEqual([]);
       expect(h.local.phase).toBe("roll");
       queueRegroupPick(h.play, "split", "hero-b", "pad");

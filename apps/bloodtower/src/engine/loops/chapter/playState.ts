@@ -16,11 +16,6 @@ import type { BoardGraph, KingdomId } from "./board.ts";
 import { citadelForKingdom } from "./board.ts";
 import { configureChapters, tryChapters } from "./chapters.ts";
 
-export type MoveRollConfig = {
-  dice: string;
-  floor: number;
-};
-
 export type StartAssignment = {
   hero: string;
   kingdom: KingdomId;
@@ -33,7 +28,6 @@ export type PlayContent = {
   /** Absent in a save from before it and in a hand-made test content: no line is then named. */
   narration?: PackNarration;
   board: BoardGraph;
-  moveRoll: MoveRollConfig;
   /**
    * The story's base tuning, as the pack gave it (C4/02). The battle reads its numbers here (the
    * silent seat's seconds among them), and the event reads `fight_enabled`. Absent in a save from
@@ -83,14 +77,14 @@ export type PlayState = {
   dayNumber: number;
   /** Monotonic counter for eventRng draws during play. */
   rngSeq: number;
-  /** Moves rolled for the current day, per group id. */
+  /** Each group's moves for the current day, by group id. Rolled in a save from before #1220. */
   dayRolls: Record<string, number>;
   lastSkull: { kingdom: KingdomId; spaceId: string; building: string | null } | null;
   /** Foes standing on the board, if any (DEC-710, C2-11). Absent in saves with none. */
   foes?: BoardFoe[];
   /**
    * Split and Rejoin picked from the gear, in pick order (PT-18, Q4.2). They apply at the next
-   * day start, before the roll. Absent on a checkpoint from before CU/04: nothing queued.
+   * day start, before the moves are set. Absent on a checkpoint from before CU/04: nothing queued.
    */
   regroupQueue?: QueuedRegroup[];
   /** The day whose start applied a queued change, so the board shows the groups card (Q4.1). */
@@ -204,12 +198,6 @@ export const nextPlayRng = (seed: string, play: PlayState) => {
   const rng = eventRng(seed, play.rngSeq);
   play.rngSeq += 1;
   return rng;
-};
-
-export const rollGroupMoves = (seed: string, play: PlayState, config: MoveRollConfig): number => {
-  const rng = nextPlayRng(seed, play);
-  const rolled = rng.roll(config.dice);
-  return Math.max(config.floor, rolled.total);
 };
 
 const KINGDOM_ORDER = ["N", "E", "S", "W"] as const satisfies readonly KingdomId[];

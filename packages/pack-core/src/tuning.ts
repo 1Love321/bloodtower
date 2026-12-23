@@ -57,15 +57,20 @@ export const tuningSchema = z
       skull_supply: positiveIntSchema,
     }),
     day: z.strictObject({
-      move_roll: z.strictObject({
-        dice: diceSchema,
-        floor: z.number().int().nonnegative(),
-      }),
+      /** A group's moves a day before its cards, and the fewest it can have (DEC-998, DEC-1000). */
+      moves: z.strictObject({ base: positiveIntSchema, floor: positiveIntSchema }).optional(),
+      /** From before #1220, when the moves were rolled. Still accepted; no new day reads the dice. */
+      move_roll: z
+        .strictObject({
+          dice: diceSchema,
+          floor: z.number().int().nonnegative(),
+        })
+        .optional(),
       shifts: z.strictObject({
         per_helping_virtue: intSchema,
         per_corruption: intSchema,
-        /** PT-06, DEC-918: each group's shift while the party is split (DEC-079 slot). */
-        per_split_group: intSchema,
+        /** From before #1220. Still accepted; splitting costs no moves now (DEC-1001). */
+        per_split_group: intSchema.optional(),
       }),
       event_chance: z.strictObject({
         short: percentSchema,

@@ -119,9 +119,10 @@ export type CoreSessionOptions = {
   demoLine?: string | null;
   /**
    * How the effects wait's 4 s are timed (C3/20). Omitted, `setTimeout`. A test passes its own
-   * so it can move the time; the engine never sees a clock. Returns a function that cancels.
+   * so it can move the time; the engine never sees a clock. `waitId` names the wait it times.
+   * Returns a function that cancels.
    */
-  waitTimer?: (fire: () => void, ms: number) => () => void;
+  waitTimer?: (fire: () => void, ms: number, waitId: string) => () => void;
   /** How long the TV has the starting purse to itself (#1185). Omitted, no time: the host sets it. */
   purseRevealMs?: number;
   /**
@@ -1045,10 +1046,14 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     waitCancel = undefined;
     waitTimerFor = key;
     if (!key || !wait) return;
-    waitCancel = startWaitTimer(() => {
-      waitCancel = undefined;
-      enqueue({ kind: "wait-end", v: 1, waitId: key, cause: "timeout" }, null);
-    }, wait.maxMs);
+    waitCancel = startWaitTimer(
+      () => {
+        waitCancel = undefined;
+        enqueue({ kind: "wait-end", v: 1, waitId: key, cause: "timeout" }, null);
+      },
+      wait.maxMs,
+      key,
+    );
   };
 
   // PT-20 (C4/02): a battle action step silent for the tuned seconds draws "Pick for <hero>", and a
@@ -1083,10 +1088,14 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     const open = openSeatSilence();
     if (!key || !open) return;
     silenceSinceMs = options.clock.monoMs();
-    silenceCancel = startWaitTimer(() => {
-      silenceCancel = undefined;
-      enqueue({ kind: "battle-silent", v: 1, key }, null);
-    }, open.seconds * 1000);
+    silenceCancel = startWaitTimer(
+      () => {
+        silenceCancel = undefined;
+        enqueue({ kind: "battle-silent", v: 1, key }, null);
+      },
+      open.seconds * 1000,
+      key,
+    );
   };
 
   // A first-time hint ends after the engine's one auto-advance time (CU/09). The timer only asks:

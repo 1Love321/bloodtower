@@ -12,6 +12,7 @@ import { createHostLogger } from "../log/hostLog.ts";
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
+import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
 
 const dirs: string[] = [];
@@ -46,6 +47,7 @@ const harness = () => {
       log,
       onChange: () => {},
       graceMs: 10,
+      waitTimer: movesAtOnce(),
     });
     await session.whenIdle();
     return session;
@@ -86,11 +88,9 @@ const toBegin = async (session: CoreSession, act: Act) => {
   await act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
 };
 
-/** Takes the day's roll, then one walk if the table offers it. */
+/** Takes one walk if the table offers it. */
 const walkOnce = async (session: CoreSession, act: Act) => {
   const open = () => session.state().offered.filter((offer) => offer.open);
-  const roll = open().find((offer) => offer.promptId.includes("roll-done"));
-  if (roll) await act(roll.promptId, "continue");
   const walk = open().find((offer) => offer.actionId === "walk");
   if (!walk) throw new Error("No walk was offered.");
   await act(walk.promptId, "walk");

@@ -22,6 +22,8 @@ export interface AcceptanceHost {
   holdNextConnect: () => () => void;
   /** Present when the host was started with `fakeWait`: moves the effects wait's time (C3/20). */
   waitClock: WaitClock | null;
+  /** With `holdMoves`: the day's moves have been read, so the first turn starts (#1220). */
+  endMoves: () => void;
 }
 
 /** The effects wait's 4 s, moved by the test. Nothing fires until `advance` passes its time. */
@@ -72,6 +74,8 @@ export const startAcceptanceHost = async (
     seatTogether?: boolean;
     /** The effects wait's 4 s run on `waitClock`, not real time (C3/20, the fake clock). */
     fakeWait?: boolean;
+    /** The day's moves stay on the TV until `endMoves`. Omitted, they go by themselves. */
+    holdMoves?: boolean;
     graceMs?: number;
     /** The TV's time with the starting purse (#1185). Omitted, too short to wait for. */
     purseRevealMs?: number;
@@ -114,10 +118,33 @@ export const startAcceptanceHost = async (
     },
   };
   const fake = options?.fakeWait ? createWaitClock() : null;
+  // The day's moves have their own wait (#1220). On the fake clock they are read at once, so a test
+  // that moves the clock for another wait is not stopped at each day's start.
+  const heldMoves = new Set<() => void>();
+  const waitTimer = (fire: () => void, ms: number, waitId: string): (() => void) => {
+    if (waitId.startsWith("moves-day-") && options?.holdMoves) {
+      heldMoves.add(fire);
+      return () => heldMoves.delete(fire);
+    }
+    if (waitId.startsWith("moves-day-") && fake) {
+      fire();
+      return () => {};
+    }
+    if (fake) return fake.set(fire, ms);
+    const handle = setTimeout(fire, ms);
+    return () => clearTimeout(handle);
+  };
+  const endMoves = () => {
+    if (heldMoves.size === 0) throw new Error("The day's moves are not on the TV.");
+    for (const fire of [...heldMoves]) {
+      heldMoves.delete(fire);
+      fire();
+    }
+  };
   const host = await startSessionHost({
     // TEST ONLY: this host is built for tests, so the live seed is allowed (C3/20).
     allowTestSeed: true,
-    waitTimer: fake?.set,
+    waitTimer,
     port: 0,
     host: "127.0.0.1",
     webRoot: WEB_ROOT,
@@ -150,6 +177,7 @@ export const startAcceptanceHost = async (
     databasePath,
     holdNextConnect,
     waitClock: fake?.clock ?? null,
+    endMoves,
   };
 };
 
@@ -447,10 +475,10 @@ const TEST_HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"];
 const TEST_SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"];
 
 /**
- * From Pick story's story list to the first day's roll: story, settings, four heroes held by
- * this iPad, setup, and the opening skipped. The move-roll cue goes out on the way.
+ * From Pick story's story list to the first day's first turn: story, settings, four heroes held by
+ * this iPad, setup, and the opening skipped. The start-of-day Tower cue goes out on the way.
  */
-export const playToDayRoll = async (pad: Page) => {
+export const playToDayOne = async (pad: Page) => {
   const main = pad.locator("main.bt-device");
   await act(pad, `continue-pick-story-${TEST_STORY_ID}`, "continue");
   await act(pad, "continue-game-settings", "continue");
@@ -463,8 +491,8 @@ export const playToDayRoll = async (pad: Page) => {
     await act(pad, `continue-setup-${id}`, "continue");
   }
   await expect(main).toHaveAttribute("data-screen", "play", { timeout: 20_000 });
-  // The opening plays first, by itself: Skip goes straight to the day's roll.
-  const day = pad.locator('button[data-prompt-id*="roll-done"], button[data-action-id="walk"]');
+  // The opening plays first, by itself: Skip goes straight to the day, which needs no press.
+  const day = pad.locator('button[data-action-id="walk"]');
   await act(pad, "skip-opening", "skip");
   await expect(day.first()).toBeVisible({ timeout: 20_000 });
 };

@@ -100,7 +100,7 @@ const grantWakeLock = async (page: Page) => {
 const wireTable = (page: Page) =>
   page.evaluate(() => (window as unknown as HookWindow).__btLastBoardView?.table ?? null);
 
-const atRoll = (board: Page, day: number) => async () => {
+const atDayStart = (board: Page, day: number) => async () => {
   const table = await wireTable(board);
   if (table && table.day > day) throw new Error(`Passed day ${day} (now day ${table.day})`);
   return table?.phase === "roll" && table.day === day;
@@ -168,19 +168,10 @@ const startAndPlayToDay2 = async (rig: Rig) => {
     await act(pad1, `continue-setup-${id}`, "continue");
   }
   await act(pad1, "skip-opening", "skip");
-  await playUntil(pad1, rig.board, atRoll(rig.board, 2), "day 2's roll");
-  await act(pad1, await rollPrompt(pad1), "continue");
+  await playUntil(pad1, rig.board, atDayStart(rig.board, 2), "day 2's start");
+  await expect(pad1.locator('button[data-action-id="end-turn"]')).toBeVisible({ timeout: 20_000 });
   await expect(rig.board.locator("#band [data-day]")).toHaveText("Day 2", { timeout: 20_000 });
   return { pad1, pad2 };
-};
-
-/** The open roll press on the iPad (its prompt id carries the day). */
-const rollPrompt = async (pad: Page): Promise<string> => {
-  const button = pad.locator('button[data-prompt-id*="roll-done"]').first();
-  await expect(button).toBeEnabled({ timeout: 20_000 });
-  const id = await button.getAttribute("data-prompt-id");
-  if (!id) throw new Error("The roll press has no prompt id.");
-  return id;
 };
 
 /** What a game shows that must come back as it was: day, band, purse, health, where the groups stand. */

@@ -9,7 +9,7 @@ import {
 import type { LoopDefinition, LoopRegistry } from "../../loop/types.ts";
 import { checkChapter, ensureClock, markQuestWon, setBuildingSkulls } from "../day/clock.ts";
 import type { DayResult } from "../day/loop.ts";
-import { rollDayMoves, type SplitMoveShift, splitShiftOf } from "../day/roll.ts";
+import { type SplitMoveShift, setDayMoves, splitShiftOf } from "../day/roll.ts";
 import { skullRecordPromptId } from "../day/skull.ts";
 import { openMenu } from "../encounter/picks.ts";
 import { groupTurnLoop } from "../group-turn/loop.ts";
@@ -698,7 +698,7 @@ describe("C4 chapters 2 and 3: seals, boons and the log (C4/07, C4/13)", () => {
     expect(ensureChapters(run.play).brokenSeals).toEqual(["seal-a", "seal-b"]);
   });
 
-  it("C4/07 EV-08: the boon is waiting before the first freed skull and rides one roll", () => {
+  it("C4/07 EV-08: the boon is waiting before the first freed skull and is on one day's moves", () => {
     const run = booned({ tower: true });
     ensureClock(run.play).held = 2;
     script = { 1: { done: ["herald", "ambush"] } };
@@ -707,17 +707,18 @@ describe("C4 chapters 2 and 3: seals, boons and the log (C4/07, C4/13)", () => {
     expect(store.rollBonus).toBe(1);
     expect(store.skullsToPlace).toBe(2);
 
-    rollDayMoves(run.play, run.seed);
+    setDayMoves(run.play, run.seed);
     const first = Object.values(ensureClock(run.play).shifts);
     expect(first.length).toBeGreaterThan(0);
-    // The total is the dice, the other shifts, then the boon.
+    // The total is 3, the other shifts, then the boon.
     const floor = ensureClock(run.play).tuning.moveFloor;
     const total = (shift: SplitMoveShift, boon: number): number =>
       Math.max(floor, shift.raw + boon + shift.virtue + shift.corruption + splitShiftOf(shift));
-    for (const shift of first) expect(shift).toMatchObject({ boon: 1, total: total(shift, 1) });
+    for (const shift of first)
+      expect(shift).toMatchObject({ raw: 3, boon: 1, total: total(shift, 1) });
     expect(store.rollBonus).toBe(0);
 
-    rollDayMoves(run.play, run.seed);
+    setDayMoves(run.play, run.seed);
     for (const shift of Object.values(ensureClock(run.play).shifts)) {
       expect(shift).not.toHaveProperty("boon");
       expect(shift.total).toBe(total(shift, 0));

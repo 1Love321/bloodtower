@@ -444,7 +444,6 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
     });
     try {
       const { pad, board } = table;
-      await act(pad, "day-1-roll-done", "continue");
       await act(pad, "enter--hero-a--N-dayside", "enter");
       await pad.locator('button[data-prompt-id$="--pick--quest"]').click();
       await pad.locator('button[data-prompt-id$="--qopt--take-the-curse"]').click();
@@ -922,7 +921,6 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
     });
     try {
       const { pad, board, clock } = corruptionTable;
-      await act(pad, "day-1-roll-done", "continue");
       await act(pad, "enter--hero-a--N-dayside", "enter");
       // First building hint runs on the 4 s real timer; wait until the quest option is enabled.
       const questBtn = pad.locator('button[data-prompt-id$="--pick--quest"]');
@@ -955,7 +953,6 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
     });
     try {
       const { pad, board, clock } = skullsTable;
-      await act(pad, "day-1-roll-done", "continue");
       await act(pad, "end-turn--hero-a", "end-turn");
       // First skull-drop hint runs on the 4 s real timer; wait until skull-drop continue enables,
       // then record the skull landing.

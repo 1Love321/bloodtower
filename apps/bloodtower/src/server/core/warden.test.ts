@@ -90,7 +90,7 @@ const toDayOne = (markers: string): ShellState => {
     state = press(state, `continue-setup-${setup.id}`);
   }
   state = press(state, OPENING_SKIP_PROMPT);
-  return endWaits(press(endWaits(state), "day-1-roll-done"));
+  return endWaits(state);
 };
 
 const battle = (state: ShellState): BattleLocal => {

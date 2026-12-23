@@ -2281,14 +2281,13 @@
       "skull_supply": 22
     },
     "day": {
-      "move_roll": {
-        "dice": "2d3",
+      "moves": {
+        "base": 3,
         "floor": 2
       },
       "shifts": {
         "per_helping_virtue": 1,
-        "per_corruption": -1,
-        "per_split_group": -1
+        "per_corruption": -1
       },
       "event_chance": {
         "short": 30,
@@ -2532,19 +2531,19 @@
   "seal_boons": [
     {
       "glyph": "glyph-road",
-      "text": "the long road gives a little: your next roll gets +1 move",
+      "text": "the long road gives a little: +1 move on the next day",
       "move": 1,
       "status": "final"
     },
     {
       "glyph": "glyph-keep",
-      "text": "the old stone holds you steady: your next roll gets +1 move",
+      "text": "the old stone holds you steady: +1 move on the next day",
       "move": 1,
       "status": "final"
     },
     {
       "glyph": "glyph-warden",
-      "text": "the Warden's mark drives you on: your next roll gets +1 move",
+      "text": "the Warden's mark drives you on: +1 move on the next day",
       "move": 1,
       "status": "final"
     }

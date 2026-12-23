@@ -19,7 +19,6 @@ export const PROVING_GROUNDS_BOARD: BoardGraph = buildBoardGraph({
 
 export const PROVING_GROUNDS_PLAY: PlayContent = {
   board: PROVING_GROUNDS_BOARD,
-  moveRoll: { dice: "2d4", floor: 2 },
   start: {
     mode: "one-per-kingdom-citadel",
     assignments: [

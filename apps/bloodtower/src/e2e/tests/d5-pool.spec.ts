@@ -66,8 +66,9 @@ test.describe("D5 the pool pays", { tag: "@ipad-only" }, () => {
         await act(pad, `continue-setup-${id}`, "continue");
       }
       await act(pad, "skip-opening", "skip");
-      await actByAction(pad, "continue");
       await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
+      // The day's moves have had their time on the TV: a group is acting (#1220).
+      await expect(board.locator("[data-waiting]")).toHaveText(/is choosing/, { timeout: 20_000 });
 
       // The acting group is one hero (the heroes sit apart). Read who it is from the board.
       const heroIdByName: Record<string, (typeof FOUR)[number]> = {

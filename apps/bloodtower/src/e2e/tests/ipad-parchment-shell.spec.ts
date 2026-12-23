@@ -711,7 +711,6 @@ test.describe("#592 / #594 the iPad shell is one Theme B parchment page", {
         await act(pad, `continue-setup-${id}`, "continue");
       }
       await act(pad, "skip-opening", "skip");
-      await actByAction(pad, "continue");
       await expect(pad.locator("[data-move-map]")).toBeVisible({ timeout: 20_000 });
       await expectParchmentShell(pad, "move-map");
       await expectMoveMapClearsBar(pad);

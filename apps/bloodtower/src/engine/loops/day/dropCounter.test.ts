@@ -137,7 +137,7 @@ const runDay = (
       status = pump(h);
       continue;
     }
-    if (status === "wait" && (h.local.phase === "effects" || h.local.phase === "event")) {
+    if (status === "wait" && ["roll", "effects", "event"].includes(h.local.phase)) {
       h.local = { ...h.local, waitDone: true };
       status = pump(h);
       continue;
@@ -146,13 +146,6 @@ const runDay = (
     const eventChoice = h.offers.find((offer) => offer.actionId === "choose");
     if (eventChoice) {
       status = pressOffer(h, eventChoice);
-      continue;
-    }
-    if (h.offers.some((offer) => offer.promptId.includes("roll-done"))) {
-      status = pressOffer(
-        h,
-        findOffer(h, (o) => o.promptId.includes("roll-done"), "roll"),
-      );
       continue;
     }
     if (h.offers.some((offer) => offer.promptId.startsWith("skull-drop"))) {

@@ -123,17 +123,8 @@ test(
         session.waitClock?.advance(OPENING_HOLD_MS[id]);
       }
 
-      const roll = device.locator('button[data-prompt-id*="roll-done"]');
       const enter = device.locator('button[data-action-id="enter"]');
-      await expect
-        .poll(async () => ((await roll.count()) > 0 || (await enter.count()) > 0 ? "ready" : ""), {
-          timeout: 20_000,
-        })
-        .toBe("ready");
-      if ((await roll.count()) > 0) {
-        await actOn(device, roll);
-        await expect(enter).toBeVisible({ timeout: 20_000 });
-      }
+      await expect(enter).toBeVisible({ timeout: 20_000 });
       await actByAction(device, "enter");
       await expect(board.locator("main")).toHaveAttribute("data-board-layer", "place");
       const stillId = await board.locator("[data-still]").getAttribute("data-still");

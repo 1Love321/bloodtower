@@ -209,7 +209,6 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
     return startsStory(state) ? START_STORY_LABEL : "Done";
   }
   if (promptId === OPENING_SKIP_PROMPT) return "Skip story";
-  if (promptId.startsWith("day-") && promptId.endsWith("-roll-done")) return "Take the move roll";
   if (actionId === "walk") {
     const spaceId = promptId.split("--").slice(2).join("--");
     const name = state.play?.content.board.spaceById.get(spaceId)?.name ?? spaceId;
@@ -349,7 +348,7 @@ const groupName = (state: ShellState, heroIds: readonly string[], fallback: stri
 };
 
 /**
- * The day panels for the board (C3 feature 11): roll terms, days left, the coming drop,
+ * The day panels for the board (C3 feature 11): the day's moves, days left, the coming drop,
  * effects lines, skull placement and hero corruptions. Read from the day clock only.
  */
 const buildDayPanels = (
@@ -420,7 +419,7 @@ const buildDayPanels = (
     ];
   });
 
-  // The groups card: only while the roll of a day whose start applied a queued change (Q4.1).
+  // The groups card: only at the start of a day whose start applied a queued change (Q4.1).
   const groupsCard: GroupsCardView | null =
     local?.phase === "roll" && play.regroupCardDay === play.dayNumber && play.dayNumber > 0
       ? {

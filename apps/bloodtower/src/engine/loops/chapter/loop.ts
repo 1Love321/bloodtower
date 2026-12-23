@@ -97,13 +97,25 @@ const parseTablePress = (
 
 /** TEST ONLY: the three locked seals (`~test-seals`), for a story that declares none. */
 const TEST_SEAL_DEFS: SealDef[] = [
-  { id: "road-seal", name: "The Road Seal", glyph: "road", boon: "next roll +1 move", moves: 1 },
-  { id: "keep-seal", name: "The Keep Seal", glyph: "keep", boon: "next roll +1 move", moves: 1 },
+  {
+    id: "road-seal",
+    name: "The Road Seal",
+    glyph: "road",
+    boon: "+1 move on the next day",
+    moves: 1,
+  },
+  {
+    id: "keep-seal",
+    name: "The Keep Seal",
+    glyph: "keep",
+    boon: "+1 move on the next day",
+    moves: 1,
+  },
   {
     id: "warden-seal",
     name: "The Warden's Seal",
     glyph: "warden",
-    boon: "next roll +1 move",
+    boon: "+1 move on the next day",
     moves: 1,
   },
 ];

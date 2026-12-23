@@ -153,7 +153,7 @@ const drive = (h: Harness, opts: Drive = {}, from?: Status): Status | "stopped" 
       status = pump(h);
       continue;
     }
-    if (status === "wait" && (h.local.phase === "event" || h.local.phase === "effects")) {
+    if (status === "wait" && ["roll", "event", "effects"].includes(h.local.phase)) {
       h.local = { ...h.local, waitDone: true };
       status = pump(h);
       continue;
@@ -162,11 +162,6 @@ const drive = (h: Harness, opts: Drive = {}, from?: Status): Status | "stopped" 
     const eventChoice = h.offers.find((offer) => offer.actionId === "choose");
     if (eventChoice) {
       status = press(h, eventChoice);
-      continue;
-    }
-    const roll = h.offers.find((offer) => offer.promptId.includes("roll-done"));
-    if (roll) {
-      status = press(h, roll);
       continue;
     }
     const drop = h.offers.find((offer) => offer.promptId.startsWith("skull-drop"));

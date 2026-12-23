@@ -15,6 +15,7 @@ import { stepClock } from "../timing/clock.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
 import { loadStoryCatalog } from "./loadStories.ts";
+import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
 
 /** C4 / 02 EV-16(c) on the host: a pause and an open gear panel hold the silent seat's clock. */
@@ -61,11 +62,11 @@ const inBattle = async () => {
     onChange: () => {},
     graceMs: 1,
     allowTestSeed: true,
-    waitTimer: (fire, ms) => {
+    waitTimer: movesAtOnce((fire, ms) => {
       const timer = { at: clock.monoMs() + ms, fire };
       timers.add(timer);
       return () => timers.delete(timer);
-    },
+    }),
   });
   const advance = async (ms: number) => {
     clock.advance(ms);

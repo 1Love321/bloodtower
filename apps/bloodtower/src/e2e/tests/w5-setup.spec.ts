@@ -357,7 +357,7 @@ test("W5 the opening plays its four moments by itself before any walk", async ({
     await expect(device.locator("[data-kingdom='Brynthia (E)']")).toContainText("Inner Kinghills");
     await expect(device.locator("[data-kingdom='Durnin (S)']")).toContainText("Howling Desert");
     await expect(device.locator("[data-kingdom='Zenon (W)']")).toContainText("Hissing Groves");
-    await expect(board.locator("[data-band] [data-moves]")).toHaveText(/unavailable/);
+    await expect(board.locator("[data-band] [data-moves]")).toHaveText("Moves 3");
     await expect(board.locator("[data-chapter]")).toHaveText("The Ruined Keep");
     expect(session.tower.sent()).toEqual([]);
   } finally {

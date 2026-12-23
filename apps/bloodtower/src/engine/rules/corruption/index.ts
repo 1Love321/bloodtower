@@ -63,7 +63,7 @@ export const isThirdCorruption = (count: number): boolean => count >= CORRUPTION
 export const mayGive = (clock: DayClock, heroId: string): boolean =>
   !holds(clock, heroId, "selfish");
 
-/** DEC-474: a Feeble hero's virtues and gear add nothing to the move roll. */
+/** DEC-474: a Feeble hero's virtues and gear add nothing to the group's moves. */
 export const virtuesCount = (clock: DayClock, heroId: string): number =>
   holds(clock, heroId, "feeble") ? 0 : heroSheet(clock, heroId).helpingVirtues;
 

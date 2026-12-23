@@ -12,6 +12,7 @@ import { createHostLogger } from "../log/hostLog.ts";
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower, type MockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
+import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
 
 // CU/05 EV-24: a Fix my position pick is saved, so Continue brings the group back where it was put.
@@ -58,6 +59,7 @@ describe("Fix my position survives Continue", () => {
         log,
         onChange: () => {},
         graceMs: 10,
+        waitTimer: movesAtOnce(),
       });
       await session.whenIdle();
       const joined = session.join({ joinCode: "000000", formFactor: "ipad" });
@@ -157,6 +159,7 @@ describe("Fix my position survives Continue", () => {
         log,
         onChange: () => {},
         graceMs: 10,
+        waitTimer: movesAtOnce(),
       });
       await session.whenIdle();
       const joined = session.join({ joinCode: "000000", formFactor: "ipad" });
@@ -188,7 +191,7 @@ describe("Fix my position survives Continue", () => {
       session
         .projectDevice(session.state().devices.values().next().value as string)
         .actions.filter((action) => action.open);
-    // Take the move roll, then tap a quiet neighbour.
+    // Tap a quiet neighbour.
     for (let guard = 0; guard < 5 && !open().some((o) => o.actionId === "walk"); guard += 1) {
       const next = open().find((o) => o.actionId === "continue");
       if (!next) break;

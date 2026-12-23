@@ -10,7 +10,7 @@ import {
   setBuildingSkulls,
   setHeroSheet,
 } from "../../loops/day/clock.ts";
-import { rollDayMoves } from "../../loops/day/roll.ts";
+import { setDayMoves } from "../../loops/day/roll.ts";
 import { encounterLoop } from "../../loops/encounter/loop.ts";
 import {
   applyPick,
@@ -177,15 +177,26 @@ describe("C3-08 corruption", () => {
     expect(turnHasEnded(play, group.id)).toBe(false);
   });
 
-  it("EV-03: Feeble adds nothing to the move roll", () => {
+  it("EV-03: a Feeble hero's cards add nothing to the day's moves", () => {
     const shiftFor = (named: CorruptionId[]) => {
       const { play, group } = setup();
       setHeroSheet(play, "hero-a", { helpingVirtues: 1, corruptions: named.length, named });
-      rollDayMoves(play, SEED);
+      setDayMoves(play, SEED);
       return ensureClock(play).shifts[group.id];
     };
     expect(shiftFor([])?.virtue).toBe(1);
     expect(shiftFor(["feeble"])?.virtue).toBe(0);
+    // Only that hero's own cards: the rest of the group still helps, and Feeble still costs its 1.
+    const { play, group } = setup();
+    group.heroIds = ["hero-a", "hero-b"];
+    setHeroSheet(play, "hero-a", { helpingVirtues: 2, corruptions: 1, named: ["feeble"] });
+    setHeroSheet(play, "hero-b", { helpingVirtues: 2, corruptions: 0 });
+    setDayMoves(play, SEED);
+    expect(ensureClock(play).shifts[group.id]).toMatchObject({
+      virtue: 2,
+      corruption: -1,
+      total: 4,
+    });
   });
 
   it("EV-04: Feverish blocks Cleanse at 3 skulls; at 2 it is enabled", () => {
@@ -371,11 +382,11 @@ describe("C3-08 corruption", () => {
       }
     });
 
-    it("EV-03: a Cursed hero's move roll takes the −1 every corruption gives", () => {
+    it("EV-03: a Cursed hero's moves take the −1 every corruption gives", () => {
       const shiftFor = (named: CorruptionId[]) => {
         const { play, group } = setup();
         setHeroSheet(play, "hero-a", { helpingVirtues: 0, corruptions: named.length, named });
-        rollDayMoves(play, SEED);
+        setDayMoves(play, SEED);
         return ensureClock(play).shifts[group.id];
       };
       expect(shiftFor([])?.corruption).toBe(0);

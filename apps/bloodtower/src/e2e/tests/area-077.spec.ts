@@ -173,24 +173,10 @@ const expectSessionOver = async (device: Page, board: Page) => {
 };
 
 const walkOnce = async (page: Page) => {
-  const roll = page.locator('button[data-action-id="continue"][data-prompt-id*="roll-done"]');
-  // The last opening Continue lands on play before the roll offer is on the device.
-  // Moves stay 0 until that control is there, so a one-shot count misses it.
+  // The day's moves show on the TV first, then the first turn starts by itself: moves stay 0 until then.
   await expect
-    .poll(
-      async () => {
-        if ((await roll.count()) > 0) return "roll";
-        const moves = Number((await readStatus(page)).moves);
-        return moves > 0 ? "moves" : "";
-      },
-      { timeout: 20_000 },
-    )
-    .not.toBe("");
-  if ((await roll.count()) > 0) {
-    await expect(roll).toBeEnabled({ timeout: 20_000 });
-    await roll.click();
-    await expect.poll(async () => Number((await readStatus(page)).moves)).toBeGreaterThan(0);
-  }
+    .poll(async () => Number((await readStatus(page)).moves), { timeout: 20_000 })
+    .toBeGreaterThan(0);
   const before = await readStatus(page);
   expect(Number(before.moves)).toBeGreaterThan(0);
   const here = before.space ? spaceById.get(before.space) : undefined;
@@ -322,12 +308,11 @@ test("AREA-077 cold start plays, enters every place, and leaves the session", as
     await expect(device.locator("main img")).toHaveCount(0);
 
     const rolled = await readStatus(device);
-    expect(Number(rolled.roll)).toBeGreaterThanOrEqual(2);
-    expect(Number(rolled.roll)).toBeLessThanOrEqual(8);
+    expect(rolled.roll).toBe("3");
     expect(rolled.modifier).toBe("none");
     expect(await deviceMain(device).innerText()).not.toMatch(/modifier|\+\d/i);
-    await actByAction(device, "continue");
-    await expect.poll(async () => (await readStatus(device)).moves).not.toBeNull();
+    // Nobody presses for the day's moves: the first turn starts by itself (#1220).
+    await expect.poll(async () => (await readStatus(device)).moves, { timeout: 20_000 }).toBe("3");
 
     const seen = new Set<string>();
     const tourHero = (await readStatus(device)).hero;
@@ -337,12 +322,6 @@ test("AREA-077 cold start plays, enters every place, and leaves the session", as
       steps += 1;
       const now = await readStatus(device);
       const before = await marker(device);
-      const rollButton = device.locator('button[data-prompt-id*="roll-done"]');
-      if ((await rollButton.count()) > 0) {
-        await actOn(device, rollButton);
-        await settle(device, before);
-        continue;
-      }
       const skull = device.locator('button[data-prompt-id*="skull-drop"]');
       if ((await skull.count()) > 0) {
         await actOn(device, skull);
@@ -406,7 +385,7 @@ test("AREA-077 cold start plays, enters every place, and leaves the session", as
       }
       if (!now.moves || Number(now.moves) < 1) {
         const end = device.locator('button[data-action-id="end-turn"]');
-        // With no End turn offered the table waits for its next view (a timer, the next roll).
+        // With no End turn offered the table waits for its next view (a timer, the next day).
         if ((await end.count()) > 0) await actOn(device, end);
         await settle(device, before);
         continue;
@@ -551,7 +530,9 @@ test("AREA-077 continue after a walk stays in play when the tower was never conn
     await holdHeroesFromTest(device, [...HERO_IDS]);
     await act(device, "continue-claim-heroes", "continue");
     await finishSetup(device);
-    await actByAction(device, "continue");
+    await expect(device.locator('button[data-action-id="walk"]').first()).toBeVisible({
+      timeout: 20_000,
+    });
     await device.locator('[data-action="menu"]').click();
     // A game that never had the tower reaches it from the Menu's Tower item (DEC-301).
     await expect(device.locator('button[data-gear-item="tower"]')).toBeEnabled();

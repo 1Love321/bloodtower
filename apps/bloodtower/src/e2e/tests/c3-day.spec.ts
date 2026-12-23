@@ -36,13 +36,15 @@ const TWO = ["hero-a", "hero-b"] as const;
 const PORTRAIT = { viewport: { width: 768, height: 1024 }, hasTouch: true as const };
 const BOARD_SIZE = { width: 1920, height: 1080 };
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
+/** For tests that press through days: a battle would need choices the play loop does not make. */
+const NO_EVENTS = "~test-event:none";
 const HELP_LINE = "A new day begins. Move your heroes, then choose where to go.";
 /**
- * `<Group>: <total>` then optional `(+N virtue)` `(+N terrain)` `(−N corruption)` and, while
- * the party is split (PT-06, CU/04), `(−N split)` terms.
+ * `<Group>: <total> moves` then optional `(+N virtue)` `(−N corruption)` terms, and the lowest
+ * total when it held the number up (#1220). A split party has no term.
  */
-const ROLL_LINE =
-  /^.+: \d+( \(\+\d+ virtue\))?( \(\+\d+ terrain\))?( \(−\d+ corruption\))?( \(−\d+ split\))?$/;
+const MOVES_LINE =
+  /^.+: \d+ moves( \(\+\d+ virtue\))?( \(−\d+ corruption\))?( \(never below 2\))?$/;
 
 type WireRoll = {
   name: string;
@@ -230,7 +232,7 @@ const startGame = async (
   /** Connect track with the mock tower: the gear Volume item is enabled only then (DEC-903). */
   withTower = false,
   /** C3/20: seed markers added to the game seed, and the fake clock for the effects wait. */
-  extra: { markers?: string; fakeWait?: boolean } = {},
+  extra: { markers?: string; fakeWait?: boolean; holdMoves?: boolean } = {},
 ) => {
   // A LAN join address keeps the loopback warning off the board's band in the EV-06 shots.
   const session = await startAcceptanceHost(testInfo, {
@@ -239,6 +241,7 @@ const startGame = async (
     lanHost: () => "192.0.2.10",
     seatTogether,
     fakeWait: extra.fakeWait,
+    holdMoves: extra.holdMoves,
   });
   const context = await browser.newContext({ baseURL: session.baseURL, ...PORTRAIT });
   const pad = await context.newPage();
@@ -294,8 +297,8 @@ const startGame = async (
   return { session, context, pad, board, padFrames, boardFrames, pad2, pad2Frames, context2 };
 };
 
-/** The board panel's lines, checked against the engine's own roll as it went out on the wire. */
-const expectRollMatchesEngine = async (board: Page, day: number) => {
+/** The board panel's lines, checked against the engine's own moves as they went out on the wire. */
+const expectMovesMatchEngine = async (board: Page, day: number) => {
   const roll = board.locator("#roll");
   await expect(roll).toBeVisible({ timeout: 20_000 });
   await expect(roll.locator("[data-roll-day]")).toHaveText(`Day ${day}`);
@@ -305,20 +308,21 @@ const expectRollMatchesEngine = async (board: Page, day: number) => {
   const lines = await roll.locator("li[data-roll]").allTextContents();
   expect(lines).toHaveLength(rolls.length);
   rolls.forEach((row, index) => {
-    const split = row.split ?? 0;
-    const expected = Math.max(row.rolled + row.virtue + row.terrain + row.corruption + split, 2);
-    expect(row.total).toBe(expected);
-    expect(row.rolled).toBeGreaterThanOrEqual(2);
-    expect(row.rolled).toBeLessThanOrEqual(6);
+    // 3 a group, with no term for a split party (DEC-998, DEC-1000).
+    expect(row.rolled).toBe(3);
+    expect(row.split ?? 0).toBe(0);
+    const sum = row.rolled + row.virtue + row.corruption;
+    expect(row.total).toBe(Math.max(sum, 2));
     const terms = [
       row.virtue ? `(+${row.virtue} virtue)` : null,
-      row.terrain ? `(+${row.terrain} terrain)` : null,
       row.corruption ? `(−${Math.abs(row.corruption)} corruption)` : null,
-      split ? `(−${Math.abs(split)} split)` : null,
+      sum < 2 ? "(never below 2)" : null,
     ].filter(Boolean);
-    expect(lines[index]).toBe([`${row.name}: ${row.total}`, ...terms].join(" "));
-    expect(lines[index]).toMatch(ROLL_LINE);
+    expect(lines[index]).toBe([`${row.name}: ${row.total} moves`, ...terms].join(" "));
+    expect(lines[index]).toMatch(MOVES_LINE);
   });
+  // Nobody is asked to roll, on either surface (#1220).
+  await expect(board.locator("body")).not.toContainText(/\broll/i);
 };
 
 const shot = async (page: Page, testInfo: TestInfo, name: string) => {
@@ -333,17 +337,29 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
     browser,
   }, testInfo) => {
     test.setTimeout(300_000);
-    const { session, context, pad, board } = await startGame(browser, testInfo, FOUR);
+    const { session, context, pad, board } = await startGame(
+      browser,
+      testInfo,
+      FOUR,
+      undefined,
+      false,
+      false,
+      false,
+      { holdMoves: true },
+    );
     try {
-      // Day 1 roll (EV-01): "Day 1", one line per group, every term the engine's.
-      await expectRollMatchesEngine(board, 1);
+      // Day 1's moves (EV-01): "Day 1", one line per group, every term the engine's.
+      await expectMovesMatchEngine(board, 1);
       await expectToolbar(pad);
       await checkHelp(pad, board, "#roll");
       await shot(board, testInfo, "ev06-board-roll");
       await shot(pad, testInfo, "ev06-ipad-roll");
+      // The iPad has nothing to press for them.
+      await expect(deviceMain(pad).locator('button[data-action-id="continue"]')).toHaveCount(0);
 
       // Mid-turn, night 1 with 4 heroes: the bar shows the 1 coming skull only (EV-07).
-      await actByAction(pad, "continue");
+      session.endMoves();
+      await expect(pad.locator('button[data-action-id="walk"]').first()).toBeVisible();
       const band = board.locator("#band");
       await expect(band.locator("[data-days-left]")).toBeVisible({ timeout: 20_000 });
       await expect(band.locator("[data-day]")).toHaveText("Day 1");
@@ -378,11 +394,11 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       await expectToolbar(pad);
       await checkHelp(pad, board, "#skull");
 
-      // Day 2 roll and mid-turn: night 2 brings 2 skulls, and the bar shows only those (EV-07).
+      // Day 2's moves and mid-turn: night 2 brings 2 skulls, and the bar shows only those (EV-07).
       // There is no Regroup prompt on the way (CU/04 EV-01).
-      await playUntil(pad, board, atPhase(board, "roll", 2), "day 2's roll");
-      await expectRollMatchesEngine(board, 2);
-      await actByAction(pad, "continue");
+      await playUntil(pad, board, atPhase(board, "roll", 2), "day 2's moves");
+      await expectMovesMatchEngine(board, 2);
+      session.endMoves();
       await expect(band.locator("[data-day]")).toHaveText("Day 2", { timeout: 20_000 });
       await expect(board.locator("[data-threat]")).toHaveAttribute("data-threat", "2");
       await expect(board.locator("[data-threat-count]")).toHaveText("2 coming");
@@ -401,7 +417,6 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
   /** Two heroes to day 2's turn: 29 days left on day 1, 28 after day 1's drop (EV-02; D6 EV-05). */
   const toDayTwo = async (pad: Page, board: Page) => {
     const band = board.locator("#band");
-    await actByAction(pad, "continue");
     await expect(band.locator("[data-days-left]")).toHaveText("29 days left", {
       timeout: 20_000,
     });
@@ -505,7 +520,9 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       );
     let menuBefore: Awaited<ReturnType<typeof readMenu>> = [];
     try {
-      await actByAction(pad, "continue");
+      await expect(pad.locator('button[data-action-id="walk"]').first()).toBeVisible({
+        timeout: 20_000,
+      });
       await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
       await pad.locator('[data-action="menu"]').click();
       menuBefore = await readMenu(pad);
@@ -698,6 +715,7 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
     const databasePath = testInfo.outputPath("ev18.sqlite");
     const first = await startGame(browser, testInfo, TWO, databasePath, false, false, false, {
       fakeWait: true,
+      markers: NO_EVENTS,
     });
     let host = first.session;
     let context = first.context;
@@ -779,7 +797,7 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
     }
   });
 
-  test("EV-01 (seeded groups): a helping virtue and a corruption show in the day roll", async ({
+  test("EV-01 (seeded groups): a helping virtue and a corruption show in the day's moves", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(240_000);
@@ -791,10 +809,10 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       false,
       false,
       false,
-      { markers: "~test-virtues:hero-a=1~test-corruption:hero-b=1" },
+      { markers: "~test-virtues:hero-a=1~test-corruption:hero-b=1", holdMoves: true },
     );
     try {
-      await expectRollMatchesEngine(board, 1);
+      await expectMovesMatchEngine(board, 1);
       const rolls = (await wireTable(board))?.rolls ?? [];
       const a = rolls.find((row) => row.virtue > 0);
       const b = rolls.find((row) => row.corruption < 0);
@@ -899,11 +917,10 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       true,
     );
     try {
-      await actByAction(pad, "continue");
       await playUntil(pad, board, atPhase(board, "turn", 2), "day 2's turn");
       expect((await wireTable(board))?.groups).toHaveLength(1);
       await sendAct(pad, "gear", "pick", { item: "split", pick: "split", heroId: "hero-b" });
-      await playUntil(pad, board, atPhase(board, "roll", 3), "day 3's roll");
+      await playUntil(pad, board, atPhase(board, "roll", 3), "day 3's moves");
 
       // The queued split applied at day start and the card shows, with nothing pressable.
       const card = board.locator("[data-groups-card]");
@@ -1028,12 +1045,13 @@ test.describe("CU/04 queued split and rejoin (PT-18, PT-06)", { tag: "@ipad-only
     browser,
   }, testInfo) => {
     test.setTimeout(300_000);
-    const game = await startGame(browser, testInfo, TWO, undefined, true, true);
+    const game = await startGame(browser, testInfo, TWO, undefined, true, true, false, {
+      markers: NO_EVENTS,
+    });
     const { session, context, pad, board } = game;
     try {
-      await actByAction(pad, "continue");
       for (const day of [2, 3, 4]) {
-        await playUntil(pad, board, atPhase(board, "roll", day), `day ${day}'s roll`);
+        await playUntil(pad, board, atPhase(board, "roll", day), `day ${day}'s moves`);
         for (const [index, page] of bothPads(game).entries()) {
           await expectNoRegroupOnPad(page, `iPad ${index + 1}, day ${day} start`);
         }
@@ -1046,7 +1064,7 @@ test.describe("CU/04 queued split and rejoin (PT-18, PT-06)", { tag: "@ipad-only
       expect(tables.filter((table) => table.phase === "regroup")).toEqual([]);
       expect(tables.filter((table) => table.groupsCard)).toEqual([]);
       for (const day of [2, 3, 4]) {
-        // The first phase of the day is the roll: the day start shows nothing before it.
+        // The first phase of the day is its moves: the day start shows nothing before it.
         const first = tables.find((table) => table.day === day && table.phase);
         expect(first?.phase, `day ${day}`).toBe("roll");
       }
@@ -1076,11 +1094,12 @@ test.describe("CU/04 queued split and rejoin (PT-18, PT-06)", { tag: "@ipad-only
     browser,
   }, testInfo) => {
     test.setTimeout(360_000);
-    const game = await startGame(browser, testInfo, TWO, undefined, true, true);
+    const game = await startGame(browser, testInfo, TWO, undefined, true, true, false, {
+      markers: NO_EVENTS,
+    });
     const { session, context, pad, board } = game;
     const pad2 = bothPads(game)[1] as Page;
     try {
-      await actByAction(pad, "continue");
       await playUntil(pad, board, atPhase(board, "turn", 2), "day 2's turn");
 
       // C3-11 EV-16 (split half): one "Split party" item, enabled, no reason; no Rejoin item.
@@ -1144,9 +1163,9 @@ test.describe("CU/04 queued split and rejoin (PT-18, PT-06)", { tag: "@ipad-only
         win.__btCardShownAt = null;
         win.__btCardGoneAt = null;
       });
-      await playUntil(pad, board, atPhase(board, "roll", 3), "day 3's roll");
+      await playUntil(pad, board, atPhase(board, "roll", 3), "day 3's moves");
 
-      // EV-07, EV-10, C3-11 EV-15: the groups card, two groups, no button, then the roll.
+      // EV-07, EV-10, C3-11 EV-15: the groups card, two groups, no button, then the day's moves.
       const card = board.locator("[data-groups-card]");
       await expect(card).toBeVisible({ timeout: 5_000 });
       await expect(card.locator("[data-groups-day]")).toHaveText("Day 3");
@@ -1192,7 +1211,7 @@ test.describe("CU/04 queued split and rejoin (PT-18, PT-06)", { tag: "@ipad-only
       await pad.locator("[data-menu]").getByRole("button", { name: "Close" }).click();
 
       // EV-21 and EV-25: day 4 adds no split and shows no card on a quiet day.
-      await playUntil(pad, board, atPhase(board, "roll", 4), "day 4's roll");
+      await playUntil(pad, board, atPhase(board, "roll", 4), "day 4's moves");
       await holdsFor(1_000, async () => {
         await expect(board.locator("[data-groups-card]")).toHaveCount(0);
         expect((await wireTable(board))?.groupsCard ?? null).toBeNull();
@@ -1212,21 +1231,21 @@ test.describe("CU/04 queued split and rejoin (PT-18, PT-06)", { tag: "@ipad-only
     browser,
   }, testInfo) => {
     test.setTimeout(360_000);
-    const game = await startGame(browser, testInfo, TWO, undefined, true, true);
+    const game = await startGame(browser, testInfo, TWO, undefined, true, true, false, {
+      markers: NO_EVENTS,
+    });
     const { session, context, pad, board } = game;
     const pad2 = bothPads(game)[1] as Page;
     try {
-      await actByAction(pad, "continue");
       await playUntil(pad, board, atPhase(board, "turn", 2), "day 2's turn");
       await sendAct(pad, "gear", "pick", { item: "split", pick: "split", heroId: "hero-b" });
-      await playUntil(pad, board, atPhase(board, "roll", 3), "day 3's roll");
+      await playUntil(pad, board, atPhase(board, "roll", 3), "day 3's moves");
       expect((await wireTable(board))?.groups).toHaveLength(2);
 
       // The second iPad queues the Rejoin while the two groups share a space.
       await sendAct(pad2, "gear", "pick", { item: "split", pick: "join", heroId: "hero-b" });
-      await actByAction(pad, "continue");
       // The first group walks off, so at day 4 the groups no longer share a space.
-      // Poll: the walk prompt reaches the iPad a moment after the Continue.
+      // Poll: the walk prompt reaches the iPad once the card and the day's moves have had their time.
       const sendWalk = () =>
         pad.evaluate(() => {
           const win = window as unknown as HookWindow;
@@ -1247,7 +1266,7 @@ test.describe("CU/04 queued split and rejoin (PT-18, PT-06)", { tag: "@ipad-only
       await expect
         .poll(async () => new Set((await wireTable(board))?.groups?.map((g) => g.spaceId)).size)
         .toBe(2);
-      await playUntil(pad, board, atPhase(board, "roll", 4), "day 4's roll");
+      await playUntil(pad, board, atPhase(board, "roll", 4), "day 4's moves");
 
       // Nothing applied, never silent: the board toasts the code, the queuing iPad is told.
       expect((await wireTable(board))?.groups).toHaveLength(2);
@@ -1280,9 +1299,11 @@ test.describe("CU/04 queued split and rejoin (PT-18, PT-06)", { tag: "@ipad-only
       TWO,
       undefined,
       true,
+      false,
+      false,
+      { markers: NO_EVENTS },
     );
     try {
-      await actByAction(pad, "continue");
       await playUntil(pad, board, atPhase(board, "turn", 2), "day 2's turn");
 
       // EV-29: the host's split action, with no panel open, gives the iPad pick's queue entry.
@@ -1297,7 +1318,7 @@ test.describe("CU/04 queued split and rejoin (PT-18, PT-06)", { tag: "@ipad-only
       await panel.locator('button[data-regroup-pick="join"][data-hero="hero-b"]').click();
       await expect(panel.locator("[data-queued]")).toHaveCount(0);
       await closeSplitPanel(pad);
-      await playUntil(pad, board, atPhase(board, "roll", 3), "day 3's roll");
+      await playUntil(pad, board, atPhase(board, "roll", 3), "day 3's moves");
       await holdsFor(1_000, async () => {
         await expect(board.locator("[data-groups-card]")).toHaveCount(0);
         expect((await wireTable(board))?.groups).toHaveLength(1);
@@ -1307,14 +1328,14 @@ test.describe("CU/04 queued split and rejoin (PT-18, PT-06)", { tag: "@ipad-only
       // EV-29: the host's split, then its rejoin, each at the next day start through the queue.
       await sendAct(pad, "gear", "pick", { item: "split", pick: "split", heroId: "hero-b" });
       await expect.poll(async () => (await wireTable(board))?.groups?.length).toBe(1);
-      await playUntil(pad, board, atPhase(board, "roll", 4), "day 4's roll");
+      await playUntil(pad, board, atPhase(board, "roll", 4), "day 4's moves");
       await expect(board.locator("[data-groups-card] [data-group]")).toHaveCount(2, {
         timeout: 5_000,
       });
       expect((await wireTable(board))?.groups).toHaveLength(2);
       await sendAct(pad, "gear", "pick", { item: "split", pick: "join", heroId: "hero-b" });
       await expect.poll(async () => (await wireTable(board))?.groups?.length).toBe(2);
-      await playUntil(pad, board, atPhase(board, "roll", 5), "day 5's roll");
+      await playUntil(pad, board, atPhase(board, "roll", 5), "day 5's moves");
       expect((await wireTable(board))?.groups).toHaveLength(1);
       await expect(board.locator("[data-groups-card] [data-group]")).toHaveCount(1, {
         timeout: 5_000,

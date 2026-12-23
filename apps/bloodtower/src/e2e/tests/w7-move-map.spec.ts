@@ -88,11 +88,12 @@ const skipTowerToClaim = async (page: Page, joinCode: string) => {
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "claim-heroes");
 };
 
-const takeMoveRoll = async (page: Page) => {
-  const before = await marker(page);
-  await actByAction(page, "continue");
-  await settle(page, before);
-  await expect.poll(async () => (await readStatus(page)).moves).not.toBeNull();
+/** The day's moves show on the TV first; then the first turn starts by itself (#1220). */
+const untilFirstTurn = async (page: Page) => {
+  await expect.poll(async () => (await readStatus(page)).moves, { timeout: 20_000 }).not.toBeNull();
+  await expect(page.locator('button[data-action-id="walk"]').first()).toBeVisible({
+    timeout: 20_000,
+  });
 };
 
 const nearestMissing = (start: string, seen: Set<string>): string[] | null => {
@@ -176,7 +177,7 @@ const openTable = async (browser: Browser, testInfo: TestInfo, session: Acceptan
   await holdHeroesFromTest(device, [...HERO_IDS]);
   await act(device, "continue-claim-heroes", "continue");
   await finishSetup(device);
-  await takeMoveRoll(device);
+  await untilFirstTurn(device);
   return { context, board, device };
 };
 
@@ -412,7 +413,7 @@ test("W7 Enter shows the place still on the story board and Leave is always a pl
   browser,
 }, testInfo) => {
   test.setTimeout(240_000);
-  const session = await hostFor(testInfo, "w7-enter");
+  const session = await hostFor(testInfo, "w7-enter~test-event:none");
   const { context, board, device } = await openTable(browser, testInfo, session);
   try {
     const opened = await readStatus(device);
@@ -434,12 +435,6 @@ test("W7 Enter shows the place still on the story board and Leave is always a pl
       steps += 1;
       const now = await readStatus(device);
       const before = await marker(device);
-      const rollButton = device.locator('button[data-prompt-id*="roll-done"]');
-      if ((await rollButton.count()) > 0) {
-        await actOn(device, rollButton);
-        await settle(device, before);
-        continue;
-      }
       const skull = device.locator('button[data-prompt-id*="skull-drop"]');
       if ((await skull.count()) > 0) {
         await actOn(device, skull);
@@ -503,10 +498,8 @@ test("W7 Enter shows the place still on the story board and Leave is always a pl
           ).toHaveCount(0);
         } else {
           // Entered with no moves left: Leave ends the group's turn, and the next
-          // offer is the next move roll or the skull prompt (W7-step-1 l.36).
-          const nextOffer = await device
-            .locator('button[data-prompt-id*="roll-done"], button[data-prompt-id*="skull-drop"]')
-            .count();
+          // offer is the skull prompt, or the next day has begun (W7-step-1 l.36).
+          const nextOffer = await device.locator('button[data-prompt-id*="skull-drop"]').count();
           const turnPassed =
             after.hero !== now.hero ||
             after.day !== now.day ||
@@ -536,7 +529,7 @@ test("W7 Enter shows the place still on the story board and Leave is always a pl
       }
       if (!now.moves || Number(now.moves) < 1) {
         const end = device.locator('button[data-action-id="end-turn"]');
-        // With no End turn offered the table waits for its next view (a timer, the next roll).
+        // With no End turn offered the table waits for its next view (a timer, the next day).
         if ((await end.count()) > 0) await actOn(device, end);
         await settle(device, before);
         continue;

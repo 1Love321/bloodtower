@@ -22,6 +22,7 @@ import { createHostLogger, type LogEntry } from "../log/hostLog.ts";
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower, type MockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
+import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
 import { parseShellCheckpoint } from "./shellCheckpoint.ts";
 import { continueShellFromCheckpoint, shellEngineVersion } from "./shellContinue.ts";
@@ -74,6 +75,7 @@ const harness = () => {
       onDeviceError: options?.onDeviceError,
       allowTestSeed: true,
       graceMs: 10,
+      waitTimer: movesAtOnce(),
     });
     await session.whenIdle();
     return { session, tower };

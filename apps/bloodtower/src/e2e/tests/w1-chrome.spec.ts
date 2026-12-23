@@ -549,9 +549,7 @@ const gaveUp = (error: unknown): false => {
 
 const advanceOpenings = async (page: Page) => {
   for (let i = 0; i < 6; i += 1) {
-    const day = page.locator(
-      'button[data-prompt-id*="roll-done"], button[data-action-id="walk"], button[data-action-id="end-turn"]',
-    );
+    const day = page.locator('button[data-action-id="walk"], button[data-action-id="end-turn"]');
     if ((await day.count()) > 0) return;
     const opening = page.locator('button[data-prompt-id="skip-opening"]');
     if ((await opening.count()) === 0) return;

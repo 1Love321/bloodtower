@@ -382,7 +382,7 @@ test.describe("C3/15 the chapter card and the chapter end", { tag: "@ipad-only" 
       await expect(deviceMain(pad)).not.toHaveAttribute("data-chapter-stage", "table", {
         timeout: 20_000,
       });
-      await expect(pad.locator('button[data-action-id="continue"]').first()).toBeVisible({
+      await expect(pad.locator('button[data-action-id="end-turn"]').first()).toBeVisible({
         timeout: 20_000,
       });
       await expect(pad.locator("[data-set-table]")).toHaveCount(0);

@@ -12,6 +12,7 @@ import { createHostLogger } from "../log/hostLog.ts";
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
+import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
 
 // CU/16 EV-12: the Continue press through the core session, with a mock tower and the real store.
@@ -48,6 +49,7 @@ const harness = () => {
       log,
       onChange: () => {},
       graceMs: 10,
+      waitTimer: movesAtOnce(),
     });
     await session.whenIdle();
     return { session, tower };

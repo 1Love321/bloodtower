@@ -13,6 +13,8 @@ import {
   type DayClock,
   restoreClock,
 } from "../../engine/loops/day/clock.ts";
+import type { DayLocal } from "../../engine/loops/day/loop.ts";
+import { movesWaitFor } from "../../engine/loops/day/wait.ts";
 import {
   type PicksStore,
   picksSaved,
@@ -165,6 +167,20 @@ const withoutBegin = (
   };
 };
 
+/** A save from before #1220 stopped at the roll's press: the day keeps its moves and asks for none. */
+const withoutRollPress = (local: DayLocal, play: PlayState | null): DayLocal =>
+  local.phase === "roll" && !local.wait && play
+    ? {
+        ...local,
+        awaitingPress: false,
+        wait: movesWaitFor(play.dayNumber, play.regroupCardDay === play.dayNumber),
+        waitDone: false,
+      }
+    : local;
+
+const isRollPress = (offer: { promptId: string }): boolean =>
+  /^day-\d+-roll-done$/.test(offer.promptId);
+
 const readShellState = ({
   dayClock,
   eventState: savedEvents,
@@ -240,22 +256,26 @@ const readShellState = ({
   gearSecondHero: null,
   gearPieceChecks: 0,
   gearOpens: 0,
+  offered: row.offered.filter((offer) => !isRollPress(offer)),
   // A saved battle restarts the silent seat's clock at 0 and offers everything again (C4/02 EV-19).
   loops: {
     ...row.loops,
+    prompt: row.loops.prompt && isRollPress(row.loops.prompt) ? null : row.loops.prompt,
     stack: row.loops.stack.map((frame) =>
       frame.loopId === "game" && (frame.local as { phase: string }).phase === "begin"
         ? {
             ...frame,
             local: { ...(frame.local as GameLocal), phase: "setup", awaitingPress: false },
           }
-        : frame.loopId === "battle"
-          ? { ...frame, local: restoreBattleFrame(frame.local as BattleLocal) }
-          : frame.loopId === "tomb"
-            ? { ...frame, local: restoreTombFrame(frame.local as TombLocal) }
-            : frame.loopId === "tower"
-              ? { ...frame, local: restoreTowerFrame(frame.local as TowerLocal) }
-              : frame,
+        : frame.loopId === "day"
+          ? { ...frame, local: withoutRollPress(frame.local as DayLocal, row.play) }
+          : frame.loopId === "battle"
+            ? { ...frame, local: restoreBattleFrame(frame.local as BattleLocal) }
+            : frame.loopId === "tomb"
+              ? { ...frame, local: restoreTombFrame(frame.local as TombLocal) }
+              : frame.loopId === "tower"
+                ? { ...frame, local: restoreTowerFrame(frame.local as TowerLocal) }
+                : frame,
     ),
   },
   devices: new Set(row.devices),

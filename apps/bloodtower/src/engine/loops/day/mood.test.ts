@@ -14,7 +14,7 @@ import {
   peekClock,
   restoreClock,
 } from "./clock.ts";
-import { lastMoveRollMood, MOVE_ROLL_CUE_SOUND_INDEX, requestMoveRollCue } from "./cues.ts";
+import { DAY_START_CUE_SOUND_INDEX, lastDayStartMood, requestDayStartCue } from "./cues.ts";
 import { publicMood } from "./mood.ts";
 
 const seated = (supply: number) => {
@@ -64,8 +64,8 @@ describe("public reserve mood (#1139)", () => {
     expect(peekClock(unknown)).toBeNull();
     bindShellState({ ...unknownState, towerLinked: true });
     try {
-      requestMoveRollCue();
-      expect(lastMoveRollMood()).toBeNull();
+      requestDayStartCue();
+      expect(lastDayStartMood()).toBeNull();
       expect(peekClock(unknown)).toBeNull();
     } finally {
       clearShellState();
@@ -94,23 +94,23 @@ describe("public reserve mood (#1139)", () => {
     expect(view.table?.mood).not.toMatch(/kingdom|space|building|target/);
   });
 
-  it("sends the existing move-roll cue with no target and no extra RNG", () => {
+  it("sends the start-of-day cue with no target and no extra RNG", () => {
     const { play, state } = seated(9);
     const beforeSeq = play.rngSeq;
     bindShellState(state);
     try {
-      requestMoveRollCue();
+      requestDayStartCue();
       const commands = takePendingTowerCommands();
       expect(commands).toEqual([
         {
           capabilityId: "sound.play-stateful",
-          params: { soundIndex: MOVE_ROLL_CUE_SOUND_INDEX, volume: 2 },
+          params: { soundIndex: DAY_START_CUE_SOUND_INDEX, volume: 2 },
         },
       ]);
       expect(JSON.stringify(commands)).not.toMatch(/kingdom|space|building|target/);
       expect(play.rngSeq).toBe(beforeSeq);
       expect(publicMood(play)).toBe("hungry");
-      expect(lastMoveRollMood()).toBe("hungry");
+      expect(lastDayStartMood()).toBe("hungry");
     } finally {
       clearShellState();
       takePendingTowerCommands();

@@ -735,14 +735,10 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
     }
     await pressAck(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
     while (waitFires.length > 0) waitFires.shift()?.();
-    await until(device.inbox, device.log, () =>
-      offered(device).some((action) => action.open && action.promptId.endsWith("-roll-done")),
-    );
-    const roll = offered(device).find(
-      (action) => action.open && action.promptId.endsWith("-roll-done"),
-    );
-    if (!roll) throw new Error("No roll prompt.");
-    await pressAck(roll.promptId, roll.actionId);
+    await until(device.inbox, device.log, () => {
+      while (waitFires.length > 0) waitFires.shift()?.();
+      return offered(device).some((action) => action.open && action.actionId === "end-turn");
+    });
     expect(offered(device).some((action) => action.open && action.actionId === "end-turn")).toBe(
       true,
     );
@@ -925,16 +921,12 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
       await pressAck(pad1, next.promptId, "continue");
     }
     await pressAck(pad1, OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
-    // Dismiss chapter 1's auto-advancing card wait so the day 1 move roll is offered immediately.
+    // Dismiss chapter 1's auto-advancing card wait and the day's moves, so the first turn starts at once.
     while (waitFires.length > 0) waitFires.shift()?.();
-    await until(pad1.inbox, pad1.log, () =>
-      offered(pad1).some((action) => action.open && action.promptId.endsWith("-roll-done")),
-    );
-    const roll = offered(pad1).find(
-      (action) => action.open && action.promptId.endsWith("-roll-done"),
-    );
-    if (!roll) throw new Error("No roll prompt.");
-    await pressAck(pad1, roll.promptId, roll.actionId);
+    await until(pad1.inbox, pad1.log, () => {
+      while (waitFires.length > 0) waitFires.shift()?.();
+      return offered(pad1).some((action) => action.open && action.actionId === "end-turn");
+    });
     const pad1Table = deviceViews(pad1).at(-1)?.payload.table;
     const actingGroup = pad1Table?.groups.find((group) => group.heroId === pad1Table.actingHeroId);
     const spaceId = actingGroup?.spaceId;

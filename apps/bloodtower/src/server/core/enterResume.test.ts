@@ -14,6 +14,7 @@ import { createHostLogger } from "../log/hostLog.ts";
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower, type MockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
+import { movesAtOnce } from "./movesKit.ts";
 import {
   deserializeShellState,
   type SerializedShellState,
@@ -58,6 +59,7 @@ const harness = () => {
       onChange: () => {},
       onDeviceError,
       graceMs: 10,
+      waitTimer: movesAtOnce(),
     });
     await session.whenIdle();
     return { session, tower };

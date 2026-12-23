@@ -61,8 +61,9 @@ test.describe("D4/01 a fallen building keeps its quest", { tag: "@ipad-only" }, 
         await act(pad, `continue-setup-${id}`, "continue");
       }
       await act(pad, "skip-opening", "skip");
-      await actByAction(pad, "continue");
       await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
+      // The day's moves have had their time on the TV: a group is acting (#1220).
+      await expect(board.locator("[data-waiting]")).toHaveText(/is choosing/, { timeout: 20_000 });
 
       // The move map: Enter is there and the fallen note is not.
       await expect(pad.locator('button[data-action-id="enter"]')).toBeVisible({ timeout: 20_000 });

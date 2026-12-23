@@ -412,7 +412,7 @@ test.describe("C4/13 the seal break live", { tag: "@ipad-only" }, () => {
       await expect(seal.locator("[data-seal-name]")).toHaveText("The Road Seal");
       await expect(seal.locator("[data-seal-line]")).toHaveText(SEAL_LINES[0] ?? "");
       await expect(seal.locator("[data-seal-boon]")).toHaveText(
-        "Its glyph lends you strength: the long road gives a little: your next roll gets +1 move.",
+        "Its glyph lends you strength: the long road gives a little: +1 move on the next day.",
       );
       await expectNoNext(table.pad);
       await expectToolbar(table.pad);

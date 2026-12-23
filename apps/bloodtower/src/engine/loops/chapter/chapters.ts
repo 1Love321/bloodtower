@@ -27,7 +27,7 @@ export type SealDef = {
   name: string;
   glyph: string;
   boon: string;
-  /** Moves the boon adds to the next day's roll (DEC-303, Q-C3-17). Absent: none. */
+  /** Moves the boon adds on the next day (DEC-303, Q-C3-17). Absent: none. */
   moves?: number;
   /** The seal-break line the pack voices (Q-C4-10), and its words for the board's caption. */
   line?: string;
@@ -123,7 +123,7 @@ export type ChapterStore = {
   foeLevel: number;
   brokenSeals: string[];
   boons: string[];
-  /** Moves the broken seals' boons add to the next day's roll; 0 once rolled. Absent: 0. */
+  /** Moves the broken seals' boons add on the next day; 0 once that day's moves are set. Absent: 0. */
   rollBonus?: number;
   /** Seal numbers confirmed on Set the table's ticked seal row (`seal_broken`, EV-05, EV-24). */
   sealBroken?: number[];

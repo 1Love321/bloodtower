@@ -87,7 +87,7 @@ export type DayRollView = {
   corruption: number;
   /** The per-split-group shift (PT-06). Omitted when the party is not split. */
   split?: number;
-  /** A broken seal's boon on this roll (DEC-303). Omitted without one. */
+  /** A broken seal's boon on this day (DEC-303). Omitted without one. */
   boon?: number;
   total: number;
 };

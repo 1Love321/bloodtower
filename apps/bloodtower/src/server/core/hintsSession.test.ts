@@ -13,6 +13,7 @@ import { createHostLogger } from "../log/hostLog.ts";
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
+import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
 
 // CU/09 EV-04, through the host's own session: the hint ends by the host's timer at 4 s, and
@@ -58,6 +59,7 @@ const bootToPlay = async () => {
     log,
     onChange: () => {},
     graceMs: 10,
+    waitTimer: movesAtOnce(),
   });
   await session.whenIdle();
   const joined = session.join({ joinCode: "000000", formFactor: "ipad" });

@@ -382,8 +382,7 @@ test("Continue after Play again resumes the new game's seed and replay (EV-11)",
     await act(pad.page, "continue-claim-heroes", "continue");
     await setupToBegin(pad.page);
     await playThroughOpening(pad.page);
-    // Day 1: the roll, then one walk.
-    await act(pad.page, "day-1-roll-done", "continue");
+    // Day 1: one walk.
     // Read the status only once the walk's view shows the walked-to space (#599).
     await walkTo(pad.page);
     before = await readStatus(pad.page);
@@ -396,7 +395,7 @@ test("Continue after Play again resumes the new game's seed and replay (EV-11)",
     await session.host.close();
   }
 
-  // A host restart, then Continue: the new game's seed, positions and next roll come back.
+  // A host restart, then Continue: the new game's seed, positions and moves come back.
   const restarted = await startAcceptanceHost(testInfo, { databasePath, seed });
   const next: BrowserContext[] = [];
   try {

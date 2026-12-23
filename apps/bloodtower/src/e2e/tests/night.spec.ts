@@ -3,7 +3,7 @@ import {
   enterWithoutTower,
   finishTonight,
   installSessionSocketHook,
-  playToDayRoll,
+  playToDayOne,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
 import { act, deviceMain } from "./support/device.ts";
@@ -52,7 +52,7 @@ test("@desktop-only one evening: the iPad waits for the TV, the night ends, and 
       await tv.goto("/board");
       await expect(boardMain(tv)).toHaveAttribute("data-screen", "base-board");
       await enterWithoutTower(pad);
-      await playToDayRoll(pad);
+      await playToDayOne(pad);
     });
 
     await test.step("Done for tonight: every iPad says goodbye and what was kept", async () => {

@@ -114,8 +114,8 @@ test("W6 waiting line honours reduced motion", async ({ browser }, testInfo) => 
     await act(device, "continue-claim-heroes", "continue");
     await throughSetupToPlay(device);
     await passOpening(device, board);
-    await expect(board.locator("[data-waiting]")).toBeVisible();
-    await expect(board.locator("[data-waiting]")).toHaveText(/is choosing/);
+    // After the chapter card and the day's moves, 4 s each.
+    await expect(board.locator("[data-waiting]")).toHaveText(/is choosing/, { timeout: 20_000 });
     const pulse = await board.locator("[data-waiting]").evaluate((node) => {
       return getComputedStyle(node).animationName;
     });
@@ -147,22 +147,8 @@ test("W6 continue keeps the place still, then the move layer after Leave", async
     await act(first.device, "continue-claim-heroes", "continue");
     await throughSetupToPlay(first.device);
     await passOpening(first.device, first.board);
-    const roll = first.device.locator('button[data-prompt-id*="roll-done"]');
     const enter = first.device.locator('button[data-action-id="enter"]');
-    await expect
-      .poll(
-        async () => {
-          if ((await roll.count()) > 0) return "roll";
-          if ((await enter.count()) > 0) return "enter";
-          return "";
-        },
-        { timeout: 20_000 },
-      )
-      .not.toBe("");
-    if ((await roll.count()) > 0) {
-      await actOn(first.device, roll);
-      await expect(enter).toBeVisible({ timeout: 20_000 });
-    }
+    await expect(enter).toBeVisible({ timeout: 20_000 });
     const beforeEnter = await readStatus(first.device);
     await actByAction(first.device, "enter");
     // The first building's hint holds the iPad's screen for its 4 s (CU/09): wait past it.

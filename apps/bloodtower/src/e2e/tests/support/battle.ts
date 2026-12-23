@@ -18,7 +18,7 @@ import {
   startAcceptanceHost,
 } from "./acceptance.ts";
 import { capturePair } from "./capturePair.ts";
-import { act, actByAction, actOn, deviceMain } from "./device.ts";
+import { act, actOn, deviceMain } from "./device.ts";
 
 /**
  * Shared steps of the C4 battle specs (C4/09 and C4/10): a game on the test pack, four heroes in one
@@ -209,7 +209,6 @@ export const startGame = async (browser: Browser, testInfo: TestInfo, options: G
     await session.host.applyTestSeed(options.onChapterCard);
   }
   await passChapterCard(pad, session.waitClock);
-  await actByAction(pad, "continue");
   await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: WAIT_MS });
   return { session, context, pad, board, pad2, context2, more };
 };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { project } from "../../views/project.ts";
-import { requestMoveRollCue } from "../day/cues.ts";
+import { requestDayStartCue } from "../day/cues.ts";
 import { enterConnectEvents, enterWithoutEvents } from "./enterKit.ts";
 import type { ShellEvent } from "./events.ts";
 import { TEST_STORY } from "./pack.ts";
@@ -120,7 +120,7 @@ describe("Pick story opens on the volume step on the connect track (CU/11 EV-01,
 
     // The next tower sound that takes a volume uses the kept one.
     bindShellState(done);
-    requestMoveRollCue();
+    requestDayStartCue();
     clearShellState();
     expect(takePendingTowerCommands()).toEqual([
       { capabilityId: "sound.play-stateful", params: { soundIndex: 1, volume: 2 } },

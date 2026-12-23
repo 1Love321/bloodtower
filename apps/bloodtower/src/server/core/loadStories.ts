@@ -186,18 +186,15 @@ const storyPlayData = (pack: CompiledPack, issues: PackLoadIssue[]): StoryPlayDa
 
 /** What a story needs to be played: without these it is listed, but Not ready. */
 const missingForPlay = (manifest: RuntimePack): string[] =>
-  (["players", "day", "start", "chapters"] as const).filter((key) => manifest[key] === undefined);
+  (["players", "start", "chapters"] as const).filter((key) => manifest[key] === undefined);
 
-/** The board graph a story plays on: the physical board, with the story's day and start. */
+/** The board graph a story plays on: the physical board, with the story's start. */
 const playContentFor = (manifest: RuntimePack): PlayContent | null => {
-  if (!manifest.day || !manifest.start) return null;
-  const sameAsBase =
-    manifest.day.move_roll.floor === PROVING_GROUNDS_PLAY.moveRoll.floor &&
-    JSON.stringify(manifest.start) === JSON.stringify(PROVING_GROUNDS_PLAY.start);
+  if (!manifest.start) return null;
+  const sameAsBase = JSON.stringify(manifest.start) === JSON.stringify(PROVING_GROUNDS_PLAY.start);
   if (sameAsBase) return PROVING_GROUNDS_PLAY;
   return {
     board: PROVING_GROUNDS_BOARD,
-    moveRoll: { dice: manifest.day.move_roll.dice, floor: manifest.day.move_roll.floor },
     start: {
       mode: manifest.start.mode,
       assignments: manifest.start.assignments.map((row) => ({

@@ -67,7 +67,6 @@ test.describe("D6 Fortunate's free pick", { tag: "@ipad-only" }, () => {
       }
       await act(pad, "skip-opening", "skip");
       await passChapterCard(pad, session.waitClock);
-      await actByAction(pad, "continue");
       await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
 
       const enterMenu = async () => {

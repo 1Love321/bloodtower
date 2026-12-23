@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { neighborsOf } from "../chapter/board.ts";
 import { ensureClock } from "../day/clock.ts";
-import { battleOf, closeBattle, offers, pressOn, reachRoll, step } from "../event/fightKit.ts";
+import {
+  battleOf,
+  closeBattle,
+  endMoves,
+  offers,
+  pressOn,
+  reachMoves,
+  step,
+} from "../event/fightKit.ts";
 import type { GroupTurnLocal } from "../group-turn/loop.ts";
 import { applyQuestTestSeed } from "../quest/testSeed.ts";
 import type { ShellState } from "../session/state.ts";
@@ -36,7 +44,7 @@ type Start = { moves?: number; at?: "from" | "wild"; cameFrom?: "other"; buildin
 
 /** Day 1 with the Ambush open, the group's turn not yet walked. */
 const dayOne = (start: Start = {}) => {
-  let state = reachRoll();
+  let state = reachMoves();
   const spot = wildSpot(state);
   const village = "N-egans-end";
   const beside = neighborsOf(playOf(state).content.board, village)[0]?.id;
@@ -45,7 +53,7 @@ const dayOne = (start: Start = {}) => {
   groupOf(state).spaceId = start.at === "wild" ? place.wild : place.from;
   if (start.cameFrom) groupOf(state).cameFrom = place.other;
   applyQuestTestSeed(playOf(state), `~test-quest:${place.wild}=ambush`);
-  state = pressOn(state, "-roll-done");
+  state = endMoves(state);
   const hp = ["hero-a", "hero-b", "hero-c", "hero-d"].map((id) => `${id}=9/9`).join(",");
   state = step(state, { kind: "test-seed", v: 1, markers: `~test-event:none~test-hp:${hp}` });
   const local = turn(state);

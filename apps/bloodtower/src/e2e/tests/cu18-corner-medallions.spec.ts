@@ -450,8 +450,9 @@ const toCitadel = async (
   }
   await act(pad, "skip-opening", "skip");
   await passChapterCard(pad, session.waitClock);
-  await actByAction(pad, "continue");
   await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
+  // The day's moves have had their time on the TV: a group is acting (#1220).
+  await expect(board.locator("[data-waiting]")).toHaveText(/is choosing/, { timeout: 20_000 });
   await actByAction(pad, "enter");
   await expect(deviceMain(pad).locator("section[data-building]")).toBeVisible({
     timeout: 20_000,

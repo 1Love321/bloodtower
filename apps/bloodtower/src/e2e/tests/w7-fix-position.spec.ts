@@ -10,7 +10,7 @@ import {
   setSoundAndKeep,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
-import { act, actByAction, actOn, deviceMain, readStatus } from "./support/device.ts";
+import { act, actOn, deviceMain, readStatus } from "./support/device.ts";
 
 const STORY_ID = "test";
 const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
@@ -69,11 +69,12 @@ const skipTowerToClaim = async (page: Page, joinCode: string) => {
   await expect(deviceMain(page)).toHaveAttribute("data-screen", "claim-heroes");
 };
 
-const takeMoveRoll = async (page: Page) => {
-  const before = await marker(page);
-  await actByAction(page, "continue");
-  await settle(page, before);
-  await expect.poll(async () => (await readStatus(page)).moves).not.toBeNull();
+/** The day's moves show on the TV first; then the first turn starts by itself (#1220). */
+const untilFirstTurn = async (page: Page) => {
+  await expect.poll(async () => (await readStatus(page)).moves, { timeout: 20_000 }).not.toBeNull();
+  await expect(page.locator('button[data-action-id="walk"]').first()).toBeVisible({
+    timeout: 20_000,
+  });
 };
 
 const openTable = async (browser: Browser, testInfo: TestInfo, session: AcceptanceHost) => {
@@ -91,7 +92,7 @@ const openTable = async (browser: Browser, testInfo: TestInfo, session: Acceptan
   await holdHeroesFromTest(device, [...HERO_IDS]);
   await act(device, "continue-claim-heroes", "continue");
   await finishSetup(device);
-  await takeMoveRoll(device);
+  await untilFirstTurn(device);
   return { context, board, device };
 };
 

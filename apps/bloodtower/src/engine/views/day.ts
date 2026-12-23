@@ -62,7 +62,7 @@ export const comingDrop = (input: {
   return dropsThisNight(input.heroes, input.night, input.tuning);
 };
 
-/** One roll row. Terrain is not a modifier the engine has yet, so it is always 0 (no term shown). */
+/** One group's moves for the day. Terrain is not a modifier the engine has yet, so it is always 0 (no term shown). */
 export const rollView = (input: {
   groupId: string;
   name: string;
@@ -89,7 +89,10 @@ export const rollView = (input: {
 const signed = (n: number, word: string): string =>
   n < 0 ? `(−${Math.abs(n)} ${word})` : `(+${n} ${word})`;
 
-/** `<Group name>: <total>` then one term per modifier: virtue, terrain, corruption, split (EV-01). */
+/**
+ * `<Group name>: <total> moves`, then what changed them (EV-01, UI-021): one term per modifier, and
+ * the lowest total when it held the number up (DEC-1000). A split term is only on a day from before #1220.
+ */
 export const rollLine = (roll: DayRollView): string => {
   const terms: string[] = [];
   if (roll.virtue !== 0) terms.push(signed(roll.virtue, "virtue"));
@@ -97,5 +100,13 @@ export const rollLine = (roll: DayRollView): string => {
   if (roll.corruption !== 0) terms.push(signed(roll.corruption, "corruption"));
   if (roll.split) terms.push(signed(roll.split, "split"));
   if (roll.boon) terms.push(signed(roll.boon, "boon"));
-  return [`${roll.name}: ${roll.total}`, ...terms].join(" ");
+  const sum =
+    roll.rolled +
+    roll.virtue +
+    roll.terrain +
+    roll.corruption +
+    (roll.split ?? 0) +
+    (roll.boon ?? 0);
+  if (sum < roll.total) terms.push(`(never below ${roll.total})`);
+  return [`${roll.name}: ${roll.total} ${roll.total === 1 ? "move" : "moves"}`, ...terms].join(" ");
 };

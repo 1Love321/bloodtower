@@ -171,7 +171,6 @@ const startStory = async (pad: Page, clock: Clock) => {
   }
   await act(pad, "skip-opening", "skip");
   await passChapterCard(pad, clock);
-  await actByAction(pad, "continue");
 };
 
 const pair = (testInfo: TestInfo, pairId: string, board: Page, pad: Page) =>

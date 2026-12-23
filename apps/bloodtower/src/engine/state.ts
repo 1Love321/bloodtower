@@ -3,6 +3,7 @@ import { eventRng } from "@dark-tower/rng";
 import type { LoopRuntimeState } from "./loop/runtime.ts";
 import { emptyLoopRuntime } from "./loop/runtime.ts";
 import type { LoopRegistry } from "./loop/types.ts";
+import { dayTuningFrom } from "./loops/day/rules.ts";
 import { testNestedLoopRegistry } from "./loops/testNested.ts";
 
 export const ENGINE_VERSION = "0.0.0-step3";
@@ -86,19 +87,10 @@ export const beginGame = (seed: string, tuning: Tuning): EngineState => {
 
 export const supplyTotal = (state: EngineState): number => requirePlay(state).skullSupply;
 
-/** One move roll. The dice and the floor come from the game's tuning. */
-export const rollMove = (state: EngineState): { state: EngineState; total: number } => {
-  const play = requirePlay(state);
-  const rng = eventRng(state.seed, state.eventSeq);
-  const rolled = rng.roll(play.tuning.day.move_roll.dice);
-  const total = Math.max(play.tuning.day.move_roll.floor, rolled.total);
-  return { state: { ...state, eventSeq: state.eventSeq + 1 }, total };
-};
-
-/** One day: the move roll. Skull supply stays the Begin value. */
+/** One day: the moves the tuning gives before any card (DEC-998). Skull supply stays the Begin value. */
 export const runDay = (state: EngineState): { state: EngineState; move: number } => {
-  const rolled = rollMove(state);
-  return { state: rolled.state, move: rolled.total };
+  const { moveBase, moveFloor } = dayTuningFrom(requirePlay(state).tuning);
+  return { state, move: Math.max(moveFloor, moveBase) };
 };
 
 /**

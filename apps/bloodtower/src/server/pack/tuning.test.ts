@@ -12,7 +12,6 @@ import {
   beginGame,
   continueGame,
   drawStandardEvent,
-  rollMove,
   runDay,
   supplyTotal,
   winQuest,
@@ -53,7 +52,7 @@ const loadTuningDir = (dir: string): TuningLoad => {
   };
 };
 
-/** Fixture copied from DEC-703's rows, with DEC-1008's 22 skulls: setup, day and moves, skulls, battle, heroes, gold, Tomb and Tower. */
+/** Fixture copied from DEC-703's rows, with DEC-1008's 22 skulls and DEC-998's fixed moves: setup, day and moves, skulls, battle, heroes, gold, Tomb and Tower. */
 const DEC_703 = {
   fight_enabled: true,
   game_length_targets: { short: 90, standard: 120 },
@@ -67,8 +66,8 @@ const DEC_703 = {
     skull_supply: 22,
   },
   day: {
-    move_roll: { dice: "2d3", floor: 2 },
-    shifts: { per_helping_virtue: 1, per_corruption: -1, per_split_group: -1 },
+    moves: { base: 3, floor: 2 },
+    shifts: { per_helping_virtue: 1, per_corruption: -1 },
     event_chance: { short: 30, standard: 40 },
     event_weights: { quiet: 30, windfall: 15, hazard: 20, foes: 20, disaster: 5, people: 10 },
     hazard: { hit_points: -2 },
@@ -219,19 +218,19 @@ describe("tuning.yaml", () => {
   it("matches DEC-703", () => {
     const tuning = tuningOf(basePack);
     expect(tuning.skulls.supply).toBe(22);
-    expect(tuning.day.move_roll).toEqual({ dice: "2d3", floor: 2 });
+    expect(tuning.day.moves).toEqual({ base: 3, floor: 2 });
     expect(tuning.day.event_chance).toEqual({ short: 30, standard: 40 });
     expect(tuning.gold.won_quest).toBe(10);
     expect(tuning.gold.sanctuary_cure.gold).toBe(10);
     expect(tuning).toEqual(DEC_703);
   });
 
-  it("reads changed skull supply, move floor, event chance and quest gold", () => {
+  it("reads changed skull supply, moves, event chance and quest gold", () => {
     const { result } = withTuning((text) =>
       text
         .replace("skull_supply: 22", "skull_supply: 30")
         .replace("\n  supply: 22\n", "\n  supply: 30\n")
-        .replace("dice: 2d3\n    floor: 2", "dice: 2d3\n    floor: 3")
+        .replace("base: 3\n    floor: 2", "base: 4\n    floor: 3")
         .replace("standard: 40", "standard: 50")
         .replace("won_quest: 10", "won_quest: 7"),
     );
@@ -241,7 +240,7 @@ describe("tuning.yaml", () => {
     }
     const tuning = result.pack.tuning;
     expect(tuning.skulls.supply).toBe(30);
-    expect(tuning.day.move_roll.floor).toBe(3);
+    expect(tuning.day.moves).toEqual({ base: 4, floor: 3 });
     expect(tuning.day.event_chance.standard).toBe(50);
     expect(tuning.gold.won_quest).toBe(7);
 
@@ -249,17 +248,10 @@ describe("tuning.yaml", () => {
     const started = beginGame(seed, tuning);
     const day = runDay(started);
     expect(supplyTotal(day.state)).toBe(30);
-    expect(day.move).toBeGreaterThanOrEqual(3);
+    expect(day.move).toBe(4);
     const won = winQuest(day.state, 1);
     if (!day.state.play || !won.play) throw new Error("The game has no tuning.");
     expect(won.play.gold - day.state.play.gold).toBe(7);
-
-    let rolling = beginGame(seed, tuning);
-    for (let i = 0; i < 1000; i++) {
-      const rolled = rollMove(rolling);
-      expect(rolled.total).toBeGreaterThanOrEqual(3);
-      rolling = rolled.state;
-    }
 
     let drawing = beginGame(seed, tuning);
     let hits = 0;
@@ -401,17 +393,23 @@ describe("tuning.yaml", () => {
     }
   });
 
-  it("CU/04 EV-06 day.shifts.per_split_group is -1, required, and spelled exactly (PT-06)", () => {
-    const tuning = tuningOf(basePack);
-    expect(tuning.day.shifts.per_split_group).toBe(-1);
-    expect(dayTuningFrom(tuning).perSplitGroup).toBe(-1);
-    for (const edit of [
-      (text: string) => text.replace(/\n {4}per_split_group: -1\n/, "\n"),
-      (text: string) => text.replace("per_split_group: -1", "per_split_groups: -1"),
-    ]) {
-      const run = withTuning(edit);
-      expectLint(run.result, "shifts");
+  it("#1220 a pack from before the fixed moves still loads: its dice and split shift are optional", () => {
+    expect(tuningOf(basePack).day.shifts.per_split_group).toBeUndefined();
+    const old = (text: string) =>
+      text
+        .replace("moves:\n    base: 3\n    floor: 2", "move_roll:\n    dice: 2d3\n    floor: 2")
+        .replace("per_corruption: -1", "per_corruption: -1\n    per_split_group: -1");
+    const { result } = withTuning(old);
+    if (!result.ok || result.kind !== "base-content" || !result.pack.tuning) {
+      throw new Error("The older pack did not load.");
     }
+    const { tuning } = result.pack;
+    expect(tuning.day.move_roll).toEqual({ dice: "2d3", floor: 2 });
+    expect(dayTuningFrom(tuning)).toMatchObject({ moveBase: 3, moveFloor: 2, perSplitGroup: -1 });
+    expect(runDay(beginGame("old-pack", tuning)).move).toBe(3);
+    // A misspelled key is still refused.
+    const typo = withTuning((text) => old(text).replace("per_split_group:", "per_split_groups:"));
+    expectLint(typo.result, "shifts");
   });
 
   it("CU/04 EV-28 the groups card reads AUTO_ADVANCE_MS: no literal 4000, no tuning key", () => {

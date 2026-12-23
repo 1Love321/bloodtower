@@ -912,13 +912,6 @@
       "default": "n-4"
     }
   ],
-  "day": {
-    "move_roll": {
-      "dice": "2d4",
-      "floor": 2,
-      "modifiers": false
-    }
-  },
   "start": {
     "mode": "one-per-kingdom-citadel",
     "assignments": [

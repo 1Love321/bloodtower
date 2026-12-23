@@ -728,11 +728,13 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
   }
 
   if (e.kind === "wait-end") {
-    // The effects wait, or an event's result wait (C3/12), is over (C3/20). A late or repeated end, or one for another wait, changes
+    // The day's moves, the effects wait, or an event's result wait (C3/12), is over (C3/20). A late or repeated end, or one for another wait, changes
     // nothing: an expected race, not an error, so one debug line.
     const dayFrame = state.loops.stack.find((frame) => frame.loopId === "day");
     const local = dayFrame?.local as DayLocal | undefined;
-    const waiting = local?.phase === "effects" || (local?.phase === "event" && !local.waitDone);
+    const waiting =
+      local?.phase === "effects" ||
+      ((local?.phase === "roll" || local?.phase === "event") && !local.waitDone);
     const dayWaits = Boolean(dayFrame && local && waiting && local.wait?.id === e.waitId);
     if (!dayWaits) {
       // A building result's wait (C3/13), a chapter beat's (C3/15), or an outcome beat's (C3/16) ends the same way.

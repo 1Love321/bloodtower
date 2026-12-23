@@ -3,7 +3,7 @@ import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../../protocols/ope
 import type { PressEvent } from "../../events.ts";
 import { project } from "../../views/project.ts";
 import type { GameStatsInput } from "../../views/stats.ts";
-import { openDayWait } from "../day/wait.ts";
+import { openDayWait, openMovesWait } from "../day/wait.ts";
 import { enterWithoutEvents } from "./enterKit.ts";
 import { beginNewGame, rateOpenGame } from "./hub.ts";
 import { TEST_STORY } from "./pack.ts";
@@ -166,9 +166,7 @@ describe("C2/07 a game's stats", () => {
 
   it("shows a skull count as unavailable before the first skull, never zero (EV-02)", () => {
     // Day 1 has begun and no skull has dropped yet.
-    const early = drive(reachPlay(), (state) =>
-      openOffers(state).some((offer) => offer.promptId.includes("roll-done")),
-    );
+    const early = drive(reachPlay(), (state) => openMovesWait(state.loops.stack) !== null);
     const first = step(quit(early.state), press("session-game-1", "open-game"));
     expect(statRows(first)["Skull drops recorded"]).toBe("unavailable");
     expect(statRows(first)["Time played"]).toBe("—");

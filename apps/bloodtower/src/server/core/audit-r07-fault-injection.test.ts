@@ -27,6 +27,7 @@ import { createHostLogger } from "../log/hostLog.ts";
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower, type MockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
+import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
 
 type Track = "connect" | "without";
@@ -45,7 +46,8 @@ afterEach(() => {
 type Faults = { checkpoint: number; gameRecord: number };
 
 /** One table: a temp SQLite file, a store that can be told to fail, and a host boot. */
-const harness = () => {
+/** `holdMoves` leaves the day's moves on the TV: the crash comes before its wait ends. */
+const harness = (holdMoves = false) => {
   const dir = mkdtempSync(join(tmpdir(), "bloodtower-r07-"));
   dirs.push(dir);
   const opened = openDatabase(join(dir, "session.sqlite"));
@@ -81,6 +83,10 @@ const harness = () => {
     holdings: [],
   });
   let count = 0;
+  const endOthersSoon = movesAtOnce((fire) => {
+    const handle = setTimeout(fire, 0);
+    return () => clearTimeout(handle);
+  });
   /** One host process: a fresh session and mock tower on the same database. */
   const boot = async (): Promise<{ session: CoreSession; tower: MockTower }> => {
     count += 1;
@@ -98,10 +104,7 @@ const harness = () => {
       onChange: () => {},
       graceMs: 10,
       // An event's result wait (C3/12) ends on the next tick, so these tests press through it.
-      waitTimer: (fire) => {
-        const handle = setTimeout(fire, 0);
-        return () => clearTimeout(handle);
-      },
+      waitTimer: holdMoves && count === 1 ? () => () => {} : endOthersSoon,
     });
     await session.whenIdle();
     return { session, tower };
@@ -324,60 +327,46 @@ const gameIdOf = (table: Table): string => {
 /** A group's first walk, so a press writes a checkpoint (stepShell writes one per walk). */
 const walk = (table: Table) => press(table, "walk--", "walk");
 
-describe("audit R07 (LC-04): the move roll", () => {
-  it("R07-01 a stop at the roll prompt: Continue keeps the same dice and the same stream", async () => {
+describe("audit R07 (LC-04): the start of the day", () => {
+  it("R07-01 a stop with the moves on the TV: Continue keeps the moves and starts the turn", async () => {
     const control = harness();
     const ctl = await reachPlay(control, "without");
-    await press(ctl, "day-1-roll-done", "continue");
     const expected = snapshot(ctl);
     const expectedDrops = await playDrops(ctl, 2);
 
-    const h = harness();
+    const h = harness(true);
     const first = await reachPlay(h, "without");
-    const before = snapshot(first);
-    // The dice are drawn when the roll prompt opens; the press only takes the roll.
-    expect(before).toEqual(expected);
+    // The moves are set, and nobody has anything to press while the TV shows them.
+    expect(first.open()).toEqual([]);
+    expect(snapshot(first)).toEqual(expected);
     const table = await restart(h, "without");
-    expect(snapshot(table)).toEqual(before);
+    expect(snapshot(table)).toEqual(expected);
+    expect(table.open().some((action) => action.actionId === "end-turn")).toBe(true);
     expect(await playDrops(table, 2)).toEqual(expectedDrops);
   });
 
-  // LC-04, fixed with #874: ending the re-pick pause now clears the day frame's flag too.
-  it("R07-01b a stop at the roll prompt: Continue offers the roll prompt again", async () => {
-    const h = harness();
-    const first = await reachPlay(h, "without");
-    expect(first.open().map((action) => action.promptId)).toEqual(["day-1-roll-done"]);
-    const table = await restart(h, "without");
-    expect(table.open().map((action) => action.promptId)).toEqual(["day-1-roll-done"]);
-  });
-
-  it("R07-02 a stop after the roll: Continue does not roll again or move the stream", async () => {
+  it("R07-02 a stop in the first turn: Continue does not set the moves again or move the stream", async () => {
     const control = harness();
     const ctl = await reachPlay(control, "without");
-    await press(ctl, "day-1-roll-done", "continue");
     const expectedDrops = await playDrops(ctl, 2);
 
     const h = harness();
     const first = await reachPlay(h, "without");
-    await press(first, "day-1-roll-done", "continue");
     const before = snapshot(first);
     const table = await restart(h, "without");
     expect(snapshot(table)).toEqual(before);
-    expect(table.open().some((action) => action.promptId.endsWith("-roll-done"))).toBe(false);
     expect(await playDrops(table, 2)).toEqual(expectedDrops);
   });
 
   it("R07-03 a lost checkpoint write after a logged press: replay gives back the same state", async () => {
     const control = harness();
     const ctl = await reachPlay(control, "without");
-    await press(ctl, "day-1-roll-done", "continue");
     const walked = await walk(ctl);
     const expected = snapshot(ctl);
     const expectedDrops = await playDrops(ctl, 2);
 
     const h = harness();
     const first = await reachPlay(h, "without");
-    await press(first, "day-1-roll-done", "continue");
     const gameId = gameIdOf(first);
     const checkpointsBefore = h.store.lastCheckpoint(gameId)?.afterEventSeq;
     h.faults.checkpoint = 1;
@@ -454,7 +443,6 @@ describe("audit R07 (LC-04, DEC-218): the terminal record", () => {
   it.fails("R07-06 a lost record write on Quit: after a restart the game holds one quit record", async () => {
     const h = harness();
     const first = await reachPlay(h, "without");
-    await press(first, "day-1-roll-done", "continue");
     const gameId = gameIdOf(first);
     h.faults.gameRecord = 1;
     await first.act("menu-quit", "quit-story");
@@ -469,7 +457,6 @@ describe("audit R07 (LC-04, DEC-218): the terminal record", () => {
   it("R07-07 a stop after the Quit record: Continue and a second Quit write no second record", async () => {
     const h = harness();
     const first = await reachPlay(h, "without");
-    await press(first, "day-1-roll-done", "continue");
     const gameId = gameIdOf(first);
     await first.act("menu-quit", "quit-story");
     expect(gameRecords(h, gameId)).toHaveLength(1);
@@ -489,7 +476,6 @@ describe("audit R07 (LC-04): payment and reward (engine calls; no press reaches 
   it("R07-08 a stop after a payment: Continue keeps the debit and pays nothing twice", async () => {
     const h = harness();
     const first = await reachPlay(h, "without");
-    await press(first, "day-1-roll-done", "continue");
     const play = livePlay(first);
     const group = play.groups[0];
     if (!group) throw new Error("No group.");
@@ -514,7 +500,6 @@ describe("audit R07 (LC-04): payment and reward (engine calls; no press reaches 
   it("R07-09 a stop after a reward: Continue keeps the gold and the quest cannot pay twice", async () => {
     const h = harness();
     const first = await reachPlay(h, "without");
-    await press(first, "day-1-roll-done", "continue");
     const play = livePlay(first);
     const group = play.groups[0];
     if (!group) throw new Error("No group.");

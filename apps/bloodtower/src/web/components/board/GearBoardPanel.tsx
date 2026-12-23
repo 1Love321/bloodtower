@@ -137,7 +137,7 @@ export function GearBoardPanel({ gear }: { gear: GearView }) {
         </ul>
       ) : null}
       {gear.panel === "split" ? (
-        // The queue in pick order (Q4.2); it applies at the next day start, before the roll.
+        // The queue in pick order (Q4.2); it applies at the next day start, before the moves are set.
         <ol data-regroup-queue="">
           {(gear.regroup?.queue ?? []).map((row) => (
             <li key={`${row.kind}-${row.heroId}`} data-queued={row.kind} data-hero={row.heroId}>

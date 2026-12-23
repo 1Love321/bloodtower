@@ -7,7 +7,7 @@ import {
   enterWithoutTowerKeepSound,
   enterWithTowerKeepSound,
   installSessionSocketHook,
-  playToDayRoll,
+  playToDayOne,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
 import { actOn, deviceMain, holdsFor, readStatus, untilScreen } from "./support/device.ts";
@@ -498,8 +498,8 @@ test("connect track: Pick story opens on the volume step on each iPad, no unlock
     await expect(board.page.getByText(VOLUME_LINE)).toHaveCount(0);
     expect(await bodyLabels(padB.page)).toEqual(VOLUME_ROWS);
 
-    // EV-03: the next move-roll cue (sound #1) goes to the tower at the kept volume, 2.
-    await playToDayRoll(padA.page);
+    // EV-03: the start-of-day cue (sound #1) goes to the tower at the kept volume, 2.
+    await playToDayOne(padA.page);
     await expect
       .poll(() => soundCommands(session.tower).map((row) => `${row.soundIndex}@${row.volume}`))
       .toEqual(["58@1", "58@2", "1@2"]);
@@ -576,7 +576,7 @@ test("the gear Volume item in a game: greyed with the reason without the tower, 
     const pad = await openPad(browser, without.baseURL, without.host.joinCode, countSentFrames);
     contexts.push(pad.context);
     await enterWithoutTowerKeepSound(pad.page);
-    await playToDayRoll(pad.page);
+    await playToDayOne(pad.page);
     await pad.page.locator('[data-action="menu"]').click();
     const menu = pad.page.locator("[data-menu]");
     const item = menu.locator('[data-gear-item="volume"]');
@@ -611,7 +611,7 @@ test("the gear Volume item in a game: greyed with the reason without the tower, 
     await enterWithTowerKeepSound(pad.page);
     await press(pad.page, "volume-1");
     await press(pad.page, "volume-keep");
-    await playToDayRoll(pad.page);
+    await playToDayOne(pad.page);
     await pad.page.locator('[data-action="menu"]').click();
     const item = pad.page.locator('[data-menu] [data-gear-item="volume"]');
     await expect(item).toBeEnabled();
@@ -649,7 +649,7 @@ test("nothing physical without a press: join, Pick story, reload each iPad, rest
     await press(padA.page, "volume-1");
     await expect.poll(() => soundCommands(session.tower).length).toBe(1);
     await press(padA.page, "volume-keep");
-    await playToDayRoll(padA.page);
+    await playToDayOne(padA.page);
     await padA.context.close();
     await padB.context.close();
 
@@ -737,7 +737,7 @@ test("connect track: a volume plays Dungeon Complete on the tower only on its pr
   }
 });
 
-test("connect track: the kept volume is the one the move-roll cue sends (EV-13)", async ({
+test("connect track: the kept volume is the one the start-of-day cue sends (EV-13)", async ({
   browser,
 }, testInfo) => {
   test.setTimeout(120_000);
@@ -752,7 +752,7 @@ test("connect track: the kept volume is the one the move-roll cue sends (EV-13)"
     await press(pad.page, "volume-1");
     await expect.poll(() => soundCommands(session.tower).length).toBe(1);
     await press(pad.page, "volume-keep");
-    await playToDayRoll(pad.page);
+    await playToDayOne(pad.page);
     await expect
       .poll(() => soundCommands(session.tower).map((row) => `${row.soundIndex}@${row.volume}`))
       .toEqual(["58@1", "1@1"]);

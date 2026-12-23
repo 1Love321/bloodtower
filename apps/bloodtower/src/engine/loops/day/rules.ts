@@ -15,12 +15,14 @@ export const CORRUPTION_LOSS_LIMIT = 3;
  * test copy can set the key and the check reads it.
  */
 export type DayTuning = {
-  moveDice: string;
+  /** A group's moves a day before its cards change them (DEC-998), and the fewest it can have. */
+  moveBase: number;
   moveFloor: number;
   perVirtue: number;
   perCorruption: number;
-  /** Each group's shift while the party is split, a group of one included (PT-06, DEC-918). */
-  perSplitGroup: number;
+  /** From before #1220, and read only to replay a day logged then: the dice and the split shift. */
+  moveDice?: string;
+  perSplitGroup?: number;
   supply: number;
   dropOneOrTwo: number;
   dropThreeOrFourEach: number;
@@ -37,11 +39,10 @@ export type DayTuning = {
 };
 
 const BASE_DAY_TUNING: DayTuning = {
-  moveDice: "2d3",
+  moveBase: 3,
   moveFloor: 2,
   perVirtue: 1,
   perCorruption: -1,
-  perSplitGroup: -1,
   supply: 22,
   dropOneOrTwo: 1,
   dropThreeOrFourEach: 1,
@@ -64,7 +65,8 @@ const whole = (value: unknown, fallback: number): number =>
 export const dayTuningFrom = (source?: unknown): DayTuning => {
   const root = isRecord(source) ? source : {};
   const day = isRecord(root.day) ? root.day : {};
-  const move = isRecord(day.move_roll) ? day.move_roll : {};
+  const moves = isRecord(day.moves) ? day.moves : {};
+  const rolled = isRecord(day.move_roll) ? day.move_roll : {};
   const shifts = isRecord(day.shifts) ? day.shifts : {};
   const skulls = isRecord(root.skulls) ? root.skulls : {};
   const drops = isRecord(skulls.drops_a_night) ? skulls.drops_a_night : {};
@@ -74,11 +76,14 @@ export const dayTuningFrom = (source?: unknown): DayTuning => {
   const battle = isRecord(root.battle) ? root.battle : {};
   const base = BASE_DAY_TUNING;
   return {
-    moveDice: typeof move.dice === "string" ? move.dice : base.moveDice,
-    moveFloor: whole(move.floor, base.moveFloor),
+    moveBase: whole(moves.base, base.moveBase),
+    moveFloor: whole(moves.floor, whole(rolled.floor, base.moveFloor)),
+    ...(typeof rolled.dice === "string" ? { moveDice: rolled.dice } : {}),
+    ...(typeof shifts.per_split_group === "number"
+      ? { perSplitGroup: shifts.per_split_group }
+      : {}),
     perVirtue: whole(shifts.per_helping_virtue, base.perVirtue),
     perCorruption: whole(shifts.per_corruption, base.perCorruption),
-    perSplitGroup: whole(shifts.per_split_group, base.perSplitGroup),
     supply: whole(skulls.supply, base.supply),
     dropOneOrTwo: whole(drops.heroes_1_to_2, base.dropOneOrTwo),
     dropThreeOrFourEach: whole(many.each_night, base.dropThreeOrFourEach),

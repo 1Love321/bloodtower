@@ -15,6 +15,7 @@ import { stepClock } from "../timing/clock.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
 import { loadStoryCatalog } from "./loadStories.ts";
+import { movesAtOnce } from "./movesKit.ts";
 import { createCoreSession } from "./session.ts";
 
 const cleanups: Array<() => void> = [];
@@ -62,6 +63,7 @@ describe("test -> ruined-keep pack-id alias (#957)", () => {
       log,
       onChange: () => {},
       graceMs: 1,
+      waitTimer: movesAtOnce(),
     });
     await first.whenIdle();
     const joined = first.join({ joinCode: "000000", formFactor: "ipad" });
@@ -122,6 +124,7 @@ describe("test -> ruined-keep pack-id alias (#957)", () => {
       log,
       onChange: () => {},
       graceMs: 1,
+      waitTimer: movesAtOnce(),
     });
     await second.whenIdle();
     second.rememberAutosave({ gameId: autosave.gameId, packId: autosave.packId, day: 1 });

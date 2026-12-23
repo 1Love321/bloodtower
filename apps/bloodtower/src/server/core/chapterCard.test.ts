@@ -16,6 +16,7 @@ import { stepClock } from "../timing/clock.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
 import { loadStoryCatalog } from "./loadStories.ts";
+import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
 
 /*
@@ -115,7 +116,7 @@ const realGame = async (seed: string, options: { tower?: boolean } = {}): Promis
       log,
       onChange: () => {},
       graceMs: 10,
-      waitTimer: clock.set,
+      waitTimer: movesAtOnce(clock.set),
     });
     await session.whenIdle();
     const joined = session.join({ joinCode: "000000", formFactor: "ipad" });
@@ -468,7 +469,7 @@ describe("C3/15 Set the table after the next chapter's card (PT-21)", () => {
     const reveal = beat(game);
     expect(reveal?.stage).toBe("reveal");
     expect(reveal?.seal?.boon).toBe(
-      "Its glyph lends you strength: the long road gives a little: your next roll gets +1 move.",
+      "Its glyph lends you strength: the long road gives a little: +1 move on the next day.",
     );
     expect(pressable(game)).toEqual([]);
     // The seal's line is packed, so the Reveal holds for it and not for the clock (C4/13 EV-10).

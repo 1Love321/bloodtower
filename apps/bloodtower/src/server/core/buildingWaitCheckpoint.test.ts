@@ -17,6 +17,7 @@ import { stepClock } from "../timing/clock.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
 import { loadStoryCatalog } from "./loadStories.ts";
+import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
 import { parseShellCheckpoint } from "./shellCheckpoint.ts";
 
@@ -110,7 +111,7 @@ const realGame = async (seed: string, options: { tower?: boolean } = {}): Promis
       log,
       onChange: () => {},
       graceMs: 10,
-      waitTimer: clock.set,
+      waitTimer: movesAtOnce(clock.set),
     });
     await session.whenIdle();
     const joined = session.join({ joinCode: "000000", formFactor: "ipad" });

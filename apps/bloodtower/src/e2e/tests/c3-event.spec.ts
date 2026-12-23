@@ -17,7 +17,7 @@ import {
   startAcceptanceHost,
 } from "./support/acceptance.ts";
 import { capturePair } from "./support/capturePair.ts";
-import { act, actByAction, deviceMain, holdsFor } from "./support/device.ts";
+import { act, deviceMain, holdsFor } from "./support/device.ts";
 
 /**
  * C3/12 PR 2 (UI-041): the event scene on the board and the iPad, through the real host. A group
@@ -169,8 +169,9 @@ const startGame = async (
   }
   await act(pad, "skip-opening", "skip");
   await passChapterCard(pad, session.waitClock);
-  await actByAction(pad, "continue");
   await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
+  // The day's moves have had their time on the TV: a group is acting (#1220).
+  await expect(board.locator("[data-waiting]")).toHaveText(/is choosing/, { timeout: 20_000 });
   return { session, context, pad, board, pad2, context2 };
 };
 

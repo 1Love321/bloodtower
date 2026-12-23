@@ -3,32 +3,18 @@
 import type { BoardView } from "bloodtower-protocols";
 import { useEffect, useState } from "react";
 import { CORRUPTION_LOSS_LIMIT } from "../../../engine/loops/day/rules.ts";
+import { rollLine } from "../../../engine/views/day.ts";
 import { DialogFrame } from "./DialogFrame";
 
 type Table = NonNullable<BoardView["table"]>;
-type Roll = NonNullable<Table["rolls"]>[number];
 type GroupsCard = NonNullable<Table["groupsCard"]>;
 
 const GROUPS_CARD_COPY = "Where should you meet before nightfall?";
 
-const signed = (n: number, word: string) =>
-  n < 0 ? `(−${Math.abs(n)} ${word})` : `(+${n} ${word})`;
-
-/** `<Group>: <total>` then one term per modifier: virtue, terrain, corruption (UI-021). */
-export function rollText(roll: Roll): string {
-  const terms: string[] = [];
-  if (roll.virtue !== 0) terms.push(signed(roll.virtue, "virtue"));
-  if (roll.terrain !== 0) terms.push(signed(roll.terrain, "terrain"));
-  if (roll.corruption !== 0) terms.push(signed(roll.corruption, "corruption"));
-  if (roll.split) terms.push(signed(roll.split, "split"));
-  if (roll.boon) terms.push(signed(roll.boon, "boon"));
-  return [`${roll.name}: ${roll.total}`, ...terms].join(" ");
-}
-
 /**
  * The groups card (PT-18, CU/04 mockup `#day-start`): "Day N" and one line per group with its
  * heroes. No button. It leaves by itself after `holdMs`, the engine's `AUTO_ADVANCE_MS` (Q4.4),
- * and the roll panel follows. Shown once per day: the timer is keyed on the card's day.
+ * and the day's moves follow. Shown once per day: the timer is keyed on the card's day.
  */
 function useGroupsCard(card: GroupsCard | null | undefined): GroupsCard | null {
   const [doneDay, setDoneDay] = useState<number | null>(null);
@@ -180,7 +166,7 @@ export function ThreatBar({ table }: { table: Table }) {
   );
 }
 
-/** Groups card, roll, skull and effects panels. One at a time, chosen by `table.phase`. */
+/** Groups card, the day's moves, skull and effects panels. One at a time, chosen by `table.phase`. */
 export function DayPanel({ table }: { table: Table }) {
   const phase = table.phase ?? null;
   const card = useGroupsCard(phase === "roll" ? table.groupsCard : null);
@@ -194,7 +180,7 @@ export function DayPanel({ table }: { table: Table }) {
         <ul data-rolls="">
           {(table.rolls ?? []).map((roll) => (
             <li key={roll.groupId} data-roll={roll.groupId} data-total={roll.total}>
-              {rollText(roll)}
+              {rollLine(roll)}
             </li>
           ))}
         </ul>

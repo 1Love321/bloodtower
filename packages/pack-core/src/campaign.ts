@@ -92,6 +92,7 @@ export const playersSchema = z
     }
   });
 
+/** From before #1220, when a story named the dice. Still accepted, and read by nothing. */
 export const moveRollSchema = z.strictObject({
   dice: z.literal("2d4"),
   floor: z.number().int().min(1).max(8),

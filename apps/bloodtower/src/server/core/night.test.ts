@@ -14,6 +14,7 @@ import { createHostLogger } from "../log/hostLog.ts";
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
+import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
 import { lastNightEnded } from "./shellContinue.ts";
 
@@ -63,6 +64,7 @@ const table = () => {
       log,
       onChange: () => {},
       graceMs: 10,
+      waitTimer: movesAtOnce(),
     });
     await session.whenIdle();
     // As the host does on every start.
@@ -117,7 +119,6 @@ const nightOne = async (session: CoreSession) => {
   await enter(seat);
   await toDayOne(session, seat);
   await seat.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
-  await seat.pressOpen((id) => id.endsWith("-roll-done"));
   const walk = session.state().offered.find((row) => row.open && row.actionId === "walk");
   if (!walk) throw new Error("no walk offered");
   await seat.act(walk.promptId, "walk");
@@ -224,7 +225,7 @@ describe("the end of a night (#1195)", () => {
       const day = second.session.state();
       expect(day.play?.dayNumber).toBe(1);
       expect(day.play?.groups.flatMap((group) => group.heroIds)).toEqual(HEROES);
-      expect(day.offered.some((row) => row.open && row.promptId.endsWith("-roll-done"))).toBe(true);
+      expect(day.offered.some((row) => row.open && row.actionId === "walk")).toBe(true);
     }
   });
 });

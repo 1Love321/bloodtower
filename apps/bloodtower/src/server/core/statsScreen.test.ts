@@ -22,6 +22,7 @@ import { createHostLogger } from "../log/hostLog.ts";
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
+import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
 
 /**
@@ -99,10 +100,10 @@ const harness = () => {
       log,
       onChange: () => {},
       graceMs: 10,
-      waitTimer: (fire) => {
+      waitTimer: movesAtOnce((fire) => {
         const handle = setTimeout(fire, 0);
         return () => clearTimeout(handle);
-      },
+      }),
     });
     await session.whenIdle();
     return session;

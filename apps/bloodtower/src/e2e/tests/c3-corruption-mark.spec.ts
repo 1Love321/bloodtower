@@ -14,7 +14,7 @@ import {
   startAcceptanceHost,
   waitForBoardAnimationsSettled,
 } from "./support/acceptance.ts";
-import { act, actByAction, deviceMain, holdsFor } from "./support/device.ts";
+import { act, deviceMain, holdsFor } from "./support/device.ts";
 
 /**
  * CU/10 (PT-17): the corruption mark on the edge band. The counts come from the test-only seed
@@ -105,9 +105,9 @@ const startGame = async (
   return { session, context, pad, board };
 };
 
-/** The band at mid-turn: past the roll panel, the days-left line is showing. */
+/** The band at mid-turn: past the day's moves, the days-left line is showing. */
 const toMidTurn = async (pad: Page, board: Page) => {
-  await actByAction(pad, "continue");
+  await expect(pad.locator('button[data-action-id="end-turn"]')).toBeVisible({ timeout: 20_000 });
   await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
 };
 

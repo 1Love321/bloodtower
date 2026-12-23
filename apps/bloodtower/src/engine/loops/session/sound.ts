@@ -3,7 +3,7 @@ import type { DeviceSound, ShellState } from "./state.ts";
 
 /** Dungeon Complete (#58): the one sound the volume step plays (SCR-006, SND-058). */
 export const VOLUME_TEST_SOUND = 58;
-/** The volume a move-roll cue uses until an iPad keeps one (GAP-HW-003). */
+/** The volume the start-of-day cue uses until an iPad keeps one (GAP-HW-003). */
 export const DEFAULT_TOWER_VOLUME = 2;
 
 export const VOLUME_KEEP_PROMPT = "volume-keep";

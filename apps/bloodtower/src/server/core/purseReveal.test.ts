@@ -13,6 +13,7 @@ import { createHostLogger } from "../log/hostLog.ts";
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
+import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
 
 // #1185: the purse is drawn on the press; the host then keeps the iPads' way on closed until the TV has
@@ -76,6 +77,7 @@ const boot = async (options: { tower?: boolean; lights?: () => Promise<never> } 
         changes.count += 1;
       },
       graceMs: 10,
+      waitTimer: movesAtOnce(),
       purseRevealMs: PURSE_REVEAL_MS,
     });
   const session = make();

@@ -9,6 +9,8 @@ import type { PressEvent } from "../../events.ts";
 import { project } from "../../views/project.ts";
 import { configureChapters } from "../chapter/chapters.ts";
 import { ensureClock, setHeroSheet } from "../day/clock.ts";
+import { openMovesWait } from "../day/wait.ts";
+import { endMoves } from "../event/fightKit.ts";
 import type { GroupTurnLocal } from "../group-turn/loop.ts";
 import { configureQuests } from "../quest/store.ts";
 import { enterConnectEvents, enterWithoutEvents } from "./enterKit.ts";
@@ -154,7 +156,8 @@ describe("game setup forward and back", () => {
       state = runPresses(state, [openingEnds(momentId)]);
     }
     expect(state.openingIndex).toBe(OPENING_MOMENTS.length);
-    expect(state.offered.some((offer) => offer.promptId.includes("roll-done"))).toBe(true);
+    // The day's moves are on the TV, and nobody has to press for them (DEC-108).
+    expect(openMovesWait(state.loops.stack)?.id).toBe("moves-day-1");
     expect(state.offered.some((offer) => offer.actionId === "walk")).toBe(false);
     expect(state.play?.groups.every((group) => group.heroIds.length === 1)).toBe(true);
   });
@@ -922,8 +925,7 @@ describe("the opening plays by itself (#1186)", () => {
     const day = stepShell(throughOpening(1), skip).state;
     expect(day.openingIndex).toBe(OPENING_MOMENTS.length);
     expect(day.play?.dayNumber).toBe(1);
-    const rolls = day.offered.filter((offer) => offer.promptId.includes("roll-done"));
-    expect(rolls).toHaveLength(1);
+    expect(openMovesWait(day.loops.stack)?.id).toBe("moves-day-1");
     const again = stepShell(day, press("ipad-1", OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION)).state;
     const late = stepShell(again, openingEnds("grey-stair.02")).state;
     expect(late.play?.dayNumber).toBe(1);
@@ -1102,9 +1104,7 @@ describe("place stills", () => {
     let state = playWithoutTower();
     expect(state.towerLinked).toBe(false);
     expect(state.pause).toBeNull();
-    const roll = state.offered.find((offer) => offer.promptId.includes("roll-done"));
-    expect(roll?.open).toBe(true);
-    state = stepShell(state, press("ipad-0", roll?.promptId ?? "", "continue")).state;
+    state = endMoves(state);
     const enter = state.offered.find((offer) => offer.actionId === "enter" && offer.open);
     expect(enter).toBeTruthy();
     expect(state.offered.some((offer) => offer.actionId === "walk" && offer.open)).toBe(true);
@@ -1141,9 +1141,7 @@ describe("place stills", () => {
 
   it("drops the waiting line when the move choice closes and nobody is choosing", () => {
     let state = playWithoutTower();
-    const roll = state.offered.find((offer) => offer.promptId.includes("roll-done"));
-    expect(roll?.open).toBe(true);
-    state = stepShell(state, press("ipad-0", roll?.promptId ?? "", "continue")).state;
+    state = endMoves(state);
     expect(projectShellView(state).table?.waitingFor).toMatch(/is choosing/);
     const quiet = {
       ...state,
@@ -1554,7 +1552,7 @@ describe("BoardView table live ledger (#1054)", () => {
     });
     quests.done.push("herald");
 
-    // Before roll-done: phase is "roll".
+    // The day's moves are still on the TV: phase is "roll".
     const rollBoard = project(projectShellView(state), { kind: "board" });
     expect(rollBoard.table?.phase).toBe("roll");
     expect(rollBoard.table?.chapterTitle).toBe("Chapter 1: The Roads");
@@ -1564,8 +1562,7 @@ describe("BoardView table live ledger (#1054)", () => {
     expect(rollBoard.table?.purse).toBe(35);
 
     // Advance to turn phase.
-    const roll = state.offered.find((offer) => offer.promptId.includes("roll-done"));
-    state = stepShell(state, press("ipad-0", roll?.promptId ?? "", "continue")).state;
+    state = endMoves(state);
     const turnBoard = project(projectShellView(state), { kind: "board" });
     expect(turnBoard.table?.phase).toBe("turn");
     expect(turnBoard.table?.purse).toBe(35);

@@ -104,7 +104,7 @@ const toVote = (pads: string[]): ShellState => {
     state = press(state, `continue-setup-${setup.id}`);
   }
   state = press(state, OPENING_SKIP_PROMPT);
-  state = endWaits(press(endWaits(state), "day-1-roll-done"));
+  state = endWaits(state);
   state = press(press(press(state, "--enter"), "--open"), "--fight");
   state = press(state, "--fight");
   for (const [at, heroId] of heroes.entries()) {

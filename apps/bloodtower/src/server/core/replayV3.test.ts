@@ -5,16 +5,15 @@ import { describe, expect, it } from "vitest";
 import type { ShellEffect } from "../../engine/loops/session/effects.ts";
 import type { ShellEvent } from "../../engine/loops/session/events.ts";
 import { initialShellState, type ShellState } from "../../engine/loops/session/state.ts";
-import { stepShell } from "../../engine/loops/session/stepShell.ts";
 import { FIXTURE_PACKS_DIR } from "../pack/fixture.ts";
 import { loadStoryCatalog } from "./loadStories.ts";
-import { openingPressAsWait } from "./shellContinue.ts";
+import { stepLoggedEvent } from "./shellContinue.ts";
 
 /*
  * #952/#954: the v2 reference replay of The Ruined Keep (recorded before pack-v2 was removed)
  * replayed against the compiled pack-v3 fixture. The play state at every checkpoint matches the
  * v2 one, leaving out only what pack-v3 adds (random placements, named bosses, first visits), and
- * the replay is deterministic, beats included.
+ * the replay is deterministic, beats included. An engine that rolled the day's moves wrote it (#1220).
  */
 
 type Reference = {
@@ -48,7 +47,7 @@ const replay = () => {
   const beats: string[] = [];
   const checkpoints: { afterEvent: number; digest: string }[] = [];
   reference.events.forEach((event, index) => {
-    const result = stepShell(state, openingPressAsWait(event));
+    const result = stepLoggedEvent(state, event, "0.0.0-c3-08");
     state = result.state;
     for (const effect of result.effects as ShellEffect[]) {
       if (effect.kind === "beat")

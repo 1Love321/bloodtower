@@ -13,6 +13,7 @@ import { PROVING_GROUNDS_PLAY } from "../session/playContent.ts";
 import { initialShellState, type ShellState } from "../session/state.ts";
 import { stepShell } from "../session/stepShell.ts";
 import { projectShellView } from "../session/view.ts";
+import { endMoves } from "./fightKit.ts";
 import {
   chooseOption,
   commitLedger,
@@ -212,9 +213,7 @@ const reachPlay = (): ShellState => {
 describe("D5 EV-08 (panel): the event panel's purse is the pool", () => {
   it("hero-a 2, hero-b 10, the others 0: the panel reads 12 whichever group acts", () => {
     let state = reachPlay();
-    const roll = state.offered.find((offer) => offer.open && offer.promptId.endsWith("-roll-done"));
-    if (!roll) throw new Error("No move roll to take.");
-    state = step(state, press(roll.promptId, roll.actionId));
+    state = endMoves(state);
     const play = state.play;
     if (!play) throw new Error("No play state.");
     const skulls = play.content.board.spaces

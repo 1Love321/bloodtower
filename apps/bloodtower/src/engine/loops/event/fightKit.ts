@@ -5,7 +5,7 @@ import type { PressEvent } from "../../events.ts";
 import { tuningRoot } from "../battle/fixtures.ts";
 import { TEST_SEAT_TOGETHER } from "../chapter/playState.ts";
 import { ensureClock, heroSheet } from "../day/clock.ts";
-import { openDayWait } from "../day/wait.ts";
+import { openDayWait, openMovesWait } from "../day/wait.ts";
 import { applyQuestTestSeed } from "../quest/testSeed.ts";
 import { enterWithoutEvents } from "../session/enterKit.ts";
 import type { ShellEvent } from "../session/events.ts";
@@ -74,8 +74,8 @@ export const reachOpening = (tuning?: unknown): ShellState => {
 export const skipOpening = (state: ShellState): ShellState =>
   step(state, press(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION));
 
-/** Four heroes in one group, day 1's move roll still to take, Fight on. */
-export const reachRoll = (): ShellState => {
+/** Four heroes in one group, day 1's moves on the TV, Fight on. */
+export const reachMoves = (): ShellState => {
   const state = skipOpening(reachOpening());
   if (!state.play) throw new Error("No play state.");
   state.play.content = {
@@ -104,14 +104,19 @@ export const pressOn = (state: ShellState, suffix: string, heroId = "hero-a"): S
 const seeded = (state: ShellState, markers: string): ShellState =>
   step(state, { kind: "test-seed", v: 1, markers });
 
-const pressRoll = (state: ShellState): ShellState => pressOn(state, "-roll-done");
+/** The TV has shown the day's moves: the first group's turn starts. */
+export const endMoves = (state: ShellState): ShellState => {
+  const wait = openMovesWait(state.loops.stack);
+  if (!wait) throw new Error("The day's moves are not on the TV.");
+  return step(state, { kind: "wait-end", v: 1, waitId: wait.id, cause: "timeout" });
+};
 
 const everyHero = (marker: string, value: string) =>
   `${marker}${HEROES.map((id) => `${id}=${value}`).join(",")}`;
 
 /** The first group ends its turn into the forced event. */
 export const reachEvent = (type: "foes" | "disaster", markers = ""): ShellState => {
-  let state = pressRoll(reachRoll());
+  let state = endMoves(reachMoves());
   const skulls = state.play?.content.board.spaces
     .filter((space) => space.building)
     .map((space) => `${space.id}=1`)
@@ -123,13 +128,13 @@ export const reachEvent = (type: "foes" | "disaster", markers = ""): ShellState 
 
 /** The group stands on the village, enters it and picks Quest: `quest` is open there. */
 export const reachQuest = (quest: string, markers = ""): ShellState => {
-  let state = reachRoll();
+  let state = reachMoves();
   const play = state.play;
   const group = play?.groups[0];
   if (!play || !group) throw new Error("No group.");
   group.spaceId = VILLAGE;
   applyQuestTestSeed(play, `~test-quest:${VILLAGE}=${quest}`);
-  state = pressRoll(state);
+  state = endMoves(state);
   state = seeded(state, `~test-event:none${everyHero("~test-hp:", "9/9")}${markers}`);
   state = pressOn(state, `enter--hero-a--${VILLAGE}`);
   return pickQuestRow(state);

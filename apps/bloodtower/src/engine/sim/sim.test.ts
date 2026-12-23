@@ -1,16 +1,18 @@
 import { createRng } from "@dark-tower/rng";
 import { describe, expect, it } from "vitest";
-import { initPlayState, rollGroupMoves } from "../loops/chapter/playState.ts";
+import { initPlayState } from "../loops/chapter/playState.ts";
 import { PROVING_GROUNDS_PLAY } from "../loops/session/playContent.ts";
 import { formatSimReport } from "./report.ts";
 import { simulateBatch, simulateGame } from "./runner.ts";
 
 describe("Proving Grounds day slice", () => {
-  it("rolls 2d4 with floor 2", () => {
-    const play = initPlayState("roll-test", PROVING_GROUNDS_PLAY);
-    const moves = rollGroupMoves("roll-test", play, { dice: "2d4", floor: 2 });
-    expect(moves).toBeGreaterThanOrEqual(2);
-    expect(moves).toBeLessThanOrEqual(8);
+  it("gives every group 3 moves on every day, and rolls nothing for them (#1220)", () => {
+    const game = simulateGame("moves-test", 3, createRng("moves-test"));
+    expect(game.days.length).toBeGreaterThanOrEqual(1);
+    for (const day of game.days) {
+      expect(Object.values(day.moves).length).toBeGreaterThan(0);
+      for (const moves of Object.values(day.moves)) expect(moves).toBe(3);
+    }
   });
 
   it("starts one hero per kingdom at its citadel", () => {

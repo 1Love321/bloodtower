@@ -147,9 +147,9 @@ const startGame = async (
   }
   await act(pad, "skip-opening", "skip");
   await passChapterCard(pad, session.waitClock);
-  // Past the roll panel: a hero's group is acting.
-  await actByAction(pad, "continue");
   await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
+  // The day's moves have had their time on the TV: a group is acting (#1220).
+  await expect(board.locator("[data-waiting]")).toHaveText(/is choosing/, { timeout: 20_000 });
   return { session, context, pad, board, pad2, context2 };
 };
 
@@ -295,8 +295,7 @@ test.describe("C3/13 the building menu: engine and wire", { tag: "@ipad-only" },
     browser,
   }, testInfo) => {
     test.setTimeout(300_000);
-    // The seed `c3-bld-m5` rolls 3 moves on the first day (2d3, checked against the engine's RNG).
-    // F1/03 moved the village to Duwani; the roll reads the whole seed, so `m1` (3 before) became `m5`.
+    // A day has 3 moves (DEC-998).
     const { session, context, pad, board } = await startGame(browser, testInfo, {
       seed: `c3-bld-m5~test-event:none~test-at:${VILLAGE}~test-hp:hero-a=4/12`,
     });

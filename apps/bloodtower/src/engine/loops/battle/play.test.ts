@@ -11,6 +11,7 @@ import { configureChapters } from "../chapter/chapters.ts";
 import { type PlayState, TEST_SEAT_TOGETHER } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, setHeroSheet } from "../day/clock.ts";
 import { openDayWait } from "../day/wait.ts";
+import { endMoves } from "../event/fightKit.ts";
 import { enterWithoutEvents } from "../session/enterKit.ts";
 import type { ShellEvent } from "../session/events.ts";
 import { endStats } from "../session/hub.ts";
@@ -105,7 +106,7 @@ const packTuning = (silentSeatSeconds = 30) => ({
   fight_enabled: true,
 });
 
-/** Rolls the day, seeds the markers, ends the first group's turn and presses Fight at the event. */
+/** Starts the day, seeds the markers, ends the first group's turn and presses Fight at the event. */
 const toBattle = (markers = "", tuning: unknown = packTuning()): ShellState =>
   fightAtEvent(atEvent(markers, tuning)).state;
 
@@ -121,9 +122,7 @@ const atEvent = (markers = "", tuning: unknown = packTuning(), together = true):
   let state = reachPlay(together);
   if (!state.play) throw new Error("No play state.");
   state.play.content = { ...state.play.content, tuning };
-  const roll = open(state).find((offer) => offer.promptId.endsWith("-roll-done"));
-  if (!roll) throw new Error("No move roll to take.");
-  state = step(state, press(roll.promptId, roll.actionId));
+  state = endMoves(state);
   const play = state.play;
   if (!play) throw new Error("No play state.");
   const skulls = play.content.board.spaces

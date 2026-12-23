@@ -14,6 +14,7 @@ import { createHostLogger, type LogEntry } from "../log/hostLog.ts";
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
+import { movesAtOnce } from "./movesKit.ts";
 import { createCoreSession } from "./session.ts";
 
 const dirs: string[] = [];
@@ -56,6 +57,7 @@ describe("CU/03 EV-15 a skull with nowhere to land is a logged error", () => {
       log,
       onChange: () => {},
       graceMs: 10,
+      waitTimer: movesAtOnce(),
     });
     await session.whenIdle();
     const joined = session.join({ joinCode: "000000", formFactor: "ipad" });

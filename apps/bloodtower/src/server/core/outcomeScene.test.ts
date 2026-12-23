@@ -21,6 +21,7 @@ import { stepClock } from "../timing/clock.ts";
 import { createMockTower, type MockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
 import { loadStoryCatalog } from "./loadStories.ts";
+import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
 
 /*
@@ -147,7 +148,7 @@ const realGame = async (
       log,
       onChange: () => {},
       graceMs: 10,
-      waitTimer: clock.set,
+      waitTimer: movesAtOnce(clock.set),
     });
     await session.whenIdle();
     const joined = session.join({ joinCode: "000000", formFactor: "ipad" });
@@ -319,7 +320,6 @@ describe("C3/16 outcome scene (win or loss)", () => {
     const game = await realGame(
       `${SEED}~test-at:N-dayside~test-quest:N-dayside=curse~test-named:hero-a=feral+lost`,
     );
-    await game.act("day-1-roll-done", "continue");
     await game.act("enter--hero-a--N-dayside", "enter");
     const questOpt = pressable(game).find((a) => a.promptId.endsWith("--pick--quest"));
     if (!questOpt) throw new Error("Expected quest option.");
@@ -363,7 +363,6 @@ describe("C3/16 outcome scene (win or loss)", () => {
       .find((row) => row !== null);
     if (!found) throw new Error("No seed has the Pit off the Barrow's entrance.");
     const game = await realGame(found.seed, { tower: true });
-    await game.act("day-1-roll-done", "continue");
     await game.act(`enter--hero-a--${barrow}`, "enter");
     const press = async (suffix: string) => {
       const offer = pressable(game).find((a) => a.promptId.endsWith(suffix));
@@ -663,7 +662,6 @@ describe("C3/16 outcome scene (win or loss)", () => {
         tower: true,
         hints: "on",
       });
-      await skullsGame.act("day-1-roll-done", "continue");
       await skullsGame.act("end-turn--hero-a", "end-turn");
       expect(skullsGame.session.state().hint).toBe("hint.first-skull-drop");
       await endActiveHint(skullsGame);
@@ -704,7 +702,6 @@ describe("C3/16 outcome scene (win or loss)", () => {
       const buildingsGame = await realGame(`${SEED}~test-skulls:${skulls}~test-kingdom:E`, {
         hints: "on",
       });
-      await buildingsGame.act("day-1-roll-done", "continue");
       await buildingsGame.act("end-turn--hero-a", "end-turn");
       expect(buildingsGame.session.state().hint).toBe("hint.first-skull-drop");
       await endActiveHint(buildingsGame);
@@ -733,7 +730,6 @@ describe("C3/16 outcome scene (win or loss)", () => {
         `${SEED}~test-at:N-dayside~test-quest:N-dayside=curse~test-named:hero-a=feral+lost`,
         { hints: "on" },
       );
-      await corruptionGame.act("day-1-roll-done", "continue");
       await corruptionGame.act("enter--hero-a--N-dayside", "enter");
       expect(corruptionGame.session.state().hint).toBe("hint.first-building");
       await endActiveHint(corruptionGame);

@@ -1,7 +1,7 @@
 import { moodCutsFrom } from "@dark-tower/pack-core";
 import type { KingdomId } from "../chapter/board.ts";
 import type { PlayState } from "../chapter/playState.ts";
-import { type DayTuning, dayTuningFrom, fallenLimit } from "./rules.ts";
+import { BASE_TUNING, type DayTuning, dayTuningFrom, fallenLimit } from "./rules.ts";
 
 export type HeroSheet = {
   helpingVirtues: number;
@@ -347,6 +347,10 @@ export const restoreClock = (play: PlayState, saved: DayClock): void => {
   // A checkpoint saved before the counter: the calendar day is the nearest count it can have.
   if (!Number.isInteger(restored.nightsCounted) || restored.nightsCounted < 0) {
     restored.nightsCounted = Math.max(0, play.dayNumber - 1);
+  }
+  // A save from before #1220 rolled its moves: its next day starts from the fixed number (DEC-998).
+  if (!Number.isInteger(restored.tuning.moveBase)) {
+    restored.tuning = { ...restored.tuning, moveBase: BASE_TUNING.moveBase };
   }
   // Old saves have no mood cuts; mood is derived from the restored reserve (DEC-971).
   if (!restored.tuning.moodCuts) {

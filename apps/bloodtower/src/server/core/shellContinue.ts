@@ -1,3 +1,5 @@
+import { withRolledMoves } from "../../engine/loops/day/roll.ts";
+import { movesWaitFor } from "../../engine/loops/day/wait.ts";
 import type { ShellEvent } from "../../engine/loops/session/events.ts";
 import {
   ensurePieceCheckOffers,
@@ -5,7 +7,7 @@ import {
 } from "../../engine/loops/session/pieceCheck.ts";
 import { goOnWithout } from "../../engine/loops/session/reconnect.ts";
 import type { ShellState } from "../../engine/loops/session/state.ts";
-import { SHELL_ENGINE_VERSION } from "../../engine/loops/session/state.ts";
+import { ROLLED_MOVES_VERSIONS, SHELL_ENGINE_VERSION } from "../../engine/loops/session/state.ts";
 import { stepShell } from "../../engine/loops/session/stepShell.ts";
 import { parseHostPayload } from "../events/kinds.ts";
 import type { AppendEventInput, EventStore, GameMeta } from "../events/store.ts";
@@ -39,13 +41,21 @@ export type ShellContinueResult = {
   versionChangedLogged: boolean;
 };
 
-const shellEventsAfter = (store: EventStore, gameId: string, afterSeq: number): ShellEvent[] => {
+/** Steps one logged event the way the engine that wrote it did: an older one rolled a day's moves. */
+export const stepLoggedEvent = (state: ShellState, event: ShellEvent, engineVersion: string) => {
+  const step = () => stepShell(state, readLoggedEvent(state, event));
+  return ROLLED_MOVES_VERSIONS.includes(engineVersion) ? withRolledMoves(step) : step();
+};
+
+type LoggedEvent = { event: ShellEvent; engineVersion: string };
+
+const shellEventsAfter = (store: EventStore, gameId: string, afterSeq: number): LoggedEvent[] => {
   const rows = store.listEvents(gameId, afterSeq);
-  const out: ShellEvent[] = [];
+  const out: LoggedEvent[] = [];
   for (const row of rows) {
     if (row.kind !== "shell") continue;
     const payload = parseHostPayload("shell", row.payload);
-    out.push(payload.event);
+    out.push({ event: payload.event, engineVersion: row.engineVersion });
   }
   return out;
 };
@@ -66,6 +76,15 @@ export const openingPressAsWait = (event: ShellEvent): ShellEvent =>
       }
     : event;
 
+/** A log from when the day's moves waited for a press (before #1220): it reads as the wait's end. */
+export const rollPressAsWait = (event: ShellEvent): ShellEvent => {
+  const day =
+    event.kind === "press" ? /^day-(\d+)-roll-done$/.exec(event.promptId)?.[1] : undefined;
+  return day === undefined
+    ? event
+    : { kind: "wait-end", v: 1, waitId: movesWaitFor(Number(day), false).id, cause: "timeout" };
+};
+
 /**
  * A log from when Begin had its own screen. A save taken there now waits on the last setup step, so
  * the Begin press that followed it reads as that step's Done.
@@ -76,11 +95,12 @@ const oldBeginAsSetupDone = (state: ShellState, event: ShellEvent): ShellEvent =
   return step ? { ...event, promptId: `continue-setup-${step.id}` } : event;
 };
 
-/** A logged event as this version reads it, for a log written before #1186. */
+/** A logged event as this version reads it, for a log written before #1186 or #1220. */
 export const readLoggedEvent = (state: ShellState, event: ShellEvent): ShellEvent =>
-  oldBeginAsSetupDone(state, openingPressAsWait(event));
+  oldBeginAsSetupDone(state, rollPressAsWait(openingPressAsWait(event)));
 
-const applyShellEvents = (start: ShellState, events: readonly ShellEvent[]): ShellState => {
+const applyShellEvents = (start: ShellState, logged: readonly LoggedEvent[]): ShellState => {
+  const events = logged.map((row) => row.event);
   let state = start;
   for (let i = 0; i < events.length; i += 1) {
     const event = events[i];
@@ -165,7 +185,7 @@ const applyShellEvents = (start: ShellState, events: readonly ShellEvent[]): She
       if (state.screen === "piece-check") ensurePieceCheckOffers(state);
       continue;
     }
-    state = stepShell(state, readLoggedEvent(state, event)).state;
+    state = stepLoggedEvent(state, event, logged[i]?.engineVersion ?? SHELL_ENGINE_VERSION).state;
   }
   return state;
 };

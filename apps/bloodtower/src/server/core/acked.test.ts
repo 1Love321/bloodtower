@@ -13,6 +13,7 @@ import { stepClock } from "../timing/clock.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
 import { DEMO_PROMPT_ID } from "./demoLine.ts";
+import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
 
 const dirs: string[] = [];
@@ -77,6 +78,7 @@ const bootSession = async (options?: {
       options?.onDeviceError?.(deviceId, code, message);
     },
     graceMs: 10,
+    waitTimer: movesAtOnce(),
   });
   await session.whenIdle();
   return { session, errors, ackedCallbacks, deviceErrors };
@@ -152,11 +154,6 @@ describe("CU17 CoreSession acked tracking", () => {
       await act1(`continue-setup-${step.id}`, "continue");
     }
     await act1(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
-    const roll = session
-      .projectDevice(pad1.deviceId)
-      .actions.find((action) => action.open && action.promptId.endsWith("-roll-done"));
-    if (!roll) throw new Error("No move roll.");
-    await act1(roll.promptId, roll.actionId);
     const play = session.state().play;
     if (!play) throw new Error("No play state.");
     const skulls = play.content.board.spaces

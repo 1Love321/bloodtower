@@ -24,8 +24,8 @@ export const formatSimReport = (results: GameSimResult[], sampleGames: number = 
     lines.push(`--- seed ${game.seed} ---`);
     for (const day of game.days) {
       lines.push(`Day ${day.day}`);
-      for (const [groupId, roll] of Object.entries(day.rolls)) {
-        lines.push(`  ${groupId} moves=${roll}`);
+      for (const [groupId, moves] of Object.entries(day.moves)) {
+        lines.push(`  ${groupId} moves=${moves}`);
       }
       for (const [groupId, acts] of Object.entries(day.groups)) {
         if (acts.length === 0) continue;

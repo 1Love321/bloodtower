@@ -8,22 +8,28 @@ const roll = (shift: { raw: number; virtue: number; corruption: number; total: n
 
 describe("day roll line (EV-01)", () => {
   it("shows the total alone when there is no modifier", () => {
-    expect(rollLine(roll({ raw: 4, virtue: 0, corruption: 0, total: 4 }))).toBe("A: 4");
+    expect(rollLine(roll({ raw: 4, virtue: 0, corruption: 0, total: 4 }))).toBe("A: 4 moves");
+    expect(rollLine(roll({ raw: 1, virtue: 0, corruption: 0, total: 1 }))).toBe("A: 1 move");
   });
 
   it("orders virtue, terrain, corruption with a real minus sign", () => {
-    expect(rollLine(roll({ raw: 4, virtue: 1, corruption: 0, total: 5 }))).toBe("A: 5 (+1 virtue)");
+    expect(rollLine(roll({ raw: 4, virtue: 1, corruption: 0, total: 5 }))).toBe(
+      "A: 5 moves (+1 virtue)",
+    );
     expect(rollLine(roll({ raw: 4, virtue: 0, corruption: -1, total: 3 }))).toBe(
-      "A: 3 (−1 corruption)",
+      "A: 3 moves (−1 corruption)",
     );
     expect(rollLine(roll({ raw: 4, virtue: 2, corruption: -1, total: 5 }))).toBe(
-      "A: 5 (+2 virtue) (−1 corruption)",
+      "A: 5 moves (+2 virtue) (−1 corruption)",
     );
   });
 
-  it("keeps the engine's floored total", () => {
+  it("says the lowest total held the number up, only when it did (DEC-1000)", () => {
+    expect(rollLine(roll({ raw: 3, virtue: 0, corruption: -1, total: 2 }))).toBe(
+      "A: 2 moves (−1 corruption)",
+    );
     expect(rollLine(roll({ raw: 2, virtue: 0, corruption: -1, total: 2 }))).toBe(
-      "A: 2 (−1 corruption)",
+      "A: 2 moves (−1 corruption) (never below 2)",
     );
   });
 });

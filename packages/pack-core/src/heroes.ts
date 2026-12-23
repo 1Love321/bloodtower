@@ -37,7 +37,7 @@ export const heroesSchema = z
 export const sealBoonSchema = z.strictObject({
   glyph: idSchema,
   text: z.string().min(1).max(120),
-  /** Moves added to the next day's roll. */
+  /** Moves added on the next day, once (DEC-1002). */
   move: z.number().int().min(0).max(9),
   status: z.enum(["placeholder", "draft", "final"]),
 });

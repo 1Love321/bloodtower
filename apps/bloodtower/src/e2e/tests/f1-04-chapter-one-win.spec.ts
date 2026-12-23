@@ -27,7 +27,7 @@ import { walkTo } from "./support/walk.ts";
  * F1/04 EV-09 (DEC-641, DEC-951, DEC-948, DEC-949): a real Ruined Keep game, one hero, won through
  * normal play. The seed carries no `~test-` marker except `~test-event:none` (no night events).
  * Hero A starts at the Arisilon citadel (N-radiant-mountains); Muted Forest is next to it and
- * Egan's End is a few steps on. The spec walks by the move map, whatever the day's roll is, and
+ * Egan's End is a few steps on. The spec walks by the move map, whatever the day's moves are, and
  * presses what a table presses between turns.
  */
 
@@ -135,8 +135,9 @@ const startGame = async (pad: Page, board: Page, waitClock: WaitTicker | null) =
   }
   await act(pad, "skip-opening", "skip");
   await passChapterCard(pad, waitClock);
-  await actByAction(pad, "continue");
   await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
+  // The day's moves have had their time on the TV: a group is acting (#1220).
+  await expect(board.locator("[data-waiting]")).toHaveText(/is choosing/, { timeout: 20_000 });
 };
 
 /** Walks by the move map, day after day, until Enter shows at `target`. */

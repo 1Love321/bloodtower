@@ -15,6 +15,7 @@ import { createHostLogger } from "../log/hostLog.ts";
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
+import { movesAtOnce } from "./movesKit.ts";
 import { deserializeShellState, serializeShellState } from "./serialize.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
 
@@ -62,6 +63,7 @@ const boot = async () => {
     log,
     onChange: () => {},
     graceMs: 10,
+    waitTimer: movesAtOnce(),
   });
   await session.whenIdle();
   const joined = session.join({ joinCode: "000000", formFactor: "ipad" });
@@ -93,11 +95,6 @@ const boot = async () => {
 const toEvent = async (markers: string) => {
   const booted = await boot();
   const { session, pad, act } = booted;
-  const roll = session
-    .projectDevice(pad)
-    .actions.find((action) => action.open && action.promptId.endsWith("-roll-done"));
-  if (!roll) throw new Error("No move roll.");
-  await act(roll.promptId, roll.actionId);
   const play = session.state().play;
   if (!play) throw new Error("No play state.");
   const skulls = play.content.board.spaces
@@ -120,7 +117,10 @@ const waitEnds = (store: ReturnType<typeof createEventStore>, session: CoreSessi
     const event = (
       JSON.parse(row.payload) as { event?: { kind?: string; waitId?: string; cause?: string } }
     ).event;
-    return row.kind === "shell" && event?.kind === "wait-end"
+    // The start of the day has its own wait (#1220), which is not this file's.
+    return row.kind === "shell" &&
+      event?.kind === "wait-end" &&
+      !event.waitId?.startsWith("moves-day-")
       ? [{ waitId: event.waitId, cause: event.cause }]
       : [];
   });

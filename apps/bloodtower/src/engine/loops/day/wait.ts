@@ -34,6 +34,25 @@ export const openEffectsWait = (stack: readonly LoopFrame[]): EffectsWait | null
   return openBuildingWait(stack);
 };
 
+/**
+ * The day's moves on the TV (DEC-108): shown with no press, then the first group's turn starts. The
+ * groups card of a day that began with a Split or Rejoin goes first, for as long again.
+ */
+export const movesWaitFor = (day: number, afterGroupsCard: boolean): EffectsWait => ({
+  id: `moves-day-${day}`,
+  maxMs: afterGroupsCard ? 2 * AUTO_ADVANCE_MS : AUTO_ADVANCE_MS,
+  lineId: null,
+});
+
+/** The start-of-day wait the day loop is in now and has not finished, or null. */
+export const openMovesWait = (stack: readonly LoopFrame[]): EffectsWait | null => {
+  const local = stack.find((row) => row.loopId === "day")?.local as
+    | { phase?: string; wait?: EffectsWait | null; waitDone?: boolean }
+    | undefined;
+  if (!local || local.phase !== "roll" || local.waitDone || !local.wait) return null;
+  return local.wait;
+};
+
 /** The event scene's result step waits the same way (C3/12): one id per day and group. */
 export const eventWaitFor = (day: number, groupId: string, lineId: string | null): EffectsWait => ({
   id: `event-day-${day}-${groupId}`,
@@ -51,6 +70,10 @@ export const openEventWait = (stack: readonly LoopFrame[]): EffectsWait | null =
   return local.wait;
 };
 
-/** Whichever wait the day loop is in: the effects panel's or an event's. The host runs it. */
+/** Whichever wait the day loop is in: the day's moves, the effects panel's or an event's. The host runs it. */
 export const openDayWait = (stack: readonly LoopFrame[]): EffectsWait | null =>
-  openEffectsWait(stack) ?? openEventWait(stack) ?? openBattleWait(stack) ?? openTombWait(stack);
+  openMovesWait(stack) ??
+  openEffectsWait(stack) ??
+  openEventWait(stack) ??
+  openBattleWait(stack) ??
+  openTombWait(stack);

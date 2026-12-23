@@ -4,7 +4,7 @@ import type { PressEvent } from "../../events.ts";
 import { project } from "../../views/project.ts";
 import { recordBuildingDrop } from "../day/clock.ts";
 import type { DayLocal } from "../day/loop.ts";
-import { openDayWait } from "../day/wait.ts";
+import { openDayWait, openMovesWait } from "../day/wait.ts";
 import { enterConnectEvents, enterWithoutEvents } from "./enterKit.ts";
 import { TEST_STORY } from "./pack.ts";
 import { initialShellState, type ShellState } from "./state.ts";
@@ -133,7 +133,13 @@ describe("C2/08 the simulated skull drop (DEC-305)", () => {
     const commands: string[] = [];
     let skullDays = 0;
     for (let guard = 0; guard < 2000 && skullDays < 2; guard += 1) {
-      const pick = ["continue", "record", "done", "leave", "end-turn"]
+      const wait = openDayWait(state.loops.stack);
+      if (wait) {
+        state = step(state, { kind: "wait-end", v: 1, waitId: wait.id, cause: "timeout" });
+        expect(state.pause).toBeNull();
+        continue;
+      }
+      const pick = ["continue", "choose", "record", "done", "leave", "end-turn"]
         .map((actionId) => open(state).find((offer) => offer.actionId === actionId))
         .find((offer) => offer !== undefined);
       if (!pick) break;
@@ -146,7 +152,10 @@ describe("C2/08 the simulated skull drop (DEC-305)", () => {
           expect(line).toMatch(/^A skull falls on [^,]+\.$/);
         }
       }
-      const result = stepShell(state, press(pick.promptId, pick.actionId));
+      const result = stepShell(
+        state,
+        press(pick.promptId, pick.actionId, pickerOf(state, pick.promptId)),
+      );
       for (const effect of result.effects) {
         if (effect.kind === "tower-command") commands.push(effect.capabilityId);
       }
@@ -349,10 +358,9 @@ describe("C2/08 the Menu's Tower item (DEC-229, UI-033)", () => {
     expect(state.towerChoice).toBe("connect");
   });
 
-  it("Go on without from the Menu offers the move roll again, and does not take it", () => {
+  it("Go on without from the Menu keeps the day's moves on the TV, and does not end them", () => {
     let state = toPlay("seed-h", "connect");
-    const roll = () => open(state).filter((offer) => offer.promptId.endsWith("-roll-done"));
-    expect(roll()).toHaveLength(1);
+    expect(openMovesWait(state.loops.stack)?.id).toBe("moves-day-1");
     const wanted = open(state)
       .map((offer) => offer.promptId)
       .filter((id) => !id.startsWith("menu-"));

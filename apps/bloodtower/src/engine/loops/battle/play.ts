@@ -267,7 +267,7 @@ const battleSeed = (play: PlayState, groupId: string, tombFight?: string): strin
 
 /**
  * A battle cue to the tower. A sound goes out at the volume the table kept on Pick story, like the
- * move-roll cue: the host refuses a `sound.play-stateful` with no volume.
+ * start-of-day cue: the host refuses a `sound.play-stateful` with no volume.
  */
 export const towerCueParams = (
   capabilityId: string,

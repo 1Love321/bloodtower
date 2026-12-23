@@ -77,7 +77,7 @@ export interface SessionHostOptions {
   /** Device holding grace after a drop. E2e passes a short value. */
   graceMs?: number;
   /** How the effects wait's 4 s are timed (C3/20). Omitted, real time. E2e passes a movable one. */
-  waitTimer?: (fire: () => void, ms: number) => () => void;
+  waitTimer?: (fire: () => void, ms: number, waitId: string) => () => void;
   /** How long the TV has the starting purse to itself (#1185). Omitted, `PURSE_REVEAL_MS`. */
   purseRevealMs?: number;
   /** TEST ONLY (C3/20): lets `applyTestSeed` change the running game. Production never sets it. */

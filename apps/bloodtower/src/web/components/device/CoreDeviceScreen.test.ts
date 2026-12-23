@@ -63,7 +63,7 @@ describe("acting iPad move map", () => {
         {
           promptId: "day-1-roll-done",
           actionId: "continue",
-          label: "Take the move roll",
+          label: "Continue",
           open: true,
         },
         {

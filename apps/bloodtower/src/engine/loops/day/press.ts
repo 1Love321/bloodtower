@@ -26,9 +26,6 @@ export const handleDayPress = (local: DayLocal, promptId: string, actionId: stri
     }
     return local;
   }
-  if (local.phase === "roll" && actionId === "continue") {
-    return { ...local, awaitingPress: true };
-  }
   if (local.phase === "skull-prompt" && actionId === "continue") {
     return { ...local, awaitingPress: true };
   }

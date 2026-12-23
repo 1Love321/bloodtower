@@ -1,5 +1,6 @@
 import { createRng, type Rng } from "@dark-tower/rng";
 import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
+import { openDayWait } from "../loops/day/wait.ts";
 import { formatGroupAction } from "../loops/group-turn/loop.ts";
 import { enterConnectEvents } from "../loops/session/enterKit.ts";
 import type { ShellEvent } from "../loops/session/events.ts";
@@ -10,7 +11,7 @@ import { pickPress } from "./autoplay.ts";
 
 export type DayLog = {
   day: number;
-  rolls: Record<string, number>;
+  moves: Record<string, number>;
   groups: Record<string, string[]>;
   skull: { kingdom: string; spaceId: string; building: string | null } | null;
 };
@@ -110,7 +111,7 @@ const dayLogFromState = (
   const play = state.play;
   return {
     day,
-    rolls: { ...(play?.dayRolls ?? {}) },
+    moves: { ...(play?.dayRolls ?? {}) },
     groups: Object.fromEntries(
       (play?.turnOrder ?? Object.keys(actions)).map((id) => [id, [...(actions[id] ?? [])]]),
     ),
@@ -127,8 +128,10 @@ export const simulateGame = (seed: string, targetDays: number, rng: Rng): GameSi
   let guard = 0;
   while (days.length < targetDays && guard < 80_000) {
     guard += 1;
-    const press = pickPress(state, rng);
-    if (!press) break;
+    // No host runs the clock here: a wait (the day's moves among them) is over at once.
+    const wait = openDayWait(state.loops.stack);
+    const press = wait ? null : pickPress(state, rng);
+    if (!wait && !press) break;
 
     const groupFrame = state.loops.stack.find((f) => f.loopId === "group-turn");
     const groupId =
@@ -139,18 +142,23 @@ export const simulateGame = (seed: string, targetDays: number, rng: Rng): GameSi
         ? String((groupFrame.local as { groupId: string }).groupId)
         : null;
 
-    if (groupId && board) {
+    if (press && groupId && board) {
       if (!actions[groupId]) actions[groupId] = [];
       actions[groupId].push(formatGroupAction(board, press.promptId, press.actionId));
     }
 
-    const result = stepShell(state, {
-      kind: "press",
-      v: 1,
-      deviceId: "sim-pad",
-      promptId: press.promptId,
-      actionId: press.actionId,
-    });
+    const result = stepShell(
+      state,
+      press
+        ? {
+            kind: "press",
+            v: 1,
+            deviceId: "sim-pad",
+            promptId: press.promptId,
+            actionId: press.actionId,
+          }
+        : { kind: "wait-end", v: 1, waitId: wait?.id ?? "", cause: "timeout" },
+    );
     state = result.state;
 
     for (const effect of result.effects) {

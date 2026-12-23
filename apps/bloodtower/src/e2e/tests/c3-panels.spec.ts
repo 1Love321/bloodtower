@@ -20,14 +20,7 @@ import {
   startAcceptanceHost,
   waitForBoardAnimationsSettled,
 } from "./support/acceptance.ts";
-import {
-  act,
-  actByAction,
-  deviceMain,
-  holdsFor,
-  readStatus,
-  untilScreen,
-} from "./support/device.ts";
+import { act, deviceMain, holdsFor, readStatus, untilScreen } from "./support/device.ts";
 
 /**
  * CU/13 (54a): the party items panel (UI-013) and the use-item flow. Items, hit points and gold
@@ -127,9 +120,10 @@ const startGame = async (
     await act(pad, `continue-setup-${id}`, "continue");
   }
   await act(pad, "skip-opening", "skip");
-  // Past the roll panel: a hero's group is acting.
-  await actByAction(pad, "continue");
   await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
+  // The day's moves have their time on the TV, then a group is acting (#1220).
+  await expect(board.locator("#roll")).toBeVisible({ timeout: 20_000 });
+  await expect(board.locator("#roll")).toHaveCount(0, { timeout: 20_000 });
   return { session, context, pad, board, pad2, context2 };
 };
 

@@ -163,18 +163,18 @@ const standingFoeSchema = z.strictObject({
   spaceName: z.string().min(1).max(80),
 });
 
-/** One group's move roll: the raw 2d3 and each modifier, so the board can show the sum (UI-021). */
+/** One group's moves for the day: the fixed number and each modifier, so the TV can show the sum (UI-021). */
 const dayRollSchema = z.strictObject({
   groupId: z.string().min(1).max(80),
   name: z.string().min(1).max(80),
-  /** Named `rolled`: the board refuses any key called `raw`. */
+  /** The number before modifiers: 3 (DEC-998), or the dice of a day from before #1220. `raw` is refused. */
   rolled: z.number().int().min(0).max(99),
   virtue: z.number().int().min(-99).max(99),
   terrain: z.number().int().min(-99).max(99),
   corruption: z.number().int().min(-99).max(99),
-  /** The per-split-group shift while the party is split (PT-06). Absent on older views: 0. */
+  /** The split shift of a day from before #1220 (PT-06). A new day has none (DEC-1001). */
   split: z.number().int().min(-99).max(99).optional(),
-  /** A broken seal's boon on this roll (DEC-303). Absent without one. */
+  /** A broken seal's boon on this day (DEC-303). Absent without one. */
   boon: z.number().int().min(0).max(99).optional(),
   total: z.number().int().min(0).max(99),
 });
@@ -1141,8 +1141,9 @@ const tableBandSchema = z.strictObject({
   purse: z.union([z.number().int().min(0).max(99_999), z.literal("unavailable")]).nullable(),
   actingGroup: z.string().min(1).max(80).nullable(),
   actingHeroId: heroIdSchema.nullable(),
-  movesLeft: z.number().int().min(0).max(12).nullable(),
-  moveRoll: z.number().int().min(0).max(12).nullable(),
+  movesLeft: z.number().int().min(0).max(99).nullable(),
+  /** The acting group's moves for the day, with no upper limit in the rules (DEC-999). */
+  moveRoll: z.number().int().min(0).max(99).nullable(),
   modifier: z.literal("none"),
   waitingFor: z.string().min(1).max(120).nullable(),
   groups: z.array(tableGroupSchema).max(8),

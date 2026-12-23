@@ -22,12 +22,12 @@ import {
  * story pack, so a group that walks there finds the Quest row and the pack's own labels.
  *
  * Party and seed: one hero (hero-a), seed `f103-e2e-2`. Hero A starts at the Arisilon citadel
- * (N-radiant-mountains), Egan's End is 4 steps away, and day 1's roll for this seed is 5 moves,
- * so the group stands in the village with 1 move left (a unit probe over seeds 1 to 30 found it).
+ * (N-radiant-mountains) and Egan's End is 4 steps away. Two helping cards make day 1's moves 5, so
+ * the group stands in the village with 1 move left.
  */
 
 const STORY_ID = "test";
-const SEED = "f103-e2e-2~test-event:none";
+const SEED = "f103-e2e-2~test-event:none~test-virtues:hero-a=2";
 const HERO = "hero-a";
 const PORTRAIT = { viewport: { width: 768, height: 1024 }, hasTouch: true as const };
 const BOARD_SIZE = { width: 1920, height: 1080 };
@@ -97,8 +97,9 @@ const startGame = async (pad: Page, board: Page) => {
     await act(pad, `continue-setup-${id}`, "continue");
   }
   await act(pad, "skip-opening", "skip");
-  await actByAction(pad, "continue");
   await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
+  // The day's moves have had their time on the TV: a group is acting (#1220).
+  await expect(board.locator("[data-waiting]")).toHaveText(/is choosing/, { timeout: 20_000 });
 };
 
 const openBoard = async (browser: import("@playwright/test").Browser, baseURL: string) => {

@@ -4,6 +4,7 @@ import type { PressEvent } from "../../events.ts";
 import { project } from "../../views/project.ts";
 import { ensureClock, heroSheet, setHeroSheet } from "../day/clock.ts";
 import { openDayWait } from "../day/wait.ts";
+import { endMoves } from "../event/fightKit.ts";
 import { eventState } from "../event/index.ts";
 import { enterWithoutEvents } from "./enterKit.ts";
 import type { ShellEvent } from "./events.ts";
@@ -63,12 +64,10 @@ const HP = all("~test-hp:", "9/9");
 
 const open = (state: ShellState) => state.offered.filter((offer) => offer.open);
 
-/** Rolls the day, seeds the markers, and ends the first group's turn: its event opens. */
+/** Starts the day, seeds the markers, and ends the first group's turn: its event opens. */
 const toEvent = (markers: string): ShellState => {
   let state = reachPlay();
-  const roll = open(state).find((offer) => offer.promptId.endsWith("-roll-done"));
-  if (!roll) throw new Error("No move roll to take.");
-  state = step(state, press(roll.promptId, roll.actionId));
+  state = endMoves(state);
   const play = state.play;
   if (!play) throw new Error("No play state.");
   // Every building has a skull, so a group that ends its turn there draws (DEC-017, DEC-080).
