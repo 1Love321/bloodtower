@@ -3,6 +3,7 @@ import { type ReviewRequest, reviewBrief } from "../../../lib/server/brief.ts";
 import { addCandidate, candidateImage, candidates } from "../../../lib/server/candidates.ts";
 import { loadConfig } from "../../../lib/server/config.ts";
 import { savedBrief, scope } from "../../../lib/server/context.ts";
+import { generate, generationState } from "../../../lib/server/generation.ts";
 import {
   errorResponse,
   imageForm,
@@ -43,6 +44,16 @@ export async function POST(request: Request) {
       return await serialize(() => session(action));
     const pack = stringField(body, "pack");
     const row = stringField(body, "row");
+    if (action === "generation" || action === "generate") {
+      const tab = await connection(root, "resume", stringField(body, "key"), origin, "", "");
+      if (!tab) throw new GfError("GF_BAD_REQUEST", "Reconnect to T3.");
+      const target = { pack, row };
+      return Response.json(
+        action === "generation"
+          ? await generationState(root, config, target, tab.thread)
+          : await generate(root, config, target, tab.thread, body),
+      );
+    }
     if (action === "review" || action === "discard" || action === "accept") {
       return await serialize(async () => {
         const tab = await connection(root, "resume", stringField(body, "key"), origin, "", "");

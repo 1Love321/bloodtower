@@ -226,6 +226,23 @@ recovery, reopen the image before saving again. The original pin retains your
 edited proposal for comparison. A separate local copy of the interrupted save
 stays in the connections folder. Use one ArtDesign server for a given pack.
 
+### Generate one candidate
+
+Pin an editable image with a saved brief. Open **Image candidates**, check a
+tool connection and choose the verified model. Review the saved text and cost.
+Only **Generate one candidate** submits a request. A verified model can still
+lack an image renderer. Live adapters are separate work in #1132 and #1133.
+The automated tests use a fake renderer, with no paid image requests.
+
+Each request belongs to the original image even if you switch pins. Reopen
+the gallery to see completed work. The candidate stores the model, estimate,
+request ID, saved text and revision. It stays separate from the active take.
+
+After an interruption check the provider and gallery before confirming a new
+request. A missing response can still mean a charge. ArtDesign never retries
+automatically. Keep the local `generation` folder alongside `candidates` under
+`.artdesign` so the server can recognize previously submitted requests.
+
 ### Compare images
 
 **Image candidates** opens each new import large. Select a previous import

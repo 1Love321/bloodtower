@@ -150,7 +150,21 @@ test("reopening an older candidate distinguishes saved changes and retries faile
   try {
     data.assets[id].prompt = "Dawn under cloud";
     writeFileSync(file, JSON.stringify(data));
+    // Hold the initial read until the file selection has arrived.
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/workbench", async (route) => {
+      if (
+        route.request().headers()["content-type"]?.includes("application/json") &&
+        route.request().postDataJSON().action === "list"
+      )
+        await gate;
+      await route.continue();
+    });
     await open();
+    await expect(page.getByText("Working…", { exact: true })).toBeVisible();
     await page.getByLabel("Import image", { exact: true }).setInputFiles({
       name: "cloud.png",
       mimeType: "image/png",
@@ -159,6 +173,7 @@ test("reopening an older candidate distinguishes saved changes and retries faile
         "base64",
       ),
     });
+    release();
     await expect(gallery.getByText("Dawn under cloud")).toBeVisible();
     await page.keyboard.press("Escape");
     data.assets[id].prompt = "Dawn with clear sky";

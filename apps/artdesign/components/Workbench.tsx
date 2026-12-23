@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Row } from "../lib/rows.ts";
 import type { candidates } from "../lib/server/candidates.ts";
+import type { GenerationState } from "../lib/server/generation.ts";
 import type { Pin } from "../lib/server/pair.ts";
 import type { Capability } from "../lib/server/providers.ts";
 import { asNotice, call } from "./api.ts";
@@ -125,28 +126,61 @@ export function Workbench({
   pack,
   row,
   brief,
+  session,
+  dirty,
 }: {
+  session?: string;
+  dirty: () => boolean;
   pack: string;
   row: string;
   brief: string | null;
 }) {
   const [opened, setOpened] = useState<string | null>(null);
+  const [quote, setQuote] = useState<{ state: GenerationState; report: Capability } | null>(null);
+  const [ack, setAck] = useState(false);
+  const queue = useRef(Promise.resolve());
+  const submitted = useRef<string | null>(null);
+  async function prepare(report: Capability) {
+    setQuote(null);
+    setAck(false);
+    if (dirty())
+      throw {
+        code: "GF_NOT_EDITABLE",
+        message: "Save or discard editor changes before generating.",
+      };
+    const state = await post<GenerationState>({ action: "generation", pack, row, key: session });
+    if (state.brief !== brief)
+      throw { code: "GF_NOT_EDITABLE", message: "Reopen the image to see the latest saved brief." };
+    submitted.current = null;
+    setQuote({ state, report });
+  }
   const [items, setItems] = useState<Items>([]);
   const [tools, setTools] = useState<Capability[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function run(task: () => Promise<void>) {
+    // File selection may finish while the initial gallery read is still pending.
+    // Keep it behind that read so neither result gets lost.
+    const previous = queue.current;
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    queue.current = current;
     setBusy(true);
+    await previous;
     setError("");
     try {
       await task();
     } catch (e) {
       setError(message(e));
     } finally {
-      setBusy(false);
+      release();
+      if (queue.current === current) setBusy(false);
     }
   }
   async function load() {
+    setQuote(null);
     const [list, reports] = await Promise.all([
       post<Items>({ action: "list", pack, row }),
       post<Capability[]>({ action: "tools", pack, row }),
@@ -158,7 +192,7 @@ export function Workbench({
     <details
       className="candidates"
       onToggle={(e) => {
-        if (e.currentTarget.open && !busy) void run(load);
+        if (e.target === e.currentTarget && e.currentTarget.open && !busy) void run(load);
       }}
     >
       <summary>Image candidates</summary>
@@ -199,6 +233,16 @@ export function Workbench({
               <button type="button" disabled={item.missing} onClick={() => setOpened(item.id)}>
                 {item.source} · {item.width} × {item.height}
               </button>{" "}
+              {item.generation && (
+                <details>
+                  <summary>Request details</summary>
+                  <p>{item.generation.cost}</p>
+                  <p style={{ overflowWrap: "anywhere" }}>Request {item.generation.id}</p>
+                  <p style={{ overflowWrap: "anywhere" }}>
+                    Brief revision {item.generation.revision}
+                  </p>
+                </details>
+              )}
               {item.missing && (
                 <strong role="alert">GF_MEDIA_READ · File missing or incomplete</strong>
               )}
@@ -231,6 +275,7 @@ export function Workbench({
               type="button"
               onClick={() =>
                 run(async () => {
+                  setQuote(null);
                   const reports = await post<Capability[]>({
                     action: "check",
                     pack,
@@ -250,8 +295,79 @@ export function Workbench({
               Check {t.tool} connection
             </button>
           )}
+          {session && brief?.trim() && t.state === "verified" && (
+            <button type="button" disabled={busy} onClick={() => run(() => prepare(t))}>
+              Choose {t.tool}
+            </button>
+          )}
         </div>
       ))}
+      {session && !brief?.trim() && <p>Save a brief to generate a candidate.</p>}
+      {session && quote && (
+        <section aria-label="One image">
+          <h3>
+            {quote.report.tool} · {quote.report.model}
+          </h3>
+          <p>{quote.report.cost}</p>
+          <details>
+            <summary>Saved brief</summary>
+            <p style={{ whiteSpace: "pre-wrap" }}>{quote.state.brief}</p>
+          </details>
+          {quote.state.status === "uncertain" && (
+            <label role="alert">
+              <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} /> The
+              last {quote.state.previous?.tool} request may have been charged. I checked the gallery
+              and provider and want a new request.
+            </label>
+          )}
+          {quote.state.status === "busy" ? (
+            <p role="status">One request is in progress. Reopen Image candidates to refresh.</p>
+          ) : !quote.state.available.includes(quote.report.tool) ? (
+            <p>Connection verified. Generation is unavailable for this tool.</p>
+          ) : (
+            <button
+              type="button"
+              className="primary"
+              disabled={busy || (quote.state.status === "uncertain" && !ack)}
+              onClick={() => {
+                // Reject duplicates before run() can queue a second error reset.
+                const { state, report } = quote;
+                if (submitted.current === state.id) return;
+                submitted.current = state.id;
+                return run(async () => {
+                  if (dirty()) {
+                    submitted.current = null;
+                    throw {
+                      code: "GF_NOT_EDITABLE",
+                      message: "Save or discard editor changes before generating.",
+                    };
+                  }
+                  setQuote(null);
+                  const item = await post<Items[number]>({
+                    action: "generate",
+                    key: session,
+                    pack,
+                    row,
+                    tool: report.tool,
+                    model: report.model,
+                    cost: report.cost,
+                    confirm: true,
+                    id: state.id,
+                    pinId: state.pinId,
+                    brief: state.brief,
+                    revision: state.revision,
+                    acknowledge: ack ? state.previous?.id : null,
+                  });
+                  setItems((old) => [item, ...old]);
+                  setOpened(item.id);
+                });
+              }}
+            >
+              Generate one candidate
+            </button>
+          )}
+        </section>
+      )}
     </details>
   );
 }

@@ -822,7 +822,20 @@ export function Foundry(props: Props) {
                 row.kind === "atomic" &&
                 (row.detail === "image" || row.detail === "portrait") && (
                   <Workbench
-                    key={JSON.stringify([props.packId, row.key])}
+                    key={JSON.stringify([
+                      props.packId,
+                      row.key,
+                      tab?.session,
+                      row.readOnly,
+                      tab?.pin,
+                      (row.value as { prompt?: string }).prompt,
+                    ])}
+                    session={
+                      !row.readOnly && tab?.pin?.pack === props.packId && tab.pin.row === row.key
+                        ? tab.session
+                        : undefined
+                    }
+                    dirty={dirty}
                     brief={(row.value as { prompt?: string }).prompt ?? null}
                     pack={props.packId}
                     row={row.key}

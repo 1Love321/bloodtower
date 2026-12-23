@@ -16,6 +16,7 @@ export type Candidate = Target & {
   brief?: string | null;
   created: string;
   size: number;
+  generation?: { id: string; tool: string; model: string; cost: string; revision: string };
 };
 const directory = (root: string, { pack, row }: Target) =>
   join(root, "candidates", digest(JSON.stringify([pack, row])));
@@ -31,6 +32,7 @@ export async function addCandidate(
   revision: string | null,
   bytes: Buffer,
   brief: string | null = null,
+  generation?: Candidate["generation"],
 ) {
   if (
     !bytes.length ||
@@ -67,6 +69,7 @@ export async function addCandidate(
     height: info.height,
     created: new Date().toISOString(),
     size: bytes.length,
+    ...(generation ? { generation } : {}),
   };
   const dir = directory(root, target);
   const stage = join(dir, `.${id}`);
@@ -95,6 +98,10 @@ export async function candidates(root: string, target: Target) {
           const path = join(dir, id);
           const item: Candidate = JSON.parse(await readFile(join(path, "info.json"), "utf8"));
           if (
+            (item.generation != null &&
+              [item.generation.id, item.generation.cost, item.generation.revision].some(
+                (field) => typeof field !== "string",
+              )) ||
             typeof item.created !== "string" ||
             typeof item.source !== "string" ||
             (item.brief != null && typeof item.brief !== "string") ||
