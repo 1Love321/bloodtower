@@ -53,6 +53,8 @@ const pr = (number, body, comments = [], reviews = []) => ({
 describe("parseFoundBy", () => {
   it("reads the short names and the review header names", () => {
     assert.deepEqual(parseFoundBy("A"), ["A"]);
+    assert.deepEqual(parseFoundBy("Advisor (Codex Astra on Hammer)"), ["Advisor"]);
+    assert.deepEqual(parseFoundBy("advisor"), ["Advisor"]);
     assert.deepEqual(parseFoundBy("Review B (Gemini Neon on Hammer)"), ["B"]);
     assert.deepEqual(parseFoundBy("Low review"), ["Low"]);
     assert.deepEqual(parseFoundBy("ci"), ["CI"]);
@@ -62,6 +64,7 @@ describe("parseFoundBy", () => {
   });
 
   it("splits a finding raised by two sources and drops repeats", () => {
+    assert.deepEqual(parseFoundBy("A, Advisor"), ["A", "Advisor"]);
     assert.deepEqual(parseFoundBy("A, B"), ["A", "B"]);
     assert.deepEqual(parseFoundBy("Review A + Review B"), ["A", "B"]);
     assert.deepEqual(parseFoundBy("B and CI"), ["B", "CI"]);
@@ -270,10 +273,20 @@ describe("parseRoundLog", () => {
 });
 
 describe("parseReviewLine", () => {
-  it("reads the three review headers", () => {
+  it("reads the review headers including Advisor", () => {
     assert.deepEqual(
-      parseReviewLine(`Review A (Grok Bot), head ${HEAD}, verdict APPROVE\n\nBody`),
+      parseReviewLine(
+        `Review A (Claude Sonnet 5.6 on Hammer, s1), head ${HEAD}, verdict APPROVE\n\nBody`,
+      ),
       { reviewer: "A", head: HEAD, verdict: "APPROVE" },
+    );
+    assert.deepEqual(
+      parseReviewLine(`Advisor (Codex Astra on Hammer, s2), head ${HEAD}, verdict REQUEST_CHANGES`),
+      { reviewer: "Advisor", head: HEAD, verdict: "REQUEST_CHANGES" },
+    );
+    assert.deepEqual(
+      parseReviewLine(`Advisor (Claude Opus 5.6 on Hammer, s3), head ${HEAD}, verdict APPROVE`),
+      { reviewer: "Advisor", head: HEAD, verdict: "APPROVE" },
     );
     assert.deepEqual(
       parseReviewLine(`Review B (Claude on Hammer), head ${HEAD}, verdict REQUEST_CHANGES`),
@@ -354,6 +367,36 @@ describe("score", () => {
     assert.equal(byName.CI.only, 1);
     assert.equal(byName.Bob.followUp, 1);
     assert.equal(byName.verifier.raised, 0);
+  });
+
+  it("counts Advisor reviews and Round log findings", () => {
+    const { rows } = score([
+      pr(
+        14,
+        bodyWith(
+          "| 1 | `a` | Shared finding | A, Advisor | fixed | 1 |",
+          "| 1 | `a` | Missed race on save | Advisor | fixed | 1 |",
+          "| 1 | `a` | Not a bug | Advisor | dismissed: not a bug | — |",
+          "| 2 | `b` | Follow-up work | Advisor | follow-up #900 | — |",
+        ),
+        [
+          comment(`Advisor (Codex Astra on Hammer, adv-1), head ${HEAD}, verdict REQUEST_CHANGES`),
+          comment(`Advisor (Codex Astra on Hammer, adv-2), head ${NEXT}, verdict APPROVE`),
+          comment(`Advisor (Mallory), head ${NEXT}, verdict REQUEST_CHANGES`, "NONE"),
+        ],
+      ),
+    ]);
+    const advisor = rows.find((row) => row.reviewer === "Advisor");
+    assert.deepEqual(advisor, {
+      reviewer: "Advisor",
+      reviews: 2,
+      requestChanges: 1,
+      raised: 4,
+      fixed: 2,
+      dismissed: 1,
+      followUp: 1,
+      only: 2,
+    });
   });
 
   it("counts only fixed and follow-up findings as found by nobody else (Bob, #751)", () => {
@@ -464,6 +507,7 @@ describe("report", () => {
       ),
     );
     assert.ok(lines.includes("| A | 0 | 0 | 1 | 1 | 0 | 0 | 0 |"));
+    assert.ok(lines.includes("| Advisor | 0 | 0 | 0 | 0 | 0 | 0 | 0 |"));
     assert.ok(lines.includes("| CI | — | — | 0 | 0 | 0 | 0 | 0 |"));
   });
 });

@@ -1,6 +1,19 @@
-// Selection only. The active thread supplies verified host state and performs T3 actions.
+// Selection and advisor-gate helpers. The active thread supplies verified host state and performs T3 actions.
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+export const DEFAULT_ROSTER_PATH = join(REPO_ROOT, ".agents/skills/bt-build/SKILL.md");
+
+const VALID_RISKS = new Set(["trivial", "small", "standard", "complex", "critical"]);
+const VALID_GATES = new Set(["Review A", "Advisor", "Low review"]);
+const REQUIRED_POOLS = ["low", "review-a-standard", "review-a-complex", "advisor"];
+const TRUSTED = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+
+export const ADVISOR_PLAN_COMMENT = /^bt-build: advisor plan v(\d+)\b/;
+export const ADVISOR_VERDICT_COMMENT =
+  /^Advisor plan \(([^)]+)\), plan v(\d+), verdict (APPROVE|REQUEST_CHANGES)\b/;
 
 export function builder({
   session,
@@ -23,69 +36,308 @@ export function builder({
   return session;
 }
 
-const grok = { driverKind: "cursor", model: "grok-4.7" };
-const bot = { adapter: "wright" };
-const opus = { driverKind: "claudeAgent", model: "claude-opus-5-5" };
-const neon = { driverKind: "antigravity", model: "gemini-4-neon" };
-const choices = {
-  trivial: [],
-  small: [grok, bot, opus, neon],
-  standard: [grok, opus, neon, bot],
-  complex: [opus, neon, grok, bot],
-  critical: [opus, neon, grok, bot],
+/**
+ * Parses the `## Reviewer roster` table in `.agents/skills/bt-build/SKILL.md`.
+ * That table is the single source of truth for reviewer models.
+ */
+export function parseRoster(markdown) {
+  const lines = String(markdown ?? "").split(/\r?\n/);
+  const headingAt = lines.findIndex((line) => /^##\s+Reviewer roster\s*$/i.test(line.trim()));
+  if (headingAt === -1) throw Error("Missing ## Reviewer roster section");
+
+  const section = [];
+  for (const line of lines.slice(headingAt + 1)) {
+    if (/^##\s/.test(line.trim())) break;
+    section.push(line);
+  }
+  const tableStart = section.findIndex((line) => line.trim().startsWith("|"));
+  if (tableStart === -1) throw Error("Missing reviewer roster table");
+
+  const roster = {};
+  for (const line of section.slice(tableStart + 2)) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("|")) break;
+    const cells = trimmed
+      .replace(/^\|/, "")
+      .replace(/\|$/, "")
+      .split("|")
+      .map((cell) => cell.trim());
+    if (cells.length < 3) continue;
+    const pool = cells[0].replaceAll("`", "").trim();
+    const models = [];
+    for (const match of cells[2].matchAll(/`([a-zA-Z0-9._-]+):([a-zA-Z0-9._-]+)`/g)) {
+      const [, driverKind, model] = match;
+      if (/wright|grok-?bot/i.test(driverKind) || /wright|grok-?bot/i.test(model)) {
+        throw Error(`Forbidden Grok Bot / Wright roster entry: ${driverKind}:${model}`);
+      }
+      models.push({ driverKind, model });
+    }
+    if (pool) roster[pool] = models;
+  }
+
+  for (const pool of REQUIRED_POOLS) {
+    if (!Array.isArray(roster[pool]) || roster[pool].length === 0) {
+      throw Error(`Reviewer roster missing pool: ${pool}`);
+    }
+  }
+  return roster;
+}
+
+export function loadRoster(rosterPath = DEFAULT_ROSTER_PATH) {
+  return parseRoster(readFileSync(rosterPath, "utf8"));
+}
+
+const poolFor = (risk, gate) => {
+  if (!VALID_RISKS.has(risk)) throw Error("Unknown review risk");
+  if (risk === "trivial" && !gate) return null;
+  if (!VALID_GATES.has(gate)) throw Error("Unknown review gate");
+  if (gate === "Advisor") return "advisor";
+  if (risk === "trivial") return null;
+  if (gate === "Low review") return "low";
+  return ["complex", "critical"].includes(risk) ? "review-a-complex" : "review-a-standard";
 };
 
-// Return candidates in order. Never claim catalog presence means spare usage.
+const normalizeAuthor = (author, providers) => {
+  if (!author) return { driverKind: null, providerInstanceId: null, model: null };
+  if (typeof author === "object") {
+    const providerInstanceId = author.providerInstanceId ?? author.provider ?? null;
+    const driverKind =
+      author.driverKind ??
+      providers.find((p) => p?.providerInstanceId === providerInstanceId)?.driverKind ??
+      null;
+    return { driverKind, providerInstanceId, model: author.model ?? null };
+  }
+  const matched = providers.find((p) => p?.providerInstanceId === author);
+  return {
+    driverKind: matched?.driverKind ?? author,
+    providerInstanceId: matched ? author : null,
+    model: null,
+  };
+};
+
+// Return roster candidates in order. Never return Wright/Grok Bot or unlisted models.
+// Skip the author's provider when another provider is available; same provider (fresh session)
+// is returned only when usage limits / availability leave no other choice.
 export function reviewers({
   risk,
   gate,
   author,
   providers = [],
-  wright = false,
   unavailable = [],
   used = [],
-  art = false,
+  roster,
 }) {
-  if (!Object.hasOwn(choices, risk)) throw Error("Unknown review risk");
+  const poolName = poolFor(risk, gate);
+  if (!poolName) return [];
+  const table = roster ?? loadRoster();
+  const entries = table[poolName] ?? [];
+
   const candidates = [];
-  for (const target of choices[risk]) {
-    if (target.adapter) {
-      // The mailbox emits only Review A and cannot review Grok-authored art.
-      if (wright && gate === "Review A" && !art) candidates.push(target);
-      continue;
-    }
-    if (art && target === grok) continue;
+  for (const target of entries) {
     const hosts = providers.filter(
       (p) =>
         p?.driverKind === target.driverKind &&
-        p.providerInstanceId &&
+        typeof p.providerInstanceId === "string" &&
+        p.providerInstanceId.trim() &&
         Array.isArray(p.models) &&
-        p.canRunChildTask &&
+        p.canRunChildTask === true &&
         p.models.some((m) => m?.id === target.model),
     );
-    for (const host of hosts)
-      candidates.push({ ...target, providerInstanceId: host.providerInstanceId });
+    for (const host of hosts) {
+      candidates.push({
+        driverKind: target.driverKind,
+        model: target.model,
+        providerInstanceId: host.providerInstanceId,
+      });
+    }
   }
-  const id = (t) => t.adapter ?? t.providerInstanceId;
-  const same = (t) => t.driverKind === author || id(t) === author;
-  const available = candidates.filter((t) => !unavailable.includes(id(t)));
-  const fresh = available.filter((t) => !used.includes(id(t)));
-  const pool = fresh.length ? fresh : available.filter((t) => !t.adapter);
-  const tier = (t) =>
-    ["critical", "complex"].includes(risk) &&
-    ![opus.driverKind, neon.driverKind].includes(t.driverKind)
-      ? 2
-      : 0;
+
+  const unavail = new Set(unavailable);
+  const isUnavailable = (t) =>
+    unavail.has(t.providerInstanceId) ||
+    unavail.has(t.driverKind) ||
+    unavail.has(`${t.providerInstanceId}:${t.model}`) ||
+    unavail.has(`${t.driverKind}:${t.model}`);
+  const available = candidates.filter((t) => !isUnavailable(t));
+  if (available.length === 0) return [];
+
+  const auth = normalizeAuthor(author, providers);
+  const sameAuthorProvider = (t) =>
+    Boolean(
+      (auth.driverKind && t.driverKind === auth.driverKind) ||
+        (auth.providerInstanceId && t.providerInstanceId === auth.providerInstanceId),
+    );
+  const sameExactAuthor = (t) =>
+    sameAuthorProvider(t) &&
+    (!auth.model || t.model === auth.model) &&
+    (!auth.providerInstanceId || t.providerInstanceId === auth.providerInstanceId);
+
+  const usedSet = new Set(used);
   const usedDrivers = new Set(
-    providers.filter((p) => used.includes(p?.providerInstanceId)).map((p) => p.driverKind),
+    providers.filter((p) => usedSet.has(p?.providerInstanceId)).map((p) => p.driverKind),
   );
-  const score = (t) => 4 * Number(usedDrivers.has(t.driverKind)) + tier(t) + Number(same(t));
-  return pool.sort((a, b) => score(a) - score(b));
+  for (const entry of usedSet) {
+    if (providers.some((p) => p?.driverKind === entry)) usedDrivers.add(entry);
+  }
+  const isUsedInstance = (t) =>
+    usedSet.has(t.providerInstanceId) || usedSet.has(`${t.providerInstanceId}:${t.model}`);
+  const isUsedDriver = (t) => usedDrivers.has(t.driverKind);
+
+  const otherProviders = available.filter((t) => !sameAuthorProvider(t));
+  if (otherProviders.length > 0) {
+    const rank = (t) => {
+      if (!isUsedDriver(t) && !isUsedInstance(t)) return 0;
+      if (!isUsedInstance(t)) return 1;
+      return 2;
+    };
+    return otherProviders
+      .map((item, index) => ({ item, index }))
+      .sort((a, b) => rank(a.item) - rank(b.item) || a.index - b.index)
+      .map(({ item }) => item);
+  }
+
+  // Same provider, different session, only when usage limits leave no other choice.
+  const sameProvider = available.filter(sameAuthorProvider);
+  const rankFallback = (t) => {
+    const usedPenalty = isUsedInstance(t) ? 2 : 0;
+    const exactPenalty = sameExactAuthor(t) ? 1 : 0;
+    return usedPenalty + exactPenalty;
+  };
+  return sameProvider
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => rankFallback(a.item) - rankFallback(b.item) || a.index - b.index)
+    .map(({ item }) => item);
+}
+
+const CRITICAL_TOUCH =
+  /^(?:AGENTS\.md$|scripts\/(?:merge-policy|check-for-bob)(?:\.test)?\.mjs$|scripts\/bt-build\.mjs$|apps\/[^/]+\/intent\/|\.(?:claude|codex)\/|\.agents\/hooks\/|\.github\/workflows\/|forgekit\.yml$)|(?:^|\/)(?:packages\/tower|apps\/tower-poc|tower|protocols)\b|(^|[./_-])(security|auth|permissions?|guards?|gates?|schema|migrat|protocol)([./_-]|$)|\.sql$/i;
+const COMPLEX_TOUCH =
+  /persist|sqlite|database|storage|concurren|mutex|transaction|reconnect|\/db\//i;
+
+/**
+ * Checks whether an issue/group needs the pre-coding Advisor plan gate and whether
+ * coding may start based on trusted issue comments.
+ */
+export function advisorGate({
+  flag = false,
+  risk,
+  labels = [],
+  touches = [],
+  title = "",
+  comments = [],
+} = {}) {
+  const labelSet = new Set(labels);
+  const paths = (touches ?? []).map((p) => String(p).replaceAll("`", "").trim()).filter(Boolean);
+  const inferredCritical =
+    risk === "critical" ||
+    labelSet.has("risk:critical") ||
+    /\bgate\b/i.test(title) ||
+    paths.some((p) => CRITICAL_TOUCH.test(p));
+  const inferredComplex =
+    risk === "complex" || labelSet.has("risk:complex") || paths.some((p) => COMPLEX_TOUCH.test(p));
+  const required =
+    flag === true ||
+    inferredCritical ||
+    inferredComplex ||
+    labelSet.has("advisor") ||
+    labelSet.has("review:advisor");
+
+  let latestPlanVersion = null;
+  const verdictsByVersion = new Map();
+  for (const comment of comments ?? []) {
+    if (!TRUSTED.has(comment?.authorAssociation)) continue;
+    const first = String(comment?.body ?? "")
+      .trim()
+      .split(/\r?\n/, 1)[0]
+      .trim();
+    const planMatch = ADVISOR_PLAN_COMMENT.exec(first);
+    if (planMatch) {
+      const version = Number(planMatch[1]);
+      if (latestPlanVersion === null || version >= latestPlanVersion) {
+        latestPlanVersion = version;
+      }
+      continue;
+    }
+    const verdictMatch = ADVISOR_VERDICT_COMMENT.exec(first);
+    if (verdictMatch) {
+      const version = Number(verdictMatch[2]);
+      verdictsByVersion.set(version, {
+        who: verdictMatch[1].trim(),
+        version,
+        verdict: verdictMatch[3],
+      });
+    }
+  }
+
+  const latestVerdict =
+    latestPlanVersion !== null ? (verdictsByVersion.get(latestPlanVersion) ?? null) : null;
+
+  if (!required) {
+    return {
+      required: false,
+      canCode: true,
+      status: "not-required",
+      latestPlanVersion,
+      approvedVersion: latestVerdict?.verdict === "APPROVE" ? latestPlanVersion : null,
+      advisor: latestVerdict?.who ?? null,
+      verdict: latestVerdict?.verdict ?? null,
+    };
+  }
+  if (latestPlanVersion === null) {
+    return {
+      required: true,
+      canCode: false,
+      status: "needs-plan",
+      latestPlanVersion: null,
+      approvedVersion: null,
+      advisor: null,
+      verdict: null,
+    };
+  }
+  if (!latestVerdict) {
+    return {
+      required: true,
+      canCode: false,
+      status: "awaiting-approval",
+      latestPlanVersion,
+      approvedVersion: null,
+      advisor: null,
+      verdict: null,
+    };
+  }
+  if (latestVerdict.verdict === "APPROVE") {
+    return {
+      required: true,
+      canCode: true,
+      status: "approved",
+      latestPlanVersion,
+      approvedVersion: latestPlanVersion,
+      advisor: latestVerdict.who,
+      verdict: "APPROVE",
+    };
+  }
+  return {
+    required: true,
+    canCode: false,
+    status: "changes-requested",
+    latestPlanVersion,
+    approvedVersion: null,
+    advisor: latestVerdict.who,
+    verdict: "REQUEST_CHANGES",
+  };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  if (!["builder", "reviewers"].includes(process.argv[2]))
-    throw Error("Expected builder or reviewers");
+  const mode = process.argv[2];
+  if (!["builder", "reviewers", "advisor-gate"].includes(mode)) {
+    throw Error("Expected builder, reviewers, or advisor-gate");
+  }
   const input = JSON.parse(readFileSync(0, "utf8"));
-  console.log(JSON.stringify(process.argv[2] === "reviewers" ? reviewers(input) : builder(input)));
+  const out =
+    mode === "reviewers"
+      ? reviewers(input)
+      : mode === "advisor-gate"
+        ? advisorGate(input)
+        : builder(input);
+  console.log(JSON.stringify(out));
 }

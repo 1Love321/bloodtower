@@ -36,8 +36,14 @@ const review = (kind, verdict, head = HEAD, authorAssociation = "OWNER") => ({
 });
 
 const BOTH_APPROVE = [
-  { body: `Review A (Grok Bot), head ${HEAD}, verdict APPROVE`, authorAssociation: "OWNER" },
-  review("Review B", "APPROVE"),
+  {
+    body: `Review A (Gemini Neon on Hammer, rev-a-1), head ${HEAD}, verdict APPROVE`,
+    authorAssociation: "OWNER",
+  },
+  {
+    body: `Advisor (Claude Opus 5.6 on Hammer, adv-1), head ${HEAD}, verdict APPROVE`,
+    authorAssociation: "OWNER",
+  },
 ];
 
 const CODE_ISSUE = {
@@ -263,7 +269,7 @@ describe("merge-policy waits for required reviews", () => {
     assert.deepEqual(result.reasons, ["Low review requests changes on the head"]);
   });
 
-  it("lets Review A and B cover draft art under the code gate", () => {
+  it("lets Review A and Advisor cover draft art under the code gate", () => {
     const art = { files: [file("packs/test/assets/a.webp")] };
     assert.equal(testsPr(["kind:code"], BOTH_APPROVE, art).tier, "auto");
   });
@@ -416,20 +422,60 @@ describe("merge-policy trial tier", () => {
     );
   });
 
-  it("uses one independent review for routine code and two for complex changes", () => {
+  it("uses Review A for routine code and Review A + Advisor for complex, critical, and --advisor work", () => {
     const one = codePr({ comments: [BOTH_APPROVE[0]] });
     assert.equal(classify(one).tier, "trial");
     assert.equal(classify({ ...one, labels: ["risk:complex"] }).tier, "bob");
     assert.equal(classify(codePr({ labels: ["risk:complex"] })).tier, "trial");
+    // Review B no longer satisfies the second gate for complex or critical heads.
+    const oldReviewB = classify(
+      codePr({
+        labels: ["risk:complex"],
+        comments: [
+          BOTH_APPROVE[0],
+          {
+            body: `Review B (Claude Opus 5.6 on Hammer, rev-b-1), head ${HEAD}, verdict APPROVE`,
+            authorAssociation: "OWNER",
+          },
+        ],
+      }),
+    );
+    assert.equal(oldReviewB.tier, "bob");
+    assert.deepEqual(oldReviewB.reasons, ["no Advisor APPROVE on the head"]);
+    assert.deepEqual(reviewPlan(codePr({ labels: ["risk:complex"] })).required, [
+      "Review A",
+      "Advisor",
+    ]);
+    assert.deepEqual(reviewPlan(codePr({ labels: ["risk:critical"] })).required, [
+      "Review A",
+      "Advisor",
+    ]);
+    // Same reviewer identity cannot satisfy both Review A and Advisor.
     assert.equal(
       classify(
         codePr({
           labels: ["risk:complex"],
-          comments: [review("Review A", "APPROVE"), review("Review B", "APPROVE")],
+          comments: [review("Review A", "APPROVE"), review("Advisor", "APPROVE")],
         }),
       ).tier,
       "bob",
     );
+    // --advisor (recorded on the linked issue via plan approval) adds Advisor to standard code.
+    const advisorIssue = {
+      ...CODE_ISSUE,
+      comments: [
+        {
+          body: "Advisor plan (Claude Opus 5.6 on Hammer, adv-0), plan v1, verdict APPROVE",
+          authorAssociation: "OWNER",
+        },
+      ],
+    };
+    assert.deepEqual(reviewPlan(codePr({ issue: advisorIssue })).required, ["Review A", "Advisor"]);
+    assert.equal(
+      classify(codePr({ issue: advisorIssue, comments: [BOTH_APPROVE[0]] })).tier,
+      "bob",
+    );
+    assert.equal(classify(codePr({ issue: advisorIssue, comments: BOTH_APPROVE })).tier, "trial");
     assert.equal(classify(codePr({ labels: ["risk:critical"] })).tier, "bob");
     assert.equal(
       reviewPlan(codePr({ files: [file("apps/bloodtower/src/server/storage.ts")] })).risk,
@@ -1070,9 +1116,13 @@ describe("merge-policy trial tier (issues #705, #992)", () => {
     );
     assert.equal(stale.tier, "bob");
     const changed = classify(
-      codePr({ comments: [...BOTH_APPROVE, review("Review B", "REQUEST_CHANGES")] }),
+      codePr({ comments: [...BOTH_APPROVE, review("Advisor", "REQUEST_CHANGES")] }),
     );
     assert.equal(changed.tier, "bob");
+    const legacyChanged = classify(
+      codePr({ comments: [...BOTH_APPROVE, review("Review B", "REQUEST_CHANGES")] }),
+    );
+    assert.equal(legacyChanged.tier, "bob");
   });
 
   it("caps the size at 300 changed lines", () => {
@@ -1190,7 +1240,7 @@ describe("runDigest", () => {
     assert.match(body, /2026-12-01/);
     assert.match(
       body,
-      /\| \[#7\]\(https:\/\/github\.com\/o\/r\/pull\/7\) \| merge:trial \| 150 \(\+120 −30\) \| Review A \(`Grok Bot`\) APPROVE; Review B \(`Claude on Hammer`\) APPROVE \|/,
+      /\| \[#7\]\(https:\/\/github\.com\/o\/r\/pull\/7\) \| merge:trial \| 150 \(\+120 −30\) \| Review A \(`Gemini Neon on Hammer, rev-a-1`\) APPROVE; Advisor \(`Claude Opus 5\.6 on Hammer, adv-1`\) APPROVE \|/,
     );
     assert.match(
       body,
@@ -1478,12 +1528,15 @@ describe("merge-policy clean-merge approval carry-forward (#923)", () => {
     const result = classify(
       pr({
         files: [file("apps/bloodtower/src/web/Screen.tsx")],
-        labels: ["kind:code"],
+        labels: ["kind:code", "risk:complex"],
         issue: CODE_ISSUE,
         approvedAncestors: [OLD],
         comments: [
-          { body: `Review A (Grok Bot), head ${OLD}, verdict APPROVE`, authorAssociation: "OWNER" },
-          review("Review B", "APPROVE", OLD),
+          {
+            body: `Review A (Gemini Neon on Hammer, rev-a-1), head ${OLD}, verdict APPROVE`,
+            authorAssociation: "OWNER",
+          },
+          review("Advisor", "APPROVE", OLD),
         ],
       }),
     );
@@ -1494,13 +1547,16 @@ describe("merge-policy clean-merge approval carry-forward (#923)", () => {
     const result = classify(
       pr({
         files: [file("apps/bloodtower/src/web/Screen.tsx")],
-        labels: ["kind:code"],
+        labels: ["kind:code", "risk:complex"],
         issue: CODE_ISSUE,
         approvedAncestors: [OLD],
         comments: [
-          { body: `Review A (Grok Bot), head ${OLD}, verdict APPROVE`, authorAssociation: "OWNER" },
-          review("Review B", "APPROVE", OLD),
-          review("Review B", "REQUEST_CHANGES", HEAD),
+          {
+            body: `Review A (Gemini Neon on Hammer, rev-a-1), head ${OLD}, verdict APPROVE`,
+            authorAssociation: "OWNER",
+          },
+          review("Advisor", "APPROVE", OLD),
+          review("Advisor", "REQUEST_CHANGES", HEAD),
         ],
       }),
     );
@@ -1512,16 +1568,16 @@ describe("merge-policy clean-merge approval carry-forward (#923)", () => {
     const result = classify(
       pr({
         files: [file("apps/bloodtower/src/web/Screen.tsx")],
-        labels: ["kind:code"],
+        labels: ["kind:code", "risk:complex"],
         issue: CODE_ISSUE,
         approvedAncestors: [OLD, OLDER],
         comments: [
           {
-            body: `Review A (Grok Bot), head ${OLDER}, verdict APPROVE`,
+            body: `Review A (Gemini Neon on Hammer, rev-a-1), head ${OLDER}, verdict APPROVE`,
             authorAssociation: "OWNER",
           },
-          review("Review B", "APPROVE", OLDER),
-          review("Review B", "REQUEST_CHANGES", OLD),
+          review("Advisor", "APPROVE", OLDER),
+          review("Advisor", "REQUEST_CHANGES", OLD),
         ],
       }),
     );
@@ -1592,7 +1648,7 @@ describe("risk-based review safeguards", () => {
         classify(
           codePr({
             labels: ["risk:complex"],
-            comments: [approval("Review A", a), approval("Review B", b)],
+            comments: [approval("Review A", a), approval("Advisor", b)],
           }),
         ).tier,
         "bob",

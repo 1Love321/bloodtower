@@ -1,13 +1,13 @@
 # Review A brief: does it match the design?
 
-Review A checks the design. When it is the only full review, also run every correctness pass in [REVIEW.md](../REVIEW.md). Wright or an independent coding session can perform this review.
+Review A checks the design. When it is the only full review (no Advisor gate), also run every correctness pass in [REVIEW.md](../REVIEW.md). An independent non-author coding session from the [bt-build reviewer roster](../.agents/skills/bt-build/SKILL.md#reviewer-roster) performs Review A. Grok Bot / Wright is not a reviewer.
 
 | Review | Question | Covers |
 | --- | --- | --- |
-| **Review A** (this file) | Does the change match the design? | The brief, the eval rows, the DEC and card ids, the PRD ids |
-| **Review B / Low review** | Can it break? | Bugs, races, restore and Continue paths, error handling, tower safety (bt-build, [Reviewers](../.agents/skills/bt-build/references/reviewers.md#reviewers)) |
+| **Review A** (this file) | Does the change match the design? | The brief, the eval rows, the DEC and card ids, the PRD ids (plus `REVIEW.md` breakage passes when there is no Advisor review) |
+| **Advisor / Low review** | Can it break? | Bugs, races, restore and Continue paths, error handling, tower safety, and plan adherence (bt-build, [Reviewers](../.agents/skills/bt-build/references/reviewers.md#reviewers)) |
 
-CI covers the build, types, tests and e2e. Review A doesn't redo them. `ask-grok review` (foundry) includes this file in the request it sends Grok (bpaksi/foundry#71). bt-build starts Review A on the current head as soon as the PR opens ([Review A when the PR opens](../.agents/skills/bt-build/references/review-a.md#review-a-when-the-pr-opens)).
+CI covers the build, types, tests and e2e. Review A doesn't redo them. `bt-build` and `plan-run` start Review A on the current head as soon as the PR opens ([Review A when the PR opens](../.agents/skills/bt-build/references/review-a.md#review-a-when-the-pr-opens)).
 
 ## What Review A reads
 
@@ -29,7 +29,7 @@ CI covers the build, types, tests and e2e. Review A doesn't redo them. `ask-grok
 - **The brief's scope.** Does the diff do what the brief says and no more? A design change the brief didn't ask for (new copy, a changed flow, a different rule) is a finding unless the PR records it in the brief or spec.
 - **Tests for the design.** Does a test that can fail pin each design behavior the PR adds or changes?
 
-Review A doesn't hunt for races, error handling or tower-safety bugs; Review B does. If it sees one anyway, it reports it as non-blocking unless it meets the blocker bar below.
+When an Advisor review also runs on the PR, Review A focuses on design match while the Advisor handles the breakage passes; if Review A spots a breakage bug anyway, it reports it as non-blocking unless it meets the blocker bar below. When Review A is the only full review, it runs all passes in [REVIEW.md](../REVIEW.md).
 
 ## The blocker bar
 
@@ -45,10 +45,10 @@ The verdict line is Review A's own: the coordinator never counts a `REQUEST_CHAN
 
 ## How Review A reports
 
-One PR comment, posted by `ask-grok review --post`, at most about 1,500 characters:
+One PR comment, at most about 1,500 characters:
 
 ```text
-Review A (Grok Bot), head <full sha>, verdict <APPROVE|REQUEST_CHANGES>
+Review A (<provider> / <model> on <machine>, <session id>), head <full sha>, verdict <APPROVE|REQUEST_CHANGES>
 
 Design ids checked: <DEC-928, UI-041, PRD-12, EV-3, … | none cited>
 
@@ -68,4 +68,4 @@ Follow-ups:
 
 ## Rounds 2 and 3
 
-A fix-round review checks the change since the last reviewed head and the code it touches, not the whole PR (AGENTS.md, "Rules"). The exception is a first Review A in round 2 or 3: when no earlier head of this PR has a Review A (their Review A was unavailable), there is no head Review A reviewed, and it reviews the whole PR as in round 1. The request carries the earlier findings from both reviews. Review A confirms its own earlier blockers are fixed, and doesn't repeat Review B's open findings: those are Review B's to re-check.
+A fix-round review checks the change since the last reviewed head and the code it touches, not the whole PR (AGENTS.md, "Rules"). The exception is a first Review A in round 2 or 3: when no earlier head of this PR has a Review A (their Review A was unavailable), there is no head Review A reviewed, and it reviews the whole PR as in round 1. The request carries the earlier findings from both reviews. Review A confirms its own earlier blockers are fixed, and doesn't repeat the Advisor's open findings: those are the Advisor's to re-check.
