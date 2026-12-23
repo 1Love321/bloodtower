@@ -43,6 +43,7 @@ that, do not ask for approval or more information.
    files. If a ruling is missing, swap `plan:in-progress` for `plan:blocked`,
    comment the missing ruling, report it, and take the next eligible group.
    Implement, test and fix in this thread, within Touches.
+   For a player-facing scene, follow [playable experience](#playable-experience).
    Use [local testing](references/local-testing.md) when relevant. Run targeted
    checks and pnpm check. Respect hooks and safety rules.
 3. Commit and push with the repository guards. Create a PR with pull_request_create,
@@ -74,3 +75,29 @@ that, do not ask for approval or more information.
    eligible work remains. On merge or close follow [after-merge](references/after-the-merge.md).
    Recompute the queue from GitHub before the next group. Report PRs, evidence,
    unresolved gates and remaining eligible issues. Keep the thread for later fixes.
+
+## Playable experience
+
+A faithful build can still be a weak game. Spec match, tests and reviews prove
+the brief. They do not prove the table wants to keep playing.
+
+When an issue changes a playable scene, TV composition, iPad prompt, travel,
+battle, dungeon or ending:
+
+1. Play the changed sequence on the running TV and iPad, not only the unit
+   tests. Watch arrival, attention, reading, timing and whether the next action
+   is obvious from the couch.
+2. Judge the assembled moment: painting, type, motion, sound, narration and
+   the iPad choice together. A correct asset in the wrong place still fails.
+3. Keep mockups and approved copy as the brief. Challenge them only when Bob
+   already gave creative authority for that scene. Otherwise record the
+   experience problem for Bob and do not silently redesign it.
+4. Do not expand the issue into a new feature, a new tool or a new approval
+   gate. Finish the named sequence.
+5. Put the play notes in the PR under For Bob: what you played, what felt
+   weak, and what you left unchanged because it needs a ruling.
+
+Review A still asks whether the change matches the design. For a player-facing
+scene it also asks whether the played result is clear and worth continuing.
+A mismatch with the brief is still a blocker. A weak experience that matches
+the brief is a note for Bob, not a silent rewrite.
