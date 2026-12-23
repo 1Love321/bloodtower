@@ -192,6 +192,18 @@ describe("the contract", () => {
     expect((await api.artItem(1, answering(body))).previews).toEqual([good]);
   });
 
+  it("gives a credit no link that could run a script", async () => {
+    const body = recorded("art-item");
+    body.attribution.sourceUrl = "javascript:alert(1)";
+    expect((await api.artItem(1, answering(body))).credit).not.toHaveProperty("page");
+  });
+
+  it("reads the pieces pinned to a concept", async () => {
+    const body = { ...recorded("concept-sample"), references: [recorded("art-item")] };
+    const { pinned } = await api.conceptHandoff("concept-1", answering(body));
+    expect(pinned.map((item) => item.id)).toEqual([1]);
+  });
+
   it("refuses a handoff in a format it does not know", async () => {
     const body = { ...recorded("concept-sample"), schemaVersion: "gamefoundry.sample.v2" };
     await expect(api.conceptHandoff("concept-1", answering(body))).rejects.toThrow("sample.v2");
@@ -287,8 +299,42 @@ describe("the request", () => {
     });
     await expect(api.artItem(1, source)).rejects.toMatchObject({
       code: "GF_AI_OFFLINE",
-      message: "GameFoundry did not answer /api/art/assets/1 within 15 seconds.",
+      message: "GameFoundry did not finish /api/art/assets/1 within 15 seconds.",
     });
+  });
+
+  it.each([
+    ["before it answers", false],
+    ["half way through an answer", true],
+  ])("gives up on a service that hangs %s", async (_, begins) => {
+    const server = createServer((_request, response) => {
+      if (begins)
+        response.writeHead(200, { "content-type": "application/json" }).write('{"items":');
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    try {
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      await expect(api.concepts({ url, timeoutMs: 100 })).rejects.toMatchObject({
+        code: "GF_AI_OFFLINE",
+        message: "GameFoundry did not finish /api/concepts within 0.1 seconds.",
+      });
+      const status = await gamefoundryStatus({ url, timeoutMs: 100 });
+      expect(status.answering).toBe(false);
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+
+  it("gives every request a time limit", async () => {
+    const { source, asked } = serving(() => new Response("x"));
+    const limits = vi.spyOn(AbortSignal, "timeout");
+    await api.referenceFile("study-a/a.png", source);
+    await api.conceptHandoff("concept-1", source).catch(() => undefined);
+    await api.concepts(source).catch(() => undefined);
+    expect(limits.mock.calls.flat()).toEqual([60_000, 120_000, 15_000]);
+    expect(asked.every(({ init }) => init?.signal instanceof AbortSignal)).toBe(true);
   });
 
   it("refuses an address that is not http", async () => {
@@ -330,7 +376,7 @@ describe("what GameFoundry can do right now", () => {
       art: { state: "ready" },
       references: { state: "off" },
       concepts: { state: "ready" },
-      writing: { state: "off", why: "The model host did not answer." },
+      writing: { state: "off", why: "The language model is not running." },
     });
   });
 
@@ -340,11 +386,56 @@ describe("what GameFoundry can do right now", () => {
     const { capabilities } = await status(health, { items: [{}] });
     expect(capabilities.references).toMatchObject({
       state: "unusable",
-      why: expect.stringContaining("references.ready"),
+      why: "The reference library sent an answer ArtDesign cannot use.",
     });
     expect(capabilities.concepts.state).toBe("unusable");
     expect(capabilities.art.state).toBe("ready");
-    expect(errors).toHaveBeenCalled();
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining("references.ready"));
+  });
+
+  const PARTS = [
+    ["art", "gameart"],
+    ["references", "references"],
+    ["writing", "modelHost"],
+  ] as const;
+  it.each(PARTS)("judges %s by itself: broken, switched off or absent", async (name, field) => {
+    const flag = name === "writing" ? "available" : "ready";
+    const others = (found: Awaited<ReturnType<typeof status>>) =>
+      Object.entries(found.capabilities)
+        .filter(([key]) => key !== name && key !== "writing")
+        .every(([, item]) => item.state === "ready");
+    const reason = "no route to http://inside.example/v1 for /data/x.db";
+    for (const [value, state] of [
+      [{ [flag]: "yes" }, "unusable"],
+      [{ [flag]: false, reason }, "off"],
+      [undefined, "off"],
+    ] as const) {
+      const found = await status({ ...recorded("health"), [field]: value });
+      expect(found.capabilities[name].state).toBe(state);
+      expect(others(found)).toBe(true);
+      expect(JSON.stringify(found)).not.toMatch(/inside\.example|\/data\//);
+    }
+  });
+
+  it.each([
+    [404, "off"],
+    [503, "off"],
+    [500, "unusable"],
+  ])("judges the Concept Lab by itself when it answers %s", async (code, state) => {
+    const { source } = serving((url) =>
+      url.pathname === "/health"
+        ? Response.json(recorded("health"))
+        : new Response("", { status: code }),
+    );
+    const { capabilities } = await gamefoundryStatus(source);
+    expect(capabilities.concepts.state).toBe(state);
+    expect(JSON.stringify(capabilities)).not.toContain("/api/");
+    expect(capabilities.art.state).toBe("ready");
+  });
+
+  it("does not fall over a version that is not text", async () => {
+    const found = await status({ ...recorded("health"), version: 2 });
+    expect(found.capabilities.art.state).toBe("unusable");
   });
 
   it("is quietly off when GameFoundry is stopped", async () => {

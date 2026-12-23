@@ -13,7 +13,8 @@ export type Credit = {
   line: string;
   author: string;
   licenses: string[];
-  page: string;
+  /** The piece's own page. Absent when it is not a web link. */
+  page?: string | undefined;
 };
 
 export type ArtFile = {
@@ -83,12 +84,17 @@ export type ConceptHandoff = {
   pinned: Art[];
 };
 
+/** Safe to put in a link: never a script. */
+const isWebLink = (link: string): boolean =>
+  URL.canParse(link) && /^https?:$/.test(new URL(link).protocol);
+
 /** The catalog mirrors one site. A preview from anywhere else is not one to put on the page. */
 const onCatalogSite = (link: string): boolean =>
   URL.canParse(link) && new URL(link).origin === "https://opengameart.org";
 
 const art = (item: Fields): Art => {
   const credit = item.in("attribution");
+  const sourceUrl = credit.text("sourceUrl");
   return {
     id: item.number("id"),
     title: item.text("title"),
@@ -100,7 +106,7 @@ const art = (item: Fields): Art => {
       line: credit.text("creditLine"),
       author: credit.text("author"),
       licenses: credit.texts("licenses"),
-      page: credit.text("sourceUrl"),
+      ...(isWebLink(sourceUrl) ? { page: sourceUrl } : {}),
     },
     previews: item.texts("previewUrls").filter(onCatalogSite),
     files: item.each("files", (file) => ({

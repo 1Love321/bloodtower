@@ -29,7 +29,7 @@
   },
   "modelHost": {
     "available": true,
-    "url": "http://ollama:11434/v1",
+    "url": "http://models.example/v1",
     "models": []
   }
 }

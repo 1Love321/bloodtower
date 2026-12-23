@@ -21,22 +21,40 @@ export type Status = {
 };
 
 const HEALTH_MS = 4_000;
-const off = (why: string): State => ({ state: "off", why });
+const NAMES: Record<Capability, string> = {
+  art: "The art catalog",
+  references: "The reference library",
+  concepts: "The Concept Lab",
+  writing: "The language model",
+};
+
+/**
+ * `why` is for the author, in plain words. GameFoundry's own reason can hold server addresses and
+ * paths, so it goes to the log.
+ */
+function off(why: string, detail?: string | undefined): State {
+  if (detail !== undefined) console.debug(`[GF_AI_OFFLINE] ${why} ${detail}`);
+  return { state: "off", why };
+}
+
+function unusable(what: string, error: unknown): State {
+  console.error(`[GF_AI_RESPONSE] ${what}: ${errorText(error)}`);
+  return { state: "unusable", why: `${what} sent an answer ArtDesign cannot use.` };
+}
 
 /** One capability's reading. A bad answer for one leaves the others as they are. */
 function judge(name: Capability, read: () => State): State {
   try {
     return read();
   } catch (error) {
-    console.error(`[GF_AI_RESPONSE] GameFoundry ${name}: ${errorText(error)}`);
-    return { state: "unusable", why: errorText(error) };
+    return unusable(NAMES[name], error);
   }
 }
 
 function artState(health: Fields): State {
   if (!health.has("gameart")) return off("This GameFoundry has no art catalog.");
   const art = health.in("gameart");
-  if (!art.flag("ready")) return off(art.maybeText("reason") ?? "The art catalog is not ready.");
+  if (!art.flag("ready")) return off("The art catalog is not ready.", art.maybeText("reason"));
   if (art.has("mediaCache") && art.in("mediaCache").number("cachedMediaFiles") === 0) {
     return { state: "ready", note: "Search works. No catalog files are downloaded yet." };
   }
@@ -47,7 +65,7 @@ function referencesState(health: Fields): State {
   if (!health.has("references")) return off("This GameFoundry has no reference library.");
   const library = health.in("references");
   if (!library.flag("ready")) {
-    return off(library.maybeText("reason") ?? "The reference library is not ready.");
+    return off("The reference library is not ready.", library.maybeText("reason"));
   }
   return library.has("stale") && library.flag("stale")
     ? { state: "ready", note: "Some reference files changed since they were indexed." }
@@ -55,10 +73,10 @@ function referencesState(health: Fields): State {
 }
 
 function writingState(health: Fields): State {
-  if (!health.has("modelHost")) return off("This GameFoundry has no language model host.");
+  if (!health.has("modelHost")) return off("This GameFoundry has no language model.");
   const host = health.in("modelHost");
   if (!host.flag("available")) {
-    return off(host.maybeText("reason") ?? "The language model is not running.");
+    return off("The language model is not running.", host.maybeText("reason"));
   }
   // `/v1/models` lists the art presets even then, so it cannot be asked instead.
   return host.texts("models").length === 0
@@ -75,10 +93,10 @@ async function conceptsState(source: Source): Promise<State> {
     });
   } catch (error) {
     if (error instanceof NotThere) return off("This GameFoundry has no Concept Lab.");
-    if (error instanceof GfError && error.code === "GF_AI_OFFLINE") return off(error.message);
-    return judge("concepts", () => {
-      throw error;
-    });
+    if (error instanceof GfError && error.code === "GF_AI_OFFLINE") {
+      return off("The Concept Lab is not answering.", error.message);
+    }
+    return unusable(NAMES.concepts, error);
   }
 }
 
@@ -100,26 +118,28 @@ export async function gamefoundryStatus(source: Source = {}): Promise<Status> {
   if (body instanceof GfError) {
     if (body.code === "GF_AI_OFFLINE") {
       // Expected when GameFoundry is stopped. Nothing is wrong, so it is not an error line.
-      console.debug(`[GF_AI_OFFLINE] ${body.message}`);
-      return { answering: false, capabilities: all(off(body.message)) };
+      return {
+        answering: false,
+        capabilities: all(off("GameFoundry is not answering.", body.message)),
+      };
     }
-    console.error(`[${body.code}] GameFoundry health: ${body.message}`);
-    return { answering: true, capabilities: all({ state: "unusable", why: body.message }) };
+    return { answering: true, capabilities: all(unusable("GameFoundry", body)) };
   }
   let health: Fields;
+  let version: string | undefined;
   try {
     health = new Fields(body, "health");
-    // Another program can hold the port. Nothing it says about itself is GameFoundry's.
+    version = health.maybeText("version");
     if (health.maybeText("service") !== "gamefoundry") {
-      throw new GfError("GF_AI_RESPONSE", "Something other than GameFoundry is answering there.");
+      // Another program can hold the port. Nothing it says about itself is GameFoundry's.
+      throw new GfError("GF_AI_RESPONSE", "the service there is not GameFoundry");
     }
   } catch (error) {
-    console.error(`[GF_AI_RESPONSE] GameFoundry health: ${errorText(error)}`);
-    return { answering: true, capabilities: all({ state: "unusable", why: errorText(error) }) };
+    return { answering: true, capabilities: all(unusable("GameFoundry's address", error)) };
   }
   return {
     answering: true,
-    version: health.maybeText("version"),
+    version,
     capabilities: {
       art: judge("art", () => artState(health)),
       references: judge("references", () => referencesState(health)),

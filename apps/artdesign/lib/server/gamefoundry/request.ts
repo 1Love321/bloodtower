@@ -10,7 +10,12 @@ const JSON_MS = 15_000;
 const FILE_MS = 60_000;
 
 /** Where GameFoundry is and how to reach it. Tests give both. */
-export type Source = { url?: string | undefined; fetch?: typeof fetch | undefined };
+export type Source = {
+  url?: string | undefined;
+  fetch?: typeof fetch | undefined;
+  /** A shorter limit than each request's own, in ms. */
+  timeoutMs?: number | undefined;
+};
 export type Query = Record<string, string | number | undefined>;
 
 /** GameFoundry answered, and the thing asked for is not there. */
@@ -59,28 +64,33 @@ async function get(
   ms: number,
 ): Promise<{ bytes: Uint8Array; path: string }> {
   const url = address(source, parts, query);
+  const path = url.pathname;
+  const limitMs = Math.min(ms, source.timeoutMs ?? ms);
+  /** Up but busy, or hung: from here they look the same, so say only what is known. */
+  const slow = (error: unknown): GfError | undefined =>
+    error instanceof Error && error.name === "TimeoutError"
+      ? new GfError(
+          "GF_AI_OFFLINE",
+          `GameFoundry did not finish ${path} within ${limitMs / 1000} seconds.`,
+          { cause: error },
+        )
+      : undefined;
   let response: Response;
   try {
     response = await (source.fetch ?? fetch)(url, {
       redirect: "error",
-      signal: AbortSignal.timeout(ms),
+      signal: AbortSignal.timeout(limitMs),
     });
   } catch (error) {
-    if (error instanceof Error && error.name === "TimeoutError") {
-      // Up but busy, or hung: from here they look the same, so say only what is known.
-      throw new GfError(
+    throw (
+      slow(error) ??
+      new GfError(
         "GF_AI_OFFLINE",
-        `GameFoundry did not answer ${url.pathname} within ${ms / 1000} seconds.`,
+        `GameFoundry is not answering at ${url.origin} (${errorText(error)}).`,
         { cause: error },
-      );
-    }
-    throw new GfError(
-      "GF_AI_OFFLINE",
-      `GameFoundry is not answering at ${url.origin} (${errorText(error)}).`,
-      { cause: error },
+      )
     );
   }
-  const path = url.pathname;
   if (!response.ok) {
     await response.body?.cancel();
     if (response.status === 404)
@@ -94,7 +104,7 @@ async function get(
     return { bytes: await read(response, limit, path), path };
   } catch (error) {
     if (error instanceof GfError) throw error;
-    throw unusable(`${path} did not arrive whole (${errorText(error)})`, error);
+    throw slow(error) ?? unusable(`${path} did not arrive whole (${errorText(error)})`, error);
   }
 }
 

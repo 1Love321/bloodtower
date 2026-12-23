@@ -20,7 +20,7 @@
       "input": "a tower on a hill",
       "searchQueries": ["a tower on a hill"],
       "modelUsed": false,
-      "fallbackReason": "Unable to reach model host at http://host.docker.internal:11434/v1: All connection attempts failed",
+      "fallbackReason": "Unable to reach model host at http://models.example/v1: All connection attempts failed",
       "timestamp": "2026-12-23T11:47:31.120888Z"
     }
   ],
@@ -122,5 +122,5 @@
     }
   ],
   "modelUsed": false,
-  "fallbackReason": "Unable to reach model host at http://host.docker.internal:11434/v1: All connection attempts failed"
+  "fallbackReason": "Unable to reach model host at http://models.example/v1: All connection attempts failed"
 }
