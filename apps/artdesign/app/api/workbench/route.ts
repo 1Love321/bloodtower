@@ -1,18 +1,18 @@
+import { AUDIO_KINDS } from "../../../lib/drop.ts";
 import { GfError } from "../../../lib/errors.ts";
 import { adopt } from "../../../lib/server/adopt.ts";
 import { arrivalPreview } from "../../../lib/server/arrival.ts";
 import { type ReviewRequest, reviewBrief } from "../../../lib/server/brief.ts";
-import { addCandidate, candidateImage, candidates } from "../../../lib/server/candidates.ts";
+import {
+  addCandidate,
+  addRecording,
+  candidateImage,
+  candidates,
+} from "../../../lib/server/candidates.ts";
 import { loadConfig } from "../../../lib/server/config.ts";
 import { savedBrief, scope } from "../../../lib/server/context.ts";
 import { generate, generationState } from "../../../lib/server/generation.ts";
-import {
-  errorResponse,
-  imageForm,
-  jsonBody,
-  saved,
-  stringField,
-} from "../../../lib/server/http.ts";
+import { errorResponse, jsonBody, saved, stringField, takeForm } from "../../../lib/server/http.ts";
 import { openWorkspace } from "../../../lib/server/packs.ts";
 import {
   checkOrigin,
@@ -32,7 +32,7 @@ export async function POST(request: Request) {
     const root = workRoot();
     const multipart = request.headers.get("content-type")?.startsWith("multipart/form-data");
     const body: Record<string, unknown> = multipart
-      ? await imageForm(request)
+      ? await takeForm(request)
       : await jsonBody(request);
     const action = stringField(body, "action");
     const config = loadConfig();
@@ -59,13 +59,11 @@ export async function POST(request: Request) {
         return Response.json(await saved(config, pack));
       });
     if (action === "generation" || action === "generate") {
-      const tab = await connection(root, "resume", stringField(body, "key"), origin, "", "");
-      if (!tab) throw new GfError("GF_BAD_REQUEST", "Reconnect to T3.");
       const target = { pack, row };
       return Response.json(
         action === "generation"
-          ? await generationState(root, config, target, tab.thread)
-          : await generate(root, config, target, tab.thread, body),
+          ? await generationState(root, config, target)
+          : await generate(root, config, target, body),
       );
     }
     if (action === "review" || action === "discard" || action === "accept") {
@@ -93,6 +91,23 @@ export async function POST(request: Request) {
     if (!entry || entry.suppressed)
       throw new GfError("GF_ROW_UNKNOWN", "Asset no longer exists. Ask T3 for a fresh link.");
     if (action === "pair") return await session(action, pack, row);
+    const sound =
+      entry.kind === "atomic" && (AUDIO_KINDS as readonly string[]).includes(entry.detail ?? "");
+    if (action === "list" && sound) return Response.json(await candidates(root, { pack, row }));
+    if (action === "import" && sound && body.file instanceof File) {
+      const brief = savedBrief(entry);
+      const bytes = Buffer.from(await body.file.arrayBuffer());
+      return Response.json(
+        await addRecording(
+          root,
+          { pack, row },
+          body.file.name,
+          brief === null ? null : digest(brief),
+          bytes,
+          brief,
+        ),
+      );
+    }
     if (entry.kind !== "atomic" || !["image", "portrait"].includes(entry.detail ?? ""))
       throw new GfError("GF_BAD_REQUEST", "Choose an image asset.");
     if (action === "arrival")

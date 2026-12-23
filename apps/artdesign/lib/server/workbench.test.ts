@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { addCandidate, candidateImage, candidates } from "./candidates.ts";
-import { imageForm } from "./http.ts";
+import { takeForm } from "./http.ts";
 import { checkOrigin, connection, createLink, workRoot } from "./pair.ts";
 import { capability, cost, requireVerified } from "./providers.ts";
 
@@ -152,11 +152,11 @@ it("reads multipart without content length but caps actual bytes", async () => {
   form.set("file", new Blob(["valid"]), "image.png");
   const request = new Request(origin, { method: "POST", body: form });
   request.headers.delete("content-length");
-  const result = await imageForm(request);
+  const result = await takeForm(request);
   expect(await (result.file as File).text()).toBe("valid");
   const large = new FormData();
-  large.set("file", new Blob([new Uint8Array(17 * 1024 * 1024)]), "huge.png");
-  await expect(imageForm(new Request(origin, { method: "POST", body: large }))).rejects.toThrow(
+  large.set("file", new Blob([new Uint8Array(51 * 1024 * 1024)]), "huge.png");
+  await expect(takeForm(new Request(origin, { method: "POST", body: large }))).rejects.toThrow(
     /16 MiB/,
   );
 });

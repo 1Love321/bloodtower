@@ -100,13 +100,17 @@ test("a picture that fails before the page is ready is still reported", async ({
       await route.continue();
     });
     const failed = page.waitForResponse((response) => response.status() === 404);
-    await page.goto(`/?pack=${BASE_ID}&row=${encodeURIComponent(`assets:${id}`)}`);
+    await page.goto(`/?pack=${BASE_ID}&row=${encodeURIComponent(`assets:${id}`)}&details=1`);
     await failed;
-    const row = page.getByRole("row").filter({ hasText: id });
-    await expect(row.getByRole("alert")).toHaveText("! Missing");
     await expect(stage(page).locator(".media-problem").filter({ visible: true })).toContainText(
       "is missing",
     );
+    // On the wall too, where a tile names the problem only.
+    const again = page.waitForResponse((response) => response.status() === 404);
+    await page.goto(`/?pack=${BASE_ID}`);
+    await page.getByRole("searchbox", { name: "Find a piece" }).fill(id);
+    await again;
+    await expect(page.locator(".tile").getByRole("alert").first()).toHaveText("! Missing");
   } finally {
     writeFileSync(path, whole);
   }

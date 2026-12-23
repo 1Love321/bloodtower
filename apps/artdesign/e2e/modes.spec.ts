@@ -3,14 +3,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { openRow, saveButton } from "./support/app.ts";
+import { openList, openRow, saveButton } from "./support/app.ts";
 import { BASE_ID, STORY_ID, workspace } from "./support/workspace.ts";
 
 const ws = workspace();
 const baseBytes = () => readFileSync(join(ws.baseDir, "pack.json"), "utf8");
 
 test("base mode opens the base pack read/write", async ({ page }) => {
-  await page.goto(`/?pack=${BASE_ID}`);
+  await openList(page, BASE_ID);
   await expect(page.getByText("base: read/write")).toBeVisible();
   const editor = await openRow(page, BASE_ID, "assets:pool.silence", "pool.silence");
   await expect(editor.getByRole("note")).toHaveCount(0);
@@ -18,7 +18,7 @@ test("base mode opens the base pack read/write", async ({ page }) => {
 });
 
 test("story mode shows inherited rows read-only and refuses a write", async ({ page }) => {
-  await page.goto(`/?pack=${STORY_ID}`);
+  await openList(page, STORY_ID);
   await expect(page.getByText("story: The Ruined Keep, over base (read-only)")).toBeVisible();
 
   const id = "vo.narrator.battle-round-won";

@@ -3,9 +3,10 @@ import { dirname, join } from "node:path";
 import { getSharp } from "next/experimental/image-optimizer-transform.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { adopt } from "./adopt.ts";
-import { addCandidate, candidates } from "./candidates.ts";
+import { addCandidate, addRecording, candidateImage, candidates } from "./candidates.ts";
 import { compileOpenPack } from "./compile.ts";
 import * as edit from "./edit.ts";
+import { rememberLookOnly } from "./look-only.ts";
 import { openWorkspace } from "./packs.ts";
 import { makeTestPacks, type TestPacks } from "./test-packs.ts";
 
@@ -105,4 +106,55 @@ it("updates a story replacement without touching the base portrait", async () =>
     value: { status: "draft", file: expect.stringContaining(item.id) },
   });
   expect(readFileSync(base)).toEqual(before);
+});
+
+/** Half a second of a quiet square wave. */
+function wav(): Buffer {
+  const samples = 4000;
+  const bytes = Buffer.alloc(44 + samples, 120);
+  bytes.write("RIFF", 0);
+  bytes.writeUInt32LE(36 + samples, 4);
+  bytes.write("WAVEfmt ", 8);
+  bytes.writeUInt32LE(16, 16);
+  bytes.writeUInt16LE(1, 20);
+  bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt32LE(8000, 24);
+  bytes.writeUInt32LE(8000, 28);
+  bytes.writeUInt16LE(1, 32);
+  bytes.writeUInt16LE(8, 34);
+  bytes.write("data", 36);
+  bytes.writeUInt32LE(samples, 40);
+  return bytes;
+}
+
+it("a recording becomes a sound's draft by what it is, and never a picture's", async () => {
+  const line = { pack: target.pack, row: "assets:gate-line" };
+  const path = join(packs.storyDir, "pack.json");
+  const pack = read();
+  pack.assets["gate-line"] = { type: "atomic", kind: "voice", text: "Who goes there?" };
+  writeFileSync(path, JSON.stringify(pack));
+  const item = await addRecording(packs.root, line, "take one.mp3", null, wav());
+  // Named .mp3, but it is a WAV.
+  expect(item).toMatchObject({ sound: "wav", width: 0, height: 0 });
+  const played = await candidateImage(packs.root, line, item.id);
+  expect(played.headers.get("content-type")).toBe("audio/wav");
+  await adopt(packs.root, packs.config, line, item.id, pack.assets["gate-line"], false);
+  const entry = read().assets["gate-line"];
+  expect(entry).toMatchObject({ status: "draft", text: "Who goes there?" });
+  expect(entry.file).toMatch(/\.wav$/);
+  expect(readFileSync(join(packs.storyDir, entry.file))).toEqual(wav());
+
+  const stray = await addRecording(packs.root, target, "x.wav", null, wav());
+  await expect(apply(stray.id, read().assets["keep-bg"])).rejects.toThrow(/cannot stand in/);
+  for (const bytes of [png, Buffer.from("not a recording"), Buffer.alloc(0)])
+    await expect(addRecording(packs.root, line, "x.wav", null, bytes)).rejects.toMatchObject({
+      code: "GF_DROP_INVALID",
+    });
+});
+
+it("refuses a sound from the reference library when it comes back as a file", async () => {
+  await rememberLookOnly(packs.root, "library:9", wav());
+  await expect(addRecording(packs.root, target, "x.wav", null, wav())).rejects.toMatchObject({
+    code: "GF_LOOK_ONLY",
+  });
 });

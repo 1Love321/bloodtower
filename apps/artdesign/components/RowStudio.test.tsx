@@ -139,44 +139,6 @@ describe("RowStudio", () => {
     expect(screen.getByRole("button", { name: "Draft prompt with AI" })).toBeTruthy();
   });
 
-  it("pulls a Concept Lab sample into the row as a draft, only with a session id", async () => {
-    const ctx = ctxWith(online);
-    render(<RowStudio ctx={ctx} row={rowOf("assets:gate-sfx")} editable authoringOp={vi.fn()} />);
-    const pull = screen.getByRole("button", { name: "Pull concept sample as draft" });
-    expect((pull as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Concept session"), { target: { value: " abc " } });
-    fireEvent.click(pull);
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(sent()).toEqual([
-      {
-        url: "/api/ai",
-        body: { pack: "base", task: "concept", row: "assets:gate-sfx", session: "abc" },
-      },
-    ]);
-    await vi.waitFor(() => expect(ctx.afterWrite).toHaveBeenCalled());
-  });
-
-  it("hides the concept import when the helper is off or the row is read-only", () => {
-    const { rerender } = render(
-      <RowStudio
-        ctx={ctxWith(offline)}
-        row={rowOf("assets:gate-sfx")}
-        editable
-        authoringOp={vi.fn()}
-      />,
-    );
-    expect(screen.queryByRole("button", { name: "Pull concept sample as draft" })).toBeNull();
-    rerender(
-      <RowStudio
-        ctx={ctxWith(online)}
-        row={rowOf("assets:gate-sfx")}
-        editable={false}
-        authoringOp={vi.fn()}
-      />,
-    );
-    expect(screen.queryByRole("button", { name: "Pull concept sample as draft" })).toBeNull();
-  });
-
   const studio = (ctx: StudioContext, key: string, confirm = () => true, editable = true) =>
     render(
       <RowStudio
@@ -191,7 +153,17 @@ describe("RowStudio", () => {
   it("renders one asset only after the author confirms the paid render", async () => {
     const ctx = ctxWith(offline);
     const confirm = vi.fn(() => false);
-    studio(ctx, "assets:sage-portrait", confirm);
+    const row = rowOf("assets:sage-mouth");
+    const value = { ...(row.value as object), status: "final" };
+    render(
+      <RowStudio
+        ctx={ctx}
+        row={{ ...row, value }}
+        editable
+        authoringOp={vi.fn()}
+        confirm={confirm}
+      />,
+    );
     const button = screen.getByRole("button", { name: "Render new take" }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     fireEvent.click(screen.getByLabelText("Render over a final asset"));
@@ -208,7 +180,7 @@ describe("RowStudio", () => {
         body: {
           pack: "base",
           action: "renderAsset",
-          id: "sage-portrait",
+          id: "sage-mouth",
           mode: "studio",
           confirm: "paid",
           final: true,
@@ -217,39 +189,30 @@ describe("RowStudio", () => {
     ]);
   });
 
-  it("offers no ordinary render on a glow mask's own row", () => {
-    const mask = { type: "atomic", kind: "image", file: "masters/glow.hall.png", status: "draft" };
-    render(
-      <RowStudio
-        ctx={ctxWith(offline)}
-        row={{ ...rowOf("assets:sage-portrait"), id: "glow.hall", value: mask }}
-        editable
-        authoringOp={vi.fn()}
-      />,
-    );
-    expect(screen.getByRole("button", { name: "Redo" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Render new take" })).toBeNull();
-  });
-
-  it("offers AI art mode for pictures only", () => {
-    studio(ctxWith(offline), "assets:sage-portrait");
+  it("leaves what stands on the easel to its Create, and offers AI art for a mouth set", () => {
+    for (const row of ["assets:sage-portrait", "assets:gate-sfx"]) {
+      studio(ctxWith(offline), row);
+      expect(screen.getByRole("button", { name: "Redo" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Render new take" })).toBeNull();
+      cleanup();
+    }
+    studio(ctxWith(offline), "assets:sage-mouth");
     expect(screen.getByLabelText("Render mode")).toBeTruthy();
-    cleanup();
-    studio(ctxWith(offline), "assets:gate-sfx");
-    expect(screen.queryByLabelText("Render mode")).toBeNull();
   });
 
   it("shows the renderer's own code when a take fails", async () => {
     fetchMock.mockImplementation(async () =>
-      Response.json({ failed: { id: "gate-sfx", code: "AS-CONFIG-1", message: "no work folder" } }),
+      Response.json({
+        failed: { id: "sage-mouth", code: "AS-CONFIG-1", message: "no work folder" },
+      }),
     );
     const ctx = ctxWith(offline);
-    studio(ctx, "assets:gate-sfx");
+    studio(ctx, "assets:sage-mouth");
     fireEvent.click(screen.getByRole("button", { name: "Render new take" }));
     expect(await screen.findByText("AS-CONFIG-1")).toBeTruthy();
     expect(ctx.notify).toHaveBeenCalledWith({
       code: "AS-CONFIG-1",
-      message: "gate-sfx: no work folder",
+      message: "sage-mouth: no work folder",
     });
     expect(ctx.afterWrite).not.toHaveBeenCalled();
   });
@@ -299,8 +262,10 @@ describe("RowStudio", () => {
 
   it("offers no render or mask change on a read-only row", async () => {
     fetchMock.mockImplementation(async () => Response.json({ glow: { ...glow, exists: false } }));
-    studio(ctxWith(offline), "assets:sage-portrait", () => true, false);
+    studio(ctxWith(offline), "assets:sage-mouth", () => true, false);
     expect(screen.queryByRole("button", { name: "Render new take" })).toBeNull();
+    cleanup();
+    studio(ctxWith(offline), "assets:sage-portrait", () => true, false);
     fireEvent.click(screen.getByRole("button", { name: "Glow mask" }));
     expect(await screen.findByText(/No mask yet/)).toBeTruthy();
     expect(screen.queryByLabelText("Attach mask (PNG)")).toBeNull();

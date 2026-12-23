@@ -6,7 +6,7 @@ It is the target for the [Plan: Artdesign Quiet Studio UI](https://github.com/bp
 
 ## Creative workspace: the wall and the easel
 
-Approved by Bob on 2026-12-23 ([#1237](https://github.com/bpaksi/bloodtower/issues/1237)), for the [Plan: ArtDesign — Creative workspace](https://github.com/bpaksi/bloodtower/milestone/22). It replaces the studio shell and the bucket-first home below as its slices merge (#1244 to #1252). Until then the sections below describe the app. The tokens, the save rules and the approval rules stay.
+Approved by Bob on 2026-12-23 ([#1237](https://github.com/bpaksi/bloodtower/issues/1237)), for the [Plan: ArtDesign — Creative workspace](https://github.com/bpaksi/bloodtower/milestone/22). Built in #1244 to #1254. It is the way in: the wall replaces the bucket-first home, and the easel stands before the editors. The studio shell and the editors below are what **Details** opens. The tokens, the save rules and the approval rules stay.
 
 The measure: a solo designer sits down, enters a creative flow and makes a finished piece without thinking like a software engineer.
 
@@ -17,6 +17,14 @@ The measure: a solo designer sits down, enters a creative flow and makes a finis
 - **Sound is a piece too.** A voice, an effect and a music bed get the same easel, with a waveform where the picture would be.
 - **GameFoundry has no console.** It appears as references, a second opinion and a concept conversation, where the work needs them. When it stops, the pinned references, the brief and every take stay.
 - **Say what is true.** A stand-in never reads as finished, a simulated answer is labelled, and a preview says when it differs from what players see.
+
+### As built
+
+- **One main action.** The top bar holds at most one filled button: **Use as draft**, **Approve as final**, **Save brief** or **Add a take**. The view decides which.
+- **A side column, 320px, only where a view needs it.** The stage keeps the rest. In Review the artwork has at least 55% of a 1440×900 window.
+- **Create is one door.** Files and paintings enter there as takes. The pack does not change. A paid request shows its own terms and takes its own confirmation, and an unclear one blocks the next.
+- **Sound.** The words lead, with the waveform under them as the position slider. In Compare louder takes are turned down, never up. In Review the file plays at its own level, because that is what an approval is for. A take that cannot be measured says so and still plays.
+- **Machine words stay in Details.** `e2e/journey.spec.ts` walks from the wall to an approved picture and voice line, with GameFoundry and without it, and fails on an ID, a path, a code or JSON on screen. An error keeps its code after its sentence (decision 0003).
 
 ### Rulings
 
@@ -265,12 +273,11 @@ Gamefoundry helps in context and stays out of the way.
 - **Pack-wide work:** in the slide-over Studio drawer.
 - **One asset's work:** inside `Media & Takes`:
   - a clean takes strip, and **Redo** with a note;
-  - **Upload / Drop**;
+  - **Upload / Drop**, in the easel's **Create**;
   - **Browse GameArt**: a gallery modal over `/api/art/*` with one-click use as a draft, keeping attribution;
-  - **Pull from Concept Lab**;
   - **Render take** (`asset-studio` or AI mode);
   - **Draft prompt**, a quiet AI helper button.
 - **Offline:** when Gamefoundry is off, the GameArt and AI actions are hidden cleanly. That is not an error.
-- **Approve to final (DEC-384):** always an explicit action by the author, with a confirmation. Render, redo, drop-in, GameArt, Concept Lab and the AI helper only ever make drafts, and nothing approves automatically.
+- **Approve to final (DEC-384):** always an explicit action by the author, with a confirmation. Render, redo, drop-in, GameArt and the AI helper only ever make drafts, and nothing approves automatically.
 
 The existing safeguards stay as [README.md](README.md) describes them: a paid render asks first, and story mode keeps the base pack read-only.

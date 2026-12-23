@@ -3,7 +3,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { idle, openRow, openTab } from "./support/app.ts";
+import { idle, openList, openRow, openTab } from "./support/app.ts";
 import { png, readManifest, readPack } from "./support/packs.ts";
 import { BASE_ID, workspace } from "./support/workspace.ts";
 
@@ -68,7 +68,7 @@ test("redo of a final asset makes it a draft with no file", async ({ page }) => 
 });
 
 test("render makes the missing picture as a draft", async ({ page }) => {
-  await page.goto(`/?pack=${BASE_ID}`);
+  await openList(page, BASE_ID);
   await openStudio(page);
   const panel = page.getByRole("region", { name: "Asset studio" });
   await panel.getByLabel("Only").selectOption("picture");
@@ -94,7 +94,7 @@ test("render makes the missing picture as a draft", async ({ page }) => {
 });
 
 test("a dropped file is added as a draft", async ({ page }) => {
-  await page.goto(`/?pack=${BASE_ID}`);
+  await openList(page, BASE_ID);
   await openStudio(page);
   const drop = page.getByRole("region", { name: "Drop files" });
   await drop.locator('input[type="file"]').setInputFiles({

@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { link, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { own } from "../authoring.ts";
 import { GfError } from "../errors.ts";
 import { addCandidate } from "./candidates.ts";
 import type { Config } from "./config.ts";
-import { creativeContext, scope } from "./context.ts";
+import { briefRevision, savedBrief, scope } from "./context.ts";
+import { openWorkspace } from "./packs.ts";
 import { digest, type Pin } from "./pair.ts";
 import { PictureError, renderPicture } from "./picture.ts";
 import { capability, requireVerified, type Tool } from "./providers.ts";
@@ -12,7 +14,6 @@ import { serialize } from "./serialize.ts";
 
 type Snapshot = Pin & {
   id: string;
-  pinId: string;
   pictureKind: "image" | "portrait";
   brief: string;
   revision: string;
@@ -48,7 +49,7 @@ async function publish(dir: string, item: Attempt, claim = false) {
     else await rename(temp, path);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "EEXIST")
-      throw invalid("Already submitted. Refresh the gallery.");
+      throw invalid("Already submitted. Open the piece again.");
     throw error;
   } finally {
     await rm(temp, { force: true });
@@ -56,10 +57,18 @@ async function publish(dir: string, item: Attempt, claim = false) {
 }
 // All tabs see the same next slot. An immutable claim precedes any paid call.
 // Only the outcome changes. No clock, client-supplied key or automatic retry.
-export async function generationState(root: string, config: Config, target: Pin, thread: string) {
-  const context = await creativeContext(root, thread, config);
-  if (context.pack !== target.pack || context.row !== target.row || context.readOnly)
-    throw invalid("Pin this editable image again.");
+// The request is for the piece named by the page: no T3 conversation takes part (#1251).
+export async function generationState(root: string, config: Config, target: Pin) {
+  const ws = await openWorkspace(config, target.pack);
+  const row = ws.rows.find((item) => item.key === target.row);
+  if (
+    !row ||
+    row.suppressed ||
+    row.readOnly ||
+    row.kind !== "atomic" ||
+    (row.detail !== "image" && row.detail !== "portrait")
+  )
+    throw invalid("Only a picture you can edit can be painted.");
   const dir = location(root, config, target);
   let previous: Attempt | null = null;
   let id = digest(JSON.stringify([target.pack, target.row]));
@@ -77,10 +86,9 @@ export async function generationState(root: string, config: Config, target: Pin,
         : "ready";
   return {
     id,
-    pinId: context.pinId,
-    pictureKind: context.pictureKind,
-    revision: context.briefRevision,
-    brief: context.prompt,
+    pictureKind: row.detail === "portrait" ? ("portrait" as const) : ("image" as const),
+    revision: briefRevision(row, own(ws.active.authoring.history, row.id)),
+    brief: savedBrief(row),
     status,
     previous: previous ? { tool: previous.tool, model: previous.model, id: previous.id } : null,
     available: Object.keys(renderers),
@@ -91,7 +99,6 @@ export async function generate(
   root: string,
   config: Config,
   target: Pin,
-  thread: string,
   body: Record<string, unknown>,
   adapters = renderers,
   verify = capability,
@@ -112,16 +119,15 @@ export async function generate(
   const dir = location(root, config, target);
   // Hold the editor queue through the snapshot and claim, never across a provider call.
   const snapshot = await serialize(async () => {
-    const state = await generationState(root, config, target, thread);
+    const state = await generationState(root, config, target);
     if (
       state.id !== body.id ||
-      state.pinId !== body.pinId ||
       state.pictureKind !== body.pictureKind ||
       state.revision !== body.revision ||
       state.brief !== body.brief ||
       !state.brief?.trim()
     )
-      throw invalid("This request changed or was already submitted. Refresh the gallery.");
+      throw invalid("This request changed or was already submitted. Open the piece again.");
     if (
       state.status === "busy" ||
       (state.status === "uncertain" && body.acknowledge !== state.previous?.id)
@@ -131,7 +137,6 @@ export async function generate(
       pack: target.pack,
       row: target.row,
       id: state.id,
-      pinId: state.pinId,
       pictureKind: state.pictureKind,
       brief: state.brief,
       revision: state.revision,
@@ -178,7 +183,7 @@ export async function generate(
         : error instanceof GfError && error.code === "GF_DROP_INVALID"
           ? "The provider returned an invalid or oversized image."
           : "Could not confirm the result.") +
-        " Charges may apply. Check the gallery and provider before trying again.",
+        " Charges may apply. Check the takes and the provider before trying again.",
     );
   } finally {
     running.delete(join(dir, snapshot.id));

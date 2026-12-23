@@ -305,7 +305,7 @@ export function FocusEditor(props: {
               </button>
               <a
                 className="button"
-                href={`/?pack=${encodeURIComponent(ctx.baseId)}&row=${encodeURIComponent(row.key)}`}
+                href={`/?pack=${encodeURIComponent(ctx.baseId)}&row=${encodeURIComponent(row.key)}&details=1`}
               >
                 Switch to <code>{ctx.baseId}</code> to edit
               </a>

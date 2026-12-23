@@ -33,7 +33,9 @@ import {
 } from "@dark-tower/pack-core/studio";
 import { errorText, GfError } from "../errors.ts";
 import type { Config } from "./config.ts";
+import { refuseLookOnly } from "./look-only.ts";
 import { openWorkspace, resolveMediaFile, type Workspace } from "./packs.ts";
+import { workRoot } from "./pair.ts";
 
 /** A studio failure as a Artdesign error, keeping the studio's own code in the message. */
 export function studioError(error: unknown, where: string): GfError {
@@ -266,6 +268,7 @@ export async function studioAttachGlow(
   bytes: Uint8Array,
   options: { final?: boolean | undefined } = {},
 ): Promise<GlowView> {
+  await refuseLookOnly(workRoot(), bytes);
   const pack = await openForGlow(config, packId, id);
   try {
     return glowView(pack, id, await attachGlow(pack, id, bytes, options));

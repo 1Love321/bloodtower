@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { getSharp } from "next/experimental/image-optimizer-transform.js";
 import { openRow } from "./support/app.ts";
+import { addTake } from "./support/takes.ts";
 import { STORY_ID, workspace } from "./support/workspace.ts";
 
 // Pass a built TV static export to exercise the full cross-origin renderer offline.
@@ -51,13 +52,12 @@ test("TV preview swaps only the selected painting and closes without writes", as
     .toBuffer();
   await page.clock.install();
   await openRow(page, STORY_ID, "assets:bd.egans-end", "bd.egans-end");
+  for (const [name, buffer] of [
+    ["a.png", png],
+    ["b.png", second],
+  ] as const)
+    await addTake(page, "assets:bd.egans-end", name, buffer);
   await page.getByText("Image candidates", { exact: true }).click();
-  for (const name of ["a.png", "b.png"]) {
-    await page
-      .getByLabel("Import image", { exact: true })
-      .setInputFiles({ name, mimeType: "image/png", buffer: name === "a.png" ? png : second });
-    await page.getByRole("button", { name: "Done", exact: true }).click();
-  }
   await page.getByRole("button", { name: /a.png ·/ }).click();
   await page.getByRole("button", { name: "Preview on TV" }).click();
   const frame = page.frameLocator("iframe.gallery-tv");
@@ -148,17 +148,22 @@ test("a stopped or older Bloodtower is said, with one way forward", async ({ pag
     });
   });
   await openRow(page, STORY_ID, "assets:bd.egans-end", "bd.egans-end");
-  await page.getByText("Image candidates", { exact: true }).click();
-  await page.getByLabel("Import image", { exact: true }).setInputFiles({
-    name: "stopped.png",
-    mimeType: "image/png",
-    buffer: await getSharp(
+  await addTake(
+    page,
+    "assets:bd.egans-end",
+    "stopped.png",
+    await getSharp(
       undefined,
       undefined,
     )({ create: { width: 32, height: 18, channels: 3, background: "#456" } })
       .png()
       .toBuffer(),
-  });
+  );
+  await page.getByText("Image candidates", { exact: true }).click();
+  await page
+    .getByRole("button", { name: /stopped.png ·/ })
+    .first()
+    .click();
   const stopped = page.getByText(/GF_STAGE · Bloodtower is not running/);
   const again = page.getByRole("button", { name: "Try again" });
   await page.getByRole("button", { name: "Preview on TV" }).click();
