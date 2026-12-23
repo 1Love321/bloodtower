@@ -389,7 +389,7 @@ export const checkHelp = async (pad: Page, screen: string, line: string) => {
 export const quitToSession = async (pad: Page) => {
   await pad.locator('[data-action="menu"]').click();
   await pad.locator('button[data-gear-item="save-and-quit"]').click();
-  await pad.locator("[data-menu]").getByRole("button", { name: "Save and quit" }).click();
+  await pad.locator("[data-menu]").getByRole("button", { name: "Stop for tonight" }).click();
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", { timeout: WAIT_MS });
 };
 

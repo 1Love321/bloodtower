@@ -882,7 +882,7 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
       // Quit from the gear Menu while on summary.
       await pad.locator('[data-action="menu"]').click();
       await pad.locator('[data-menu] button[data-gear-item="save-and-quit"]').click();
-      await pad.locator("[data-menu]").getByRole("button", { name: "Save and quit" }).click();
+      await pad.locator("[data-menu]").getByRole("button", { name: "Stop for tonight" }).click();
       await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", { timeout: 20_000 });
       await expect(pad.locator("[data-session-buttons]")).toBeVisible({ timeout: 20_000 });
 

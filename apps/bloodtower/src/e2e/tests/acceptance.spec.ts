@@ -2,6 +2,7 @@ import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { readRun } from "../../server/scripts/timingReport.ts";
 import { DEVICE_TOKEN_KEY } from "../../web/lib/session.ts";
 import {
+  answerSkullCount,
   captureFrames,
   enterWithTower,
   finishPieceCheck,
@@ -138,15 +139,14 @@ test("quit from pause lands on session; continue resumes after host restart", as
     tower.loseConnection();
     await expect(deviceMain(page)).toHaveAttribute("data-screen", "pause", { timeout: 30_000 });
 
-    // Quit asks first; Leave is the press (DEC-301).
+    // Quit asks first (DEC-301). The nights dropped skulls, so it counts them before it leaves (#1223).
     await page.locator('button[data-pause-ask="quit-story"]').click();
-    const quit = deviceMain(page).locator('button[data-action-id="quit-story"]');
-    await expect(quit).toHaveText("Leave");
+    const count = deviceMain(page).locator("[data-count-open]");
+    await expect(count).toHaveText("Count the skulls");
     await expect(page.getByRole("button", { name: "Quit game" })).toHaveCount(0);
-    const quitPrompt = await quit.getAttribute("data-prompt-id");
-    expect(quitPrompt).toMatch(/^pause-\d+-quit$/);
     const connectsBefore = tower.sent().filter((item) => item.type === "connect").length;
-    await act(page, quitPrompt ?? "", "quit-story");
+    await count.click();
+    await answerSkullCount(page);
     await expect(deviceMain(page)).toHaveAttribute("data-screen", "session", {
       timeout: 30_000,
     });

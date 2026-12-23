@@ -8,6 +8,7 @@ import { type ShellStory, TEST_STORY } from "../../engine/loops/session/pack.ts"
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
 import type { ShellState } from "../../engine/loops/session/state.ts";
 import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
+import type { PieceCheckView } from "../../protocols/v2/views.ts";
 import { openDatabase } from "../db/client.ts";
 import { createSessionStore } from "../db/store.ts";
 import {
@@ -151,16 +152,28 @@ export const startDayOne = async (session: CoreSession, tower = false): Promise<
   return seat;
 };
 
-/** A new iPad reconnects the Tower if the game had one, continues the saved game and takes every hero. */
-export const goOn = async (session: CoreSession): Promise<Seat> => {
+export type PieceChecks = Partial<Record<PieceCheckView["stepId"], PieceCheckView>>;
+
+/**
+ * A new iPad reconnects the Tower if the game had one, continues the saved game and takes every
+ * hero. `seen` collects the piece check's steps as the TV showed them.
+ */
+export const goOn = async (session: CoreSession, seen: PieceChecks = {}): Promise<Seat> => {
   const seat = await sit(session);
   if (session.state().pause?.cause === "tower-lost") {
     await seat.act(`pause-${session.state().pauseSerial}-reconnect`, "reconnect");
     await faceTower(seat);
   }
   await seat.act("continue-saved-game", "continue");
+  // From the session screen a Tower the table chose is connected and calibrated first (DEC-711).
+  if (session.state().screen === "tower-choice") {
+    await seat.act("tower-connect", "tower-connect");
+    await faceTower(seat);
+  }
   for (const heroId of HEROES) await seat.act("hero-hold", "take", { heroId });
   for (let guard = 0; guard < 12 && session.state().screen === "piece-check"; guard += 1) {
+    const shown = boardOf(session).pieceCheck;
+    if (shown) seen[shown.stepId] = shown;
     const open = session.state().offered.filter((row) => row.open);
     const done =
       open.find((row) => row.actionId === "turn-drums") ??

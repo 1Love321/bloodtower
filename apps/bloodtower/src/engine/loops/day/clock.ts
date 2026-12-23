@@ -49,6 +49,8 @@ export type DayLogEvent =
   | { kind: "tower-drop" }
   /** The table said a building took its 4th skull. */
   | { kind: "fallen"; spaceId: string }
+  /** The table counted the Board before it was put away; the rest are inside the Tower (#1223). */
+  | { kind: "counted"; skulls: Record<string, number>; held: number }
   | { kind: "skip-drop" };
 
 export type DayLoss =
@@ -219,6 +221,28 @@ export const knownSkulls = (clock: DayClock, spaceId: string): number | null =>
 export const forgetLandings = (clock: DayClock): void => {
   clock.landingsUnknown = true;
   clock.skulls = Object.fromEntries(Object.entries(clock.skulls).filter(([, count]) => count >= 4));
+};
+
+/**
+ * Skulls inside the Tower, worked out (DEC-1003): the ones the game started with, less the reserve,
+ * the skulls on standing buildings and 4 for each fallen one. Below 0 the counts cannot be right.
+ */
+export const trappedFrom = (clock: DayClock, counts: Record<string, number>): number =>
+  clock.tuning.supply -
+  clock.supply -
+  Object.values(counts).reduce((sum, count) => sum + count, 0) -
+  4 * Object.values(clock.skulls).filter((count) => count >= 4).length;
+
+/** The table counted every standing building (#1223), so the app knows them all until a skull drops. */
+export const recordCounts = (play: PlayState, counts: Record<string, number>): void => {
+  const clock = ensureClock(play);
+  const held = trappedFrom(clock, counts);
+  if (held < 0) throw new Error("More skulls were counted than have left the reserve.");
+  forgetLandings(clock);
+  clock.skulls = { ...clock.skulls, ...counts };
+  clock.held = held;
+  delete clock.landingsUnknown;
+  clock.log.push({ kind: "counted", skulls: { ...clock.skulls }, held });
 };
 
 /** Standing buildings a move can still treat as a place. */
@@ -413,6 +437,12 @@ const applyLogged = (clock: DayClock, event: DayLogEvent): void => {
   if (event.kind === "skip-drop") return;
   if (event.kind === "fallen") {
     clock.skulls[event.spaceId] = 4;
+    return;
+  }
+  if (event.kind === "counted") {
+    clock.skulls = { ...event.skulls };
+    clock.held = event.held;
+    delete clock.landingsUnknown;
     return;
   }
   if (clock.supply <= 0) {

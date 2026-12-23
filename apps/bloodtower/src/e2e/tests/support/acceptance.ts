@@ -502,6 +502,22 @@ export const playToDayOne = async (pad: Page) => {
  * resumed chapter. Clicks Done (turning drums first when offered) on each step until play resumes.
  * Safe to call when the save stopped before play (no piece check runs).
  */
+/**
+ * Stop for tonight's skull count (#1223): one skull on the first building with no answer and none
+ * on the rest. Does nothing when the game stopped without asking, because every count was known.
+ */
+export const answerSkullCount = async (pad: Page) => {
+  const main = pad.locator("main.bt-device");
+  await expect
+    .poll(() => main.getAttribute("data-screen"), { timeout: 30_000 })
+    .toMatch(/^(skull-count|session)$/);
+  if ((await main.getAttribute("data-screen")) !== "skull-count") return;
+  await pad.locator('[data-count-answer="1"]').first().click();
+  await pad.locator("[data-count-rest]").click();
+  await pad.locator("[data-count-done]").click();
+  await expect(main).toHaveAttribute("data-screen", "session", { timeout: 30_000 });
+};
+
 export const finishPieceCheck = async (pad: Page) => {
   const main = pad.locator("main.bt-device");
   await expect

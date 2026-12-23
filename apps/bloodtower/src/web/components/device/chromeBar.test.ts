@@ -71,7 +71,7 @@ describe("ChromeBar menu", () => {
     for (const heading of ["Look up", "Table", "Leave"]) {
       expect(html).toContain(`>${heading}<`);
     }
-    const quitAt = html.indexOf("Save and quit");
+    const quitAt = html.indexOf("Stop for tonight");
     const towerAt = html.indexOf(">Tower<");
     const closeAt = html.lastIndexOf(">Close<");
     expect(quitAt).toBeGreaterThan(-1);
@@ -86,7 +86,7 @@ describe("ChromeBar menu", () => {
     const close = html.slice(html.lastIndexOf("<button", closeAt), closeAt);
     expect(close).not.toContain("disabled");
     const rows = gearRows(menuContextFromOffers(false));
-    const save = rows.find((item) => item.label === "Save and quit");
+    const save = rows.find((item) => item.label === "Stop for tonight");
     const tower = rows.find((item) => item.label === "Tower");
     expect(save?.enabled).toBe(false);
     expect(save?.reason).toBe("Only in a game.");

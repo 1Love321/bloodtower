@@ -307,7 +307,10 @@ test.describe("CU/13 the party items panel and the use-item flow", { tag: "@ipad
       await closePanel(first.pad, first.board);
       await first.pad.locator('[data-action="menu"]').click();
       await first.pad.locator('button[data-gear-item="save-and-quit"]').click();
-      await first.pad.locator("[data-menu]").getByRole("button", { name: "Save and quit" }).click();
+      await first.pad
+        .locator("[data-menu]")
+        .getByRole("button", { name: "Stop for tonight" })
+        .click();
       await expect(deviceMain(first.pad)).toHaveAttribute("data-screen", "session", {
         timeout: 30_000,
       });

@@ -1,0 +1,294 @@
+import { describe, expect, it } from "vitest";
+import {
+  ensureClock,
+  reportFallen,
+  returnSkull,
+  setBuildingSkulls,
+  spendTowerSkulls,
+} from "../../engine/loops/day/clock.ts";
+import type { DayLocal } from "../../engine/loops/day/loop.ts";
+import { type ShellStory, TEST_STORY } from "../../engine/loops/session/pack.ts";
+import type { CoreSession } from "./session.ts";
+import {
+  boardOf,
+  goOn,
+  type PieceChecks,
+  playOf,
+  type Seat,
+  startDayOne,
+  type Table,
+  table,
+} from "./tableKit.ts";
+
+// #1223 on a live host: Stop for tonight counts the skulls, and Continue sets them back up (DEC-1003).
+
+const BAZAAR = "N-dayside";
+const clockOf = (session: CoreSession) => ensureClock(playOf(session.state()));
+const offers = (session: CoreSession) => session.state().offered.filter((row) => row.open);
+const phaseOf = (session: CoreSession) =>
+  (session.state().loops.stack.find((frame) => frame.loopId === "day")?.local as DayLocal)?.phase;
+const press = async (session: CoreSession, seat: Seat, start: string) => {
+  const row = offers(session).find((found) => found.promptId.startsWith(start));
+  if (!row) throw new Error(`No ${start}: ${offers(session).map((found) => found.promptId)}`);
+  await seat.act(row.promptId, row.actionId);
+};
+const toNight = async (t: Table, session: CoreSession, seat: Seat) => {
+  for (let guard = 0; guard < 80; guard += 1) {
+    if (phaseOf(session) === "skull-prompt" || phaseOf(session) === "skull-sim") return;
+    if (await t.endWait(session)) continue;
+    const row = ["choose", "leave", "end-turn"]
+      .map((id) => offers(session).find((found) => found.actionId === id))
+      .find((found) => found !== undefined);
+    if (!row) throw new Error(`Stuck in ${phaseOf(session)}.`);
+    await seat.act(row.promptId, row.actionId);
+  }
+  throw new Error("The night never came.");
+};
+/** Plays `nights` nights with the Tower; the last one stops while its skulls are being placed. */
+const dropped = async (t: Table, nights: number) => {
+  const session = await t.boot();
+  const seat = await startDayOne(session, true);
+  for (let night = 1; night <= nights; night += 1) {
+    await toNight(t, session, seat);
+    await press(session, seat, `skull-drop-day-${night}`);
+    if (night < nights) await press(session, seat, `skull-put-day-${night}`);
+  }
+  return { session, seat };
+};
+const countOf = (session: CoreSession) => {
+  const count = boardOf(session).skullCount;
+  if (!count) throw new Error("The TV shows no skull count.");
+  return count;
+};
+const set = (seat: Seat, spaceId: string, count: number) =>
+  seat.act("skull-count", "set", { spaceId, count });
+const kinds = (t: Table, session: CoreSession) =>
+  t.store
+    .listEvents(session.state().activeGameId ?? "", 0)
+    .filter((row) => row.kind === "shell")
+    .map((row) => JSON.parse(row.payload) as { event: { kind: string; action?: string } })
+    .filter((row) => row.event.kind === "skull-count")
+    .map((row) => row.event.action);
+
+describe("Stop for tonight counts the skulls (#1223)", () => {
+  it("shows the same counts on the TV and every iPad, saves them, and Continue sets them back", async () => {
+    const t = table({ allowTestSeed: true });
+    const { session, seat } = await dropped(t, 2);
+    const reserve = clockOf(session).supply;
+    expect(session.projectDevice(seat.pad).countToStop).toBe(true);
+    await seat.act("skull-count", "open");
+    expect(boardOf(session).screen).toBe("skull-count");
+    expect(boardOf(session).table ?? null).toBeNull();
+    // Nobody has counted yet: every building is blank, not 0.
+    expect(
+      countOf(session)
+        .kingdoms.flatMap((row) => row.buildings)
+        .every((b) => b.skulls === null),
+    ).toBe(true);
+    expect(countOf(session)).toMatchObject({ inside: null, problem: null });
+
+    await set(seat, BAZAAR, 2);
+    expect(session.projectDevice(seat.pad).skullCount).toEqual(countOf(session));
+    await seat.act("skull-count", "done");
+    expect(session.state().screen).toBe("play");
+    await seat.act("skull-count", "rest");
+    expect(countOf(session)).toMatchObject({ blank: 0, inside: 1 });
+    await seat.act("skull-count", "done");
+    expect(session.state().screen).toBe("session");
+    expect(boardOf(session).screen).toBe("session");
+    // Only the last press is the game's; the taps before it are not in its log.
+    expect(kinds(t, session)).toEqual(["done"]);
+
+    const again = await t.boot();
+    const shown: PieceChecks = {};
+    await goOn(again, shown);
+    expect(shown.skulls?.buildings).toEqual([
+      expect.objectContaining({ spaceId: BAZAAR, skulls: 2, fallen: false }),
+    ]);
+    expect(shown.skulls?.skullCounts).toBeUndefined();
+    expect(shown["trapped-skulls"]?.trappedSkulls).toBe(1);
+    // The skull inside goes back in last, after the Board is set.
+    expect(Object.keys(shown).at(-1)).toBe("trapped-skulls");
+    expect(clockOf(again).supply).toBe(reserve);
+    // A skull dropped back in may have come out: from here the counts are not known.
+    expect(clockOf(again).landingsUnknown).toBe(true);
+    expect(phaseOf(again)).toBe("skull-put");
+  });
+
+  it("works out the skulls inside from 24, with a fallen building and a Cleanse", async () => {
+    const t = table({ allowTestSeed: true });
+    const { session, seat } = await dropped(t, 1);
+    const play = playOf(session.state());
+    const clock = clockOf(session);
+    // A save from before the base pack's 22: it keeps the 24 it started with (#1219).
+    clock.supply += 24 - clock.tuning.supply;
+    clock.tuning = { ...clock.tuning, supply: 24 };
+    spendTowerSkulls(play, 8);
+    const out = 24 - clock.supply;
+    reportFallen(play, BAZAAR);
+    returnSkull(play, "E-duwani");
+    expect(24 - clockOf(session).supply).toBe(out - 1);
+    await seat.act("skull-count", "open");
+    expect(
+      countOf(session)
+        .kingdoms.flatMap((row) => row.buildings)
+        .find((b) => b.spaceId === BAZAAR),
+    ).toMatchObject({ fallen: true, skulls: null });
+    await seat.act("skull-count", "rest");
+    // 24 less the reserve, less 4 in the fallen building, and no skull on any other.
+    expect(countOf(session).inside).toBe(out - 1 - 4);
+    await set(seat, "E-duwani", 1);
+    expect(countOf(session).inside).toBe(out - 1 - 4 - 1);
+  });
+
+  it("says that too many skulls is a mistake, and does not save until it is put right", async () => {
+    const t = table({ allowTestSeed: true });
+    const { session, seat } = await dropped(t, 1);
+    await seat.act("skull-count", "open");
+    await set(seat, BAZAAR, 3);
+    expect(countOf(session)).toMatchObject({
+      inside: null,
+      problem: "That is 3 skulls on the Board, and only 1 has left the reserve. Count again.",
+    });
+    await seat.act("skull-count", "rest");
+    await seat.act("skull-count", "done");
+    expect(boardOf(session).screen).toBe("skull-count");
+    expect(clockOf(session).landingsUnknown).toBe(true);
+    await set(seat, BAZAAR, 1);
+    expect(countOf(session)).toMatchObject({ inside: 0, problem: null });
+    await seat.act("skull-count", "done");
+    expect(session.state().screen).toBe("session");
+    // Nothing is inside, so Continue asks for no drop and the counts stay known.
+    const shown: PieceChecks = {};
+    const again = await t.boot();
+    await goOn(again, shown);
+    expect(shown["trapped-skulls"]).toBeUndefined();
+    expect(clockOf(again).skulls[BAZAAR]).toBe(1);
+  });
+
+  it("a crash, during the count or with none, leaves the counts unavailable", async () => {
+    const t = table({ allowTestSeed: true });
+    const { session, seat } = await dropped(t, 1);
+    await seat.act("skull-count", "open");
+    await set(seat, BAZAAR, 1);
+    await seat.act("skull-count", "rest");
+    const again = await t.boot();
+    const shown: PieceChecks = {};
+    await goOn(again, shown);
+    expect(shown.skulls).toMatchObject({ skullCounts: "unavailable", buildings: [] });
+    expect(shown["trapped-skulls"]?.trappedSkulls).toBe("unavailable");
+    expect(boardOf(again).screen).toBe("play");
+    // The next crash replays that Continue's own steps and comes to the same place.
+    const third = await t.boot();
+    await goOn(third);
+    expect(phaseOf(third)).toBe("skull-put");
+  });
+
+  it("Back returns to the game as it was, and stopping without counts says they are unavailable", async () => {
+    const t = table({ allowTestSeed: true });
+    const { session, seat } = await dropped(t, 1);
+    const before = offers(session);
+    await seat.act("skull-count", "open");
+    await seat.act("skull-count", "close");
+    expect(boardOf(session).screen).toBe("play");
+    expect(offers(session)).toEqual(before);
+    await seat.act("skull-count", "open");
+    await seat.act("skull-count", "skip");
+    expect(session.state().screen).toBe("session");
+    expect(boardOf(session).screen).toBe("session");
+    const shown: PieceChecks = {};
+    await goOn(await t.boot(), shown);
+    expect(shown.skulls?.skullCounts).toBe("unavailable");
+  });
+
+  it("asks nothing without the Tower: the app knows where every skull went", async () => {
+    const t = table({ allowTestSeed: true });
+    const session = await t.boot();
+    const seat = await startDayOne(session);
+    await toNight(t, session, seat);
+    expect(session.projectDevice(seat.pad).countToStop).toBeUndefined();
+    await seat.act("skull-count", "open");
+    expect(boardOf(session).screen).toBe("play");
+  });
+
+  it("asks nothing before the first drop, and in the opening", async () => {
+    const t = table({ allowTestSeed: true });
+    const session = await t.boot();
+    const seat = await startDayOne(session, true);
+    expect(session.projectDevice(seat.pad).countToStop).toBeUndefined();
+    await seat.act("menu-quit", "quit-story");
+    const shown: PieceChecks = {};
+    await goOn(await t.boot(), shown);
+    expect(shown.skulls).toMatchObject({ buildings: [] });
+    expect(shown.skulls?.skullCounts).toBeUndefined();
+  });
+
+  it("stops from the pause of a lost Tower too", async () => {
+    const t = table({ allowTestSeed: true });
+    const { session, seat } = await dropped(t, 1);
+    t.towers[0]?.loseConnection();
+    session.syncTowerSnapshot();
+    await session.whenIdle();
+    expect(session.state().pause?.cause).toBe("tower-lost");
+    await seat.act("skull-count", "open");
+    expect(boardOf(session).screen).toBe("skull-count");
+    await seat.act("skull-count", "rest");
+    await seat.act("skull-count", "done");
+    expect(session.state().screen).toBe("session");
+    const shown: PieceChecks = {};
+    await goOn(await t.boot(), shown);
+    expect(shown["trapped-skulls"]?.trappedSkulls).toBe(1);
+  });
+
+  it("keeps the counts through a changed pack, and a second game that night starts clean", async () => {
+    const t = table({ allowTestSeed: true });
+    const { session, seat } = await dropped(t, 1);
+    await seat.act("skull-count", "open");
+    await seat.act("skull-count", "rest");
+    await seat.act("skull-count", "done");
+    // Changed since: the number inside still comes from what the saved game started with.
+    const changed: ShellStory = {
+      ...TEST_STORY,
+      play: {
+        quests: { chapters: [], scenes: [] },
+        chapters: null,
+        tuning: { skulls: { supply: 9 } },
+      },
+    };
+    const again = await t.boot([changed]);
+    const shown: PieceChecks = {};
+    const next = await goOn(again, shown);
+    expect(shown["trapped-skulls"]?.trappedSkulls).toBe(1);
+    await next.act("skull-count", "open");
+    await next.act("skull-count", "skip");
+    await next.act("session-new-game", "new-game");
+    await next.act("session-new-confirm", "new-game");
+    expect(again.state().skullCount).toBeNull();
+    expect(again.state().play).toBeNull();
+    expect(boardOf(again).skullCount).toBeUndefined();
+  });
+
+  it("refuses a count that no building can have, and one that cannot be read", async () => {
+    const t = table({ allowTestSeed: true });
+    const { session, seat } = await dropped(t, 1);
+    await seat.act("skull-count", "open");
+    const before = countOf(session);
+    await set(seat, BAZAAR, 4);
+    await set(seat, "nowhere", 1);
+    await seat.act("skull-count", "set");
+    await seat.act("skull-count", "burn");
+    expect(countOf(session)).toEqual(before);
+  });
+
+  it("starts from the answer a building gave since the last drop", async () => {
+    const t = table({ allowTestSeed: true });
+    const { session, seat } = await dropped(t, 1);
+    setBuildingSkulls(playOf(session.state()), BAZAAR, 1);
+    await seat.act("skull-count", "open");
+    expect(
+      countOf(session)
+        .kingdoms.flatMap((row) => row.buildings)
+        .filter((b) => b.skulls !== null),
+    ).toEqual([expect.objectContaining({ spaceId: BAZAAR, skulls: 1 })]);
+  });
+});

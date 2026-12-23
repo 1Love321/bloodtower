@@ -1,6 +1,13 @@
 import type { PieceCheckView } from "../../../protocols/v2/views.ts";
+import { buildingInKingdom } from "../../views/chapter.ts";
 import { tryChapters } from "../chapter/chapters.ts";
-import { savedBuildingSkulls, skullCountsKnown, trappedSkullCount } from "../day/skull.ts";
+import {
+  savedBuildingSkulls,
+  skullCountsKnown,
+  stopRecording,
+  trappedSkullCount,
+  trappedUnknown,
+} from "../day/skull.ts";
 import { openQuestTokens } from "../quest/store.ts";
 import { reofferLoopPrompts } from "./reoffer.ts";
 import type { ShellState } from "./state.ts";
@@ -98,12 +105,16 @@ const STEP_NUMBER: Record<PieceCheckStepId, PieceCheckStepNumber> = {
 export const PIECE_CHECK_COPY = {
   "hero-minis": "Set each hero on their saved space.",
   skulls: "Put the skulls back on each building.",
-  skullsUnknown: "Put the skulls back where they stood. The app does not know the counts.",
+  skullsUnknown:
+    "Leave the skulls where they stand. If the Board was put away, set them as you remember. The app does not know the counts.",
   foes: "Set the foes back where they stood.",
   "broken-seals": "Mark the broken seals.",
   "quest-tokens": "Put the quest tokens back on their spaces.",
   drumsTitle: "Turn the drums to the saved game",
-  trappedSkulls: (count: number) => `Drop ${count} skulls back in the top of the tower.`,
+  trappedSkulls: (count: number | null) =>
+    count === null
+      ? "If a skull fell out of the Tower, drop it back in the top. The app does not know how many were inside."
+      : `Drop ${count} ${count === 1 ? "skull" : "skulls"} back in the top of the Tower. If one comes out, put it on a building in that kingdom.`,
 } as const;
 
 export const PIECE_CHECK_PROMPT_PREFIX = "piece-check-";
@@ -123,8 +134,11 @@ export type PieceCheckState = {
   drumActual: DrumPositions;
   drumsTurning: boolean;
   drumsTurned: boolean;
-  trappedSkulls: number;
+  /** Null: some can be inside, and nobody counted (#1223). */
+  trappedSkulls: number | null;
   towerInPlay: boolean;
+  /** This check drops skulls back in, which can land anywhere: the counts end with that step. */
+  looseSkulls?: boolean;
 };
 
 export const pieceCheckStepNumber = (stepId: PieceCheckStepId): PieceCheckStepNumber =>
@@ -133,6 +147,14 @@ export const pieceCheckStepNumber = (stepId: PieceCheckStepId): PieceCheckStepNu
 export const pieceCheckCurrentStep = (check: PieceCheckState | null): PieceCheckStepId | null => {
   if (!check) return null;
   return check.steps[check.index] ?? null;
+};
+
+export type TrappedSkulls = number | "unknown";
+
+/** What a Continue starting now asks to drop back in: a number, or that some may be inside. */
+export const trappedAtContinue = (state: ShellState): TrappedSkulls => {
+  if (!state.play) return 0;
+  return trappedUnknown(state.play) ? "unknown" : trappedSkullCount(state.play);
 };
 
 const isTowerStep = (stepId: PieceCheckStepId): boolean =>
@@ -145,6 +167,7 @@ const isTowerStep = (stepId: PieceCheckStepId): boolean =>
 export const buildPieceCheckSteps = (
   state: ShellState,
   towerInPlay: boolean,
+  trapped?: TrappedSkulls,
 ): PieceCheckStepId[] => {
   const play = state.play;
   if (!play) return [];
@@ -160,7 +183,7 @@ export const buildPieceCheckSteps = (
   if (towerInPlay) {
     const savedDrums = normalizeDrumPositions(state.drums);
     if (anyDrumOffHome(savedDrums)) steps.push("drums");
-    if (trappedSkullCount(play) > 0) steps.push("trapped-skulls");
+    if ((trapped ?? trappedSkullCount(play)) !== 0) steps.push("trapped-skulls");
   }
 
   return steps;
@@ -170,10 +193,11 @@ export const buildPieceCheckSteps = (
 export const buildPieceCheck = (
   state: ShellState,
   towerInPlay: boolean,
+  trapped?: TrappedSkulls,
 ): PieceCheckState | null => {
   const play = state.play;
   if (!play) return null;
-  const steps = buildPieceCheckSteps(state, towerInPlay);
+  const steps = buildPieceCheckSteps(state, towerInPlay, trapped);
   if (steps.length === 0) return null;
   const drumTargets = normalizeDrumPositions(state.drums);
   return {
@@ -185,8 +209,9 @@ export const buildPieceCheck = (
     drumActual: { ...DRUM_HOME },
     drumsTurning: false,
     drumsTurned: false,
-    trappedSkulls: trappedSkullCount(play),
+    trappedSkulls: trapped === "unknown" ? null : (trapped ?? trappedSkullCount(play)),
     towerInPlay,
+    ...(trapped === undefined ? {} : { looseSkulls: true }),
   };
 };
 
@@ -235,6 +260,10 @@ export const ensurePieceCheckOffers = (state: ShellState): void => {
 const advancePieceCheck = (state: ShellState): boolean => {
   const check = state.pieceCheck;
   if (!check) return false;
+  // Skulls went back in, or may have: one can have come out on any building (DEC-1003).
+  if (check.looseSkulls && state.play && pieceCheckCurrentStep(check) === "trapped-skulls") {
+    stopRecording(state.play);
+  }
   check.index += 1;
   if (check.index >= check.steps.length) {
     state.unconfirmedPieces = [...check.skipped];
@@ -433,7 +462,11 @@ export const buildPieceCheckView = (
   if (stepId === "skulls") {
     return {
       ...base,
-      buildings: savedBuildingSkulls(play),
+      // Named as the count and the TV's lines name them: by building and kingdom.
+      buildings: savedBuildingSkulls(play).map((row) => ({
+        ...row,
+        name: buildingInKingdom(play.content.board, row.spaceId),
+      })),
       ...(skullCountsKnown(play) ? {} : { skullCounts: "unavailable" as const }),
     };
   }
@@ -486,5 +519,5 @@ export const buildPieceCheckView = (
     };
   }
 
-  return { ...base, trappedSkulls: check.trappedSkulls };
+  return { ...base, trappedSkulls: check.trappedSkulls ?? "unavailable" };
 };

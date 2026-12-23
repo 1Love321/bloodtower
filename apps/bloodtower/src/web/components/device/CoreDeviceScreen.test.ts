@@ -140,7 +140,7 @@ describe("C3/16 outcome scene on the iPad (SCR-018)", () => {
       shows: "Chapter cleared.",
       heroes: [],
       actions: [
-        { promptId: "menu-quit", actionId: "quit-story", label: "Save and quit", open: true },
+        { promptId: "menu-quit", actionId: "quit-story", label: "Stop for tonight", open: true },
       ],
       table: {
         ...table,

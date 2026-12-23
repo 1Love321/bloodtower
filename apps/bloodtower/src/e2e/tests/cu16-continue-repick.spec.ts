@@ -254,7 +254,7 @@ const actsFor = async (rig: Rig, pad: Page, other: Page, heroId: string) => {
 };
 
 test.describe("CU/16 Continue re-pick", { tag: "@ipad-only" }, () => {
-  test("EV-08 Save and quit, Continue on new iPads, every hero can be picked", async ({
+  test("EV-08 Stop for tonight, Continue on new iPads, every hero can be picked", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(300_000);
@@ -293,7 +293,7 @@ test.describe("CU/16 Continue re-pick", { tag: "@ipad-only" }, () => {
     }
   });
 
-  /** The first sitting: a game to day 2, then the host stops with no Save and quit. */
+  /** The first sitting: a game to day 2, then the host stops with no Stop for tonight. */
   const firstSittingThenRestart = async (
     browser: Browser,
     testInfo: TestInfo,

@@ -125,6 +125,7 @@ import {
   takePendingOutcomeShown,
   takePendingTowerCommands,
 } from "./shellRef.ts";
+import { applySkullCount, stopNeedsCounts } from "./skullCount.ts";
 import { answerVolume, applyVolumeResult, pressVolume, VOLUME_TEST_SOUND } from "./sound.ts";
 import { type HintHold, initialShellState, type ShellState } from "./state.ts";
 import { configureStoryPlay, startTuningFor, storyAsStarted } from "./storyPlay.ts";
@@ -583,6 +584,13 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
     return withEffects({ ...state, sharedHelp, eventSeq: eventSeq + 1 }, effects);
   }
 
+  if (e.kind === "skull-count") {
+    const next = applySkullCount(state, e);
+    if (next === state) return withEffects(state, effects);
+    effects.push({ kind: "view-refresh", v: 1 });
+    return withEffects({ ...next, eventSeq: eventSeq + 1 }, effects);
+  }
+
   if (e.kind === "hint-end") {
     const next = endHint(state, e.hintId);
     if (next === state) return withEffects(state, effects);
@@ -616,7 +624,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
   if (e.kind === "piece-check-start") {
     const next: ShellState = { ...state, eventSeq: eventSeq + 1 };
     if (!next.pieceCheck) {
-      const check = buildPieceCheck(next, e.towerInPlay);
+      const check = buildPieceCheck(next, e.towerInPlay, e.trapped);
       if (check) {
         next.pieceCheck = check;
         if (e.towerInPlay) {
@@ -1330,6 +1338,8 @@ export const stepShell = (state: ShellState, event: ShellEvent): ShellStepResult
   let next = kept;
   // Help belongs to the screen it was asked on: it never stays up over the next one (#1180).
   if (next.sharedHelp && next.sharedHelp.on !== next.screen) next = { ...next, sharedHelp: null };
+  // The count is for stopping this game: once it stopped, or was lost, there is nothing to count.
+  if (next.skullCount && !stopNeedsCounts(next)) next = { ...next, skullCount: null };
   // A hint is the loop's first beat: the iPads keep the screen they had before the step, greyed,
   // until the hint ends. The Story board shows the hint; it is never held back.
   if (next.hint === null) {

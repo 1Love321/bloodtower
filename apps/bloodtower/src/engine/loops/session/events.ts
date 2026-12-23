@@ -68,6 +68,21 @@ export const sharedHelpEventV1 = z.object({
     .nullable(),
 });
 
+/**
+ * Stop for tonight's skull count (#1223). Only `done` is logged, with every count, so a replay needs
+ * none of the taps before it.
+ */
+export const skullCountEventV1 = z.object({
+  kind: z.literal("skull-count"),
+  v: z.literal(1),
+  deviceId: z.string().min(1),
+  action: z.enum(["open", "set", "rest", "close", "done"]),
+  spaceId: z.string().min(1).max(80).optional(),
+  count: z.number().int().min(0).max(3).optional(),
+  counts: z.record(z.string().min(1).max(80), z.number().int().min(0).max(3)).optional(),
+});
+export type SkullCountEvent = z.infer<typeof skullCountEventV1>;
+
 export const setSettingEventV1 = z.object({
   kind: z.literal("set-setting"),
   v: z.literal(1),
@@ -186,6 +201,11 @@ export const pieceCheckStartEventV1 = z.object({
   kind: z.literal("piece-check-start"),
   v: z.literal(1),
   towerInPlay: z.boolean(),
+  /**
+   * The skulls inside the Tower as this Continue asked for them (#1223): a replay must show the same
+   * steps. Absent in a log from before it, which asked only for a number it had recorded.
+   */
+  trapped: z.union([z.number().int().min(0).max(99), z.literal("unknown")]).optional(),
 });
 
 /**
@@ -213,6 +233,7 @@ export const shellEventSchema = z.discriminatedUnion("kind", [
   setSettingEventV1,
   focusSettingEventV1,
   sharedHelpEventV1,
+  skullCountEventV1,
   towerResultEventV1,
   soundUnlockEventV1,
   volumePlayEventV1,

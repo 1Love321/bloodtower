@@ -399,7 +399,7 @@ test.describe("C3/13 the building menu: engine and wire", { tag: "@ipad-only" },
       // EV-18: save and quit inside the building, restart, Continue.
       await pad.locator('[data-action="menu"]').click();
       await pad.locator('button[data-gear-item="save-and-quit"]').click();
-      await pad.locator("[data-menu]").getByRole("button", { name: "Save and quit" }).click();
+      await pad.locator("[data-menu]").getByRole("button", { name: "Stop for tonight" }).click();
       await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", { timeout: 30_000 });
       await closeAll(first.context, first.session.host);
       closed = true;
@@ -512,7 +512,7 @@ const resumeGame = async (
 const quitToSession = async (pad: Page) => {
   await pad.locator('[data-action="menu"]').click();
   await pad.locator('button[data-gear-item="save-and-quit"]').click();
-  await pad.locator("[data-menu]").getByRole("button", { name: "Save and quit" }).click();
+  await pad.locator("[data-menu]").getByRole("button", { name: "Stop for tonight" }).click();
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", { timeout: 30_000 });
 };
 

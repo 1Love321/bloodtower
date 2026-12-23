@@ -671,7 +671,7 @@ const GEAR_LIST = [
   "Join another iPad",
   "Tower",
   "Pause/Resume",
-  "Save and quit",
+  "Stop for tonight",
 ] as const;
 
 const greyReason = async (page: Page, id: string, reason: string) => {
@@ -850,7 +850,7 @@ test(
   },
 );
 
-test("Save and quit asks to confirm", { tag: "@ipad-only" }, async ({ browser }, testInfo) => {
+test("Stop for tonight asks to confirm", { tag: "@ipad-only" }, async ({ browser }, testInfo) => {
   test.setTimeout(180_000);
   const session = await startAcceptanceHost(testInfo, { seed: "c2-04-confirm" });
   const context = await browser.newContext({ baseURL: session.baseURL, ...PORTRAIT });
@@ -862,11 +862,11 @@ test("Save and quit asks to confirm", { tag: "@ipad-only" }, async ({ browser },
     await openMenu(page);
     await page.locator('[data-gear-item="save-and-quit"]').click();
     const confirm = page.locator("[data-menu]");
-    await expect(confirm.getByRole("heading", { name: "Save and quit" })).toBeVisible();
+    await expect(confirm.getByRole("heading", { name: "Stop for tonight" })).toBeVisible();
     await expect(confirm).toContainText("Are you sure?");
     const buttons = confirm.getByRole("button");
     await expect(buttons).toHaveCount(2);
-    await expect(buttons.nth(0)).toHaveText("Save and quit");
+    await expect(buttons.nth(0)).toHaveText("Stop for tonight");
     await expect(buttons.nth(0)).toHaveClass(/bt-primary/);
     await expect(buttons.nth(1)).toHaveText("Back");
     await buttons.nth(1).click();
@@ -984,7 +984,7 @@ test(
 
       await openMenu(page);
       await page.locator('[data-gear-item="save-and-quit"]').click();
-      await page.locator("[data-menu]").getByRole("button", { name: "Save and quit" }).click();
+      await page.locator("[data-menu]").getByRole("button", { name: "Stop for tonight" }).click();
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "session", { timeout: 20_000 });
       await checkHelp(page, "session-screen");
       await finishTonight(page);
@@ -1232,7 +1232,7 @@ test("a disabled item shows its reason", { tag: "@ipad-only" }, async ({ browser
     await reach(page, between.host.joinCode, "skip", "play");
     await openMenu(page);
     await page.locator('[data-gear-item="save-and-quit"]').click();
-    await page.locator("[data-menu]").getByRole("button", { name: "Save and quit" }).click();
+    await page.locator("[data-menu]").getByRole("button", { name: "Stop for tonight" }).click();
     await expect(deviceMain(page)).toHaveAttribute("data-screen", "session", { timeout: 20_000 });
     await openMenu(page);
     await greyReason(page, "look-up", "Only in a game.");

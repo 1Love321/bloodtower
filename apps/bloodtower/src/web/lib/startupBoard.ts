@@ -12,6 +12,7 @@ export const STARTUP_SCREENS = new Set<ViewScreen>([
   "claim-heroes",
   "setup",
   "piece-check",
+  "skull-count",
   "session",
   "session-over",
   "not-playable",
@@ -30,6 +31,7 @@ const STEP_NAME: Record<ViewScreen, string> = {
   "claim-heroes": "Party Join",
   setup: "Setup",
   "piece-check": "Piece check",
+  "skull-count": "Skull count",
   play: "Play",
   pause: "Paused",
   session: "Session",
@@ -268,6 +270,8 @@ export const waitingFor = (view: BoardView): string => {
       return "Waiting for an iPad to mark this step done.";
     case "piece-check":
       return "Waiting for an iPad to confirm or skip this step.";
+    case "skull-count":
+      return "Waiting for an iPad to count the skulls.";
     case "session": {
       const session = sessionBoard(view);
       if (session.dropped !== null) return "Waiting for an iPad to join.";

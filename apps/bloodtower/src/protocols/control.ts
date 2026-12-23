@@ -69,6 +69,7 @@ export const FLOW_SCREENS = [
   "quit",
   "claim-heroes",
   "piece-check",
+  "skull-count",
   "pause",
   "session",
   "session-over",

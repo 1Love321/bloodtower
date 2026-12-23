@@ -1233,3 +1233,84 @@ button:has(> :is(.bt-lead-name, .bt-why)) {
     transition: none;
   }
 }
+
+/* #1223: Stop for tonight. Four kingdoms of four buildings, one row of answers for each. */
+.bt-skull-count {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.bt-skull-count-kingdoms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: 0.75rem 2.5rem;
+  width: 100%;
+}
+
+/* Wide enough for two kingdoms side by side: the rows start below the upper corners' art. */
+@media (min-width: 700px) {
+  .bt-device[data-screen="skull-count"] .bt-scroll {
+    padding-inline: 2.5rem;
+  }
+
+  .bt-skull-count-presses {
+    max-width: 30rem;
+  }
+}
+
+.bt-skull-count-kingdoms fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.bt-skull-count-kingdoms legend {
+  padding: 0;
+  font-weight: 700;
+}
+
+.bt-skull-count-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 3.25rem;
+}
+
+.bt-skull-count-answers {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.bt-skull-count-answers button {
+  width: 3rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0;
+}
+
+.bt-device .bt-skull-count-answers button[aria-pressed="true"] {
+  background-color: var(--bt-iron-gall);
+  color: var(--bt-bone);
+}
+
+.bt-skull-count-problem {
+  margin: 0;
+  color: #8a1e14;
+  text-align: center;
+  font-weight: 700;
+}
+
+.bt-skull-count-presses {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.bt-skull-count[data-skull-count="ready"] .bt-primary {
+  grid-column: 1 / -1;
+}

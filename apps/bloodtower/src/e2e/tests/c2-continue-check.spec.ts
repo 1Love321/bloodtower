@@ -9,6 +9,7 @@ import {
 import { openDatabase } from "../../server/db/client.ts";
 import { createEventStore } from "../../server/events/store.ts";
 import {
+  answerSkullCount,
   enterWithTower,
   gateControls,
   holdHeroesFromTest,
@@ -128,7 +129,8 @@ const quitToSession = async (pad: Page) => {
   const quitItem = pad.locator('button[data-gear-item="save-and-quit"]');
   if ((await quitItem.count()) > 0) {
     await quitItem.click();
-    await pad.locator("[data-menu]").getByRole("button", { name: "Save and quit" }).click();
+    await pad.locator("[data-menu]").getByRole("button", { name: "Stop for tonight" }).click();
+    await answerSkullCount(pad);
   } else {
     await act(pad, "menu-quit", "quit-story");
   }
@@ -620,7 +622,11 @@ test.describe("C2/11 Continue piece check", { tag: "@ipad-only" }, () => {
       await done5.click();
 
       // Step 6: trapped-skulls
-      await checkBoardStep("trapped-skulls", "6", "Drop 2 skulls back in the top of the tower.");
+      await checkBoardStep(
+        "trapped-skulls",
+        "6",
+        "Drop 2 skulls back in the top of the Tower. If one comes out, put it on a building in that kingdom.",
+      );
       const s6 = await checkStandardPadButtons();
       await s6.done.click();
 

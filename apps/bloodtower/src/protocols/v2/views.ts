@@ -1457,9 +1457,40 @@ export const pieceCheckViewSchema = z.strictObject({
       rows: z.array(pieceCheckDrumSchema).length(3),
     })
     .optional(),
-  trappedSkulls: z.number().int().min(1).max(99).optional(),
+  /** Unavailable: skulls can be inside the Tower and nobody counted (#1223). */
+  trappedSkulls: z.union([z.number().int().min(1).max(99), z.literal("unavailable")]).optional(),
 });
 export type PieceCheckView = z.infer<typeof pieceCheckViewSchema>;
+
+/** Stop for tonight's skull count (#1223), the same on the TV and every iPad. */
+export const skullCountViewSchema = z.strictObject({
+  kingdoms: z
+    .array(
+      z.strictObject({
+        id: z.enum(["N", "E", "S", "W"]),
+        label: z.string().min(1).max(80),
+        buildings: z
+          .array(
+            z.strictObject({
+              spaceId: z.string().min(1).max(80),
+              name: z.string().min(1).max(80),
+              /** Null: no answer yet, or a fallen building. Never a guess at 0. */
+              skulls: z.number().int().min(0).max(3).nullable(),
+              fallen: z.boolean(),
+            }),
+          )
+          .max(16),
+      }),
+    )
+    .max(4),
+  /** Standing buildings with no answer yet. */
+  blank: z.number().int().min(0).max(64),
+  /** Skulls worked out to be inside the Tower. Null until every building has an answer. */
+  inside: z.number().int().min(0).max(99).nullable(),
+  /** Why the counts cannot be right, in words for the table. */
+  problem: z.string().min(1).max(200).nullable(),
+});
+export type SkullCountView = z.infer<typeof skullCountViewSchema>;
 
 /**
  * Public view for the story board. Loop levels and the text each one shows,
@@ -1492,6 +1523,8 @@ export const boardViewPayloadSchema = z
     help: sharedHelpSchema.omit({ by: true }).optional(),
     /** Continue's piece check step (C2-11). Present only while screen is "piece-check". */
     pieceCheck: pieceCheckViewSchema.nullable().optional(),
+    /** Present only while screen is "skull-count" (#1223). */
+    skullCount: skullCountViewSchema.nullable().optional(),
     /** The demo's packed line (A1-8b-2, D49). Omitted until the demo entry plays one. */
     packedLine: packedLineSchema.nullable().optional(),
     /** The Beat Registry beat on the StagePlayer now (#952). Omitted until the first beat. */
@@ -1585,6 +1618,10 @@ export const deviceViewPayloadSchema = z
     gear: gearViewSchema.optional(),
     /** Continue's piece check step (C2-11). Present only while screen is "piece-check". */
     pieceCheck: pieceCheckViewSchema.nullable().optional(),
+    /** Present only while screen is "skull-count" (#1223). */
+    skullCount: skullCountViewSchema.nullable().optional(),
+    /** Stopping for tonight counts the skulls first: the app does not know where they are. */
+    countToStop: z.literal(true).optional(),
     /** Session over only (#1189): what the night left for the next one. */
     nightSave: nightSaveSchema.optional(),
     /** Per-device broadcast counter stamped by the host (CU/17). Starts at 1 per device id in a host process. */

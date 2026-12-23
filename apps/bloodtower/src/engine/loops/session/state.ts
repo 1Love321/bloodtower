@@ -16,10 +16,11 @@ import {
 import { PROVING_GROUNDS_PLAY } from "./playContent.ts";
 import { createShellRegistry } from "./registry.ts";
 import type { ShellScreen } from "./screens.ts";
+import type { SkullCountState } from "./skullCount.ts";
 import type { TowerSnapshot } from "./tower.ts";
 import { TOWER_DISCONNECTED } from "./tower.ts";
 
-export const SHELL_ENGINE_VERSION = "0.0.0-skulls-placed";
+export const SHELL_ENGINE_VERSION = "0.0.0-skulls-counted";
 
 /** Engines that rolled the day's moves (before #1220). A day in their log is replayed with its roll. */
 export const ROLLED_MOVES_VERSIONS: readonly string[] = ["0.0.0-c3-08"];
@@ -42,6 +43,8 @@ export const RECORDED_LANDINGS_VERSIONS: readonly string[] = [
  */
 export const SUPPORTED_CHECKPOINT_VERSIONS: readonly string[] = [
   SHELL_ENGINE_VERSION,
+  // From #1222: no count was entered at the end of a night, so Continue shows it as unavailable.
+  "0.0.0-skulls-placed",
   ...RECORDED_LANDINGS_VERSIONS,
 ];
 
@@ -178,6 +181,8 @@ export type ShellState = {
    * when that screen does, when its iPad leaves, or when any iPad closes it. Not kept.
    */
   sharedHelp: { screen: string; by: string; on: ShellScreen } | null;
+  /** The skull count an iPad opened to stop for tonight (#1223). Never saved. */
+  skullCount: SkullCountState | null;
   devices: Set<string>;
   /** hero id → device id holding them, or null when unclaimed. */
   holdings: Record<string, string | null>;
@@ -327,6 +332,7 @@ export const initialShellState = (input: {
     setSerial: 0,
     settingFocus: null,
     sharedHelp: null,
+    skullCount: null,
     devices: new Set(),
     holdings: boundStory ? initialHoldings(boundStory) : {},
     tower: TOWER_DISCONNECTED,
