@@ -2,7 +2,11 @@
 
 Use the Advisor gate for `bt-build --advisor`, or any issue/group that is
 complex or critical by label (`risk:complex`, `risk:critical`) or classifier
-rules. Check readiness before editing code with `node scripts/bt-build.mjs advisor-gate`.
+rules. Check readiness before editing code by piping JSON on stdin to
+`node scripts/bt-build.mjs advisor-gate` with `flag` (boolean `--advisor`),
+`risk` (optional), `labels` (issue labels), `touches` (issue `Touches:` paths),
+`title` (issue title), and `comments` (issue comments with `body` and
+`authorAssociation`).
 
 ### 1. Plan on the issue before coding
 
