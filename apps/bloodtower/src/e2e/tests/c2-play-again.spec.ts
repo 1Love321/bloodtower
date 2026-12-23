@@ -400,6 +400,8 @@ test("Continue after Play again resumes the new game's seed and replay (EV-11)",
   try {
     const pad = await openPad(browser, restarted.baseURL, restarted.host.joinCode);
     next.push(pad.context);
+    // #1255: a restart begins the night again with the Board and the Tower.
+    await enterWithoutTowerKeepSound(pad.page);
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "session", {
       timeout: 30_000,
     });

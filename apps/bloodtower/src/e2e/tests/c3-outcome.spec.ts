@@ -6,6 +6,7 @@ import { projectGameRecords } from "../../server/events/gameStats.ts";
 import { createEventStore } from "../../server/events/store.ts";
 import {
   enterWithoutTower,
+  enterWithoutTowerKeepSound,
   enterWithTower,
   finishPieceCheck,
   holdHeroesFromTest,
@@ -758,6 +759,7 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
       await board.goto("/board");
       await installSessionSocketHook(pad);
       await pad.goto(`/join?code=${restarted.host.joinCode}`);
+      await enterWithoutTowerKeepSound(pad);
 
       // EV-14: lands on the session screen with the game listed as lost (not half-shown, not in progress).
       await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", { timeout: 20_000 });
@@ -836,8 +838,6 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
       await installSessionSocketHook(pad);
       await pad.goto(`/join?code=${restarted.host.joinCode}`);
       await act(pad, "continue-saved-game", "continue");
-      // A saved game that used the tower asks whether to reconnect or go on without on Continue.
-      await act(pad, "play-without-tower", "play-without-tower");
       await holdHeroesFromTest(pad, ["hero-a"]);
       await finishPieceCheck(pad);
       await outcomeStageIs({ pad, board }, "scene");

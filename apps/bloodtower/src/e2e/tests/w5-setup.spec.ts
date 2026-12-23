@@ -4,6 +4,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { OPENING_HOLD_MS } from "../../protocols/opening.ts";
 import {
   enterWithoutTower,
+  enterWithoutTowerKeepSound,
   finishTonight,
   gateControls,
   holdHeroesFromTest,
@@ -367,7 +368,7 @@ test("W5 the opening plays its four moments by itself before any walk", async ({
   }
 });
 
-test("W5 a restart during setup does not skip an undone setup step", async ({
+test("W5 a restart during the first game's setup begins the night again", async ({
   browser,
 }, testInfo) => {
   test.setTimeout(180_000);
@@ -396,19 +397,14 @@ test("W5 a restart during setup does not skip an undone setup step", async ({
   try {
     await installSessionSocketHook(page);
     await page.goto(`/join?code=${restarted.host.joinCode}`);
-    // The restart keeps the pre-play session (W4) and tonight's tower choice, so there is no
-    // Enter: the kept Done on seals-and-skulls resumes on the next undone step, place-heroes.
-    // Not on the story, not on a walk.
-    await expect(deviceMain(page)).toHaveAttribute("data-screen", "setup");
-    await expect(deviceMain(page)).toHaveAttribute("data-setup-step", "place-heroes");
+    // #1255: a crash during the first game's setup begins the night again. No setup step is
+    // skipped or shown: the Board and the Tower are set up, then Pick story opens with nothing to
+    // continue, and no walk or moment of the old game is shown.
+    await enterWithoutTowerKeepSound(page);
+    await expect(deviceMain(page)).toHaveAttribute("data-screen", "pick-story");
+    await expect(page.locator('button[data-prompt-id="continue-saved-game"]')).toHaveCount(0);
     await expect(page.locator('button[data-action-id="walk"]')).toHaveCount(0);
-    await expect(boardMain(board)).toHaveAttribute("data-screen", "setup");
     await expect(boardMain(board)).not.toHaveAttribute("data-moment", /.+/);
-    await act(page, "continue-setup-place-heroes", "continue");
-    await expect(deviceMain(page)).toHaveAttribute("data-setup-step", "starting-purse");
-    await act(page, "spin-setup-starting-purse", "spin");
-    await act(page, "continue-setup-starting-purse", "continue");
-    await expect(boardMain(board)).toHaveAttribute("data-moment", "grey-stair.01");
     expect(restarted.tower.sent().filter((item) => item.type === "connect")).toHaveLength(0);
   } finally {
     await boardContext.close();

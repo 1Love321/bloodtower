@@ -169,7 +169,8 @@ test("EV-05: the tuning read at Begin survives Continue, whatever the file says 
   try {
     const pad = await openPad(browser, second.baseURL, second.host.joinCode);
     next.push(pad.context);
-    // The evening already entered and quit to the session screen, so a restart resumes there.
+    // #1255: a restart begins the night again with the Board and the Tower.
+    await enterWithoutTowerKeepSound(pad.page);
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "session", {
       timeout: 30_000,
     });

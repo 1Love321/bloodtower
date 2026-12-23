@@ -149,6 +149,21 @@ export const act = async (
     `button[data-prompt-id=${JSON.stringify(promptId)}][data-action-id=${JSON.stringify(actionId)}]`,
   );
 
+  // A restart begins the night again (#1255): before Continue is offered the Board and the Tower
+  // are set up by presses. A test that restarted the host and then asks for Continue gets the
+  // Enter without the Tower first. Tests about the Enter itself press its steps on their own.
+  if (promptId === "continue-saved-game") {
+    const main = deviceMain(pad);
+    await expect
+      .poll(async () => main.getAttribute("data-screen"), { timeout })
+      .toMatch(/^(?!splash$|join$|table-join$).+/);
+    const seen = await main.getAttribute("data-screen");
+    if (seen === "base-board") {
+      await act(pad, "base-board-done", "board-set-up", { timeout });
+      await act(pad, "play-without-tower", "play-without-tower", { timeout });
+    }
+  }
+
   try {
     await expect(button).toBeEnabled({ timeout: remaining() });
     const before = await readDiag(pad);

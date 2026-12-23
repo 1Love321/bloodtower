@@ -209,7 +209,7 @@ test(
 );
 
 test(
-  "W2 Sound and Play without Tower leave the session, and levels survive a host restart",
+  "W2 Sound and Play without Tower leave the session, and levels survive a host restart, and the night begins again",
   { tag: "@ipad-only" },
   async ({ browser }, testInfo) => {
     test.setTimeout(120_000);
@@ -269,17 +269,14 @@ test(
         await expect(landing.locator("#bt-sound-music")).toHaveValue("35");
         await landing.getByRole("button", { name: "Continue" }).click();
 
+        const tv = await context.newPage();
+        await tv.goto("/board");
         const resumed = await context.newPage();
         await installSessionSocketHook(resumed);
         await resumed.goto(`/join?code=${restarted.joinCode}`);
-        // The restart keeps the party (W4): Proving Grounds, hero-a still held on claim-heroes.
-        // This page joins as a new iPad, so the first iPad's hold shows as taken.
-        await expect(mainOf(resumed)).toHaveAttribute("data-screen", "claim-heroes");
-        await expect(resumed.locator("[data-step-instruction]")).toHaveText("1 of 4 picked");
-        await expect(resumed.locator('button[data-hunter="hero-a"]')).toHaveAttribute(
-          "data-claim",
-          "taken",
-        );
+        // #1255: a restart begins the night again with the Board and the Tower; the half-made party
+        // pick is not shown, and nothing is sent to the Tower.
+        await expect(mainOf(resumed)).toHaveAttribute("data-screen", "base-board");
         expect(tower.sent().filter((item) => item.type === "connect")).toHaveLength(0);
       } finally {
         await restarted.close();

@@ -407,6 +407,12 @@ export const enterWithoutTower = async (pad: Page) => {
  */
 export const setSoundAndKeep = async (pad: Page) => {
   const main = pad.locator("main.bt-device");
+  // After a host restart the night begins again (#1255): set the Board and the Tower up first.
+  await expect
+    .poll(async () => main.getAttribute("data-screen"), { timeout: 20_000 })
+    .toMatch(/^(?!splash$|join$|table-join$).+/);
+  if ((await main.getAttribute("data-screen")) === "base-board")
+    await enterWithoutTowerKeepSound(pad);
   await expect(main).toHaveAttribute("data-screen", "pick-story", { timeout: 20_000 });
   const volume = main.locator('button[data-prompt-id="volume-1"]');
   if ((await volume.count()) === 0) return;

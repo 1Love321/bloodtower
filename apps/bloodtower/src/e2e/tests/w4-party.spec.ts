@@ -3,6 +3,7 @@ import { DEVICE_TOKEN_KEY } from "../../web/lib/session.ts";
 import {
   captureFrames,
   enterWithoutTower,
+  enterWithoutTowerKeepSound,
   holdHeroesFromTest,
   installSessionSocketHook,
   setSoundAndKeep,
@@ -486,7 +487,7 @@ test("W4 N=2 seats hero-a on Arisilon and hero-e on Brynthia", async ({ browser 
 });
 
 test(
-  "W4 a restart keeps the party and backing out clears the setting",
+  "W4 a restart begins the night again, with no party and the default settings",
   { tag: "@devices-only" },
   async ({ browser }, testInfo) => {
     test.setTimeout(180_000);
@@ -518,32 +519,12 @@ test(
       await again.getByLabel("Rejoin token").fill(token);
       await again.getByRole("button", { name: "Rejoin" }).click();
       await expect(again).toHaveURL(/\/device/);
-      await expect(deviceMain(again)).toHaveAttribute("data-screen", "claim-heroes");
-      await expect(again.getByRole("heading", { level: 1, name: "Pick a story" })).toHaveCount(0);
-      await expect(again.locator("[data-pick-status]")).toHaveText("1 of 4 picked");
-      await expect(again.locator('button[data-hunter="hero-a"]')).toHaveAttribute(
-        "data-claim",
-        "yours",
-      );
-      await expect(again.locator('button[data-prompt-id="continue-claim-heroes"]')).toBeDisabled();
+      // #1255: a restart begins the night again. The half-made party is not shown, and nothing
+      // is sent to the Tower. Game settings starts from its defaults.
+      await expect(deviceMain(again)).toHaveAttribute("data-screen", "base-board");
+      await expect(again.locator("[data-pick-status]")).toHaveCount(0);
       expect(restarted.tower.sent().filter((item) => item.type === "connect")).toHaveLength(0);
-
-      await backToGameSettings(again);
-      await expect(deviceMain(again)).toContainText("Party size: 4");
-      await again.locator('button[data-option="n-2"]').click();
-      await expect(deviceMain(again)).toContainText("Party size: 2");
-      await throughTowerToClaim(again);
-      await expect(again.locator("[data-pick-status]")).toHaveText("1 of 2 picked");
-      await expect(again.locator('button[data-hunter="hero-a"]')).toHaveAttribute(
-        "data-claim",
-        "yours",
-      );
-      await expect(again.locator('button[data-prompt-id="continue-claim-heroes"]')).toBeDisabled();
-
-      await backToGameSettings(again);
-      await act(again, "back-game-settings", "back");
-      await expect(deviceMain(again)).toHaveAttribute("data-screen", "pick-story");
-      // The rejoined iPad is a new browser session, so it unlocks its own sound first.
+      await enterWithoutTowerKeepSound(again);
       await setSoundAndKeep(again);
       await act(again, "continue-pick-story-test", "continue");
       await expect(deviceMain(again)).toHaveAttribute("data-screen", "game-settings");
@@ -551,7 +532,10 @@ test(
         "aria-pressed",
         "true",
       );
-      await expect(deviceMain(again)).toContainText("Party size: 4");
+      await again.locator('button[data-option="n-2"]').click();
+      await expect(deviceMain(again)).toContainText("Party size: 2");
+      await act(again, "back-game-settings", "back");
+      await expect(deviceMain(again)).toHaveAttribute("data-screen", "pick-story");
     } finally {
       await context2.close();
       await restarted.host.close();

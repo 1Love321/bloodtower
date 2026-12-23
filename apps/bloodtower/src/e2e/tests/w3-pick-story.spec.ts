@@ -10,6 +10,7 @@ import {
 } from "@playwright/test";
 import {
   enterWithoutTower,
+  enterWithoutTowerKeepSound,
   holdHeroesFromTest,
   installSessionSocketHook,
   setSoundAndKeep,
@@ -484,8 +485,11 @@ test("a not-ready visit does not resume the Count", async ({ browser }, testInfo
   const board = await context2.newPage();
   try {
     await installSessionSocketHook(page);
+    await board.goto("/board");
     await page.goto(`/join?code=${restarted.host.joinCode}`);
     await expect(deviceMain(page)).not.toHaveAttribute("data-screen", "play");
+    // #1255: a restart begins the night again with the Board and the Tower.
+    await enterWithoutTowerKeepSound(page);
     await expect(deviceMain(page)).toHaveAttribute("data-screen", "pick-story");
     // This iPad is new to the browser session, so it unlocks its own sound first.
     await setSoundAndKeep(page);
@@ -494,7 +498,6 @@ test("a not-ready visit does not resume the Count", async ({ browser }, testInfo
       page.locator('button[data-prompt-id="continue-pick-story-dracula"]'),
     ).toBeVisible();
     await expect(page.getByRole("heading", { name: "The Count of Vellmoor" })).toHaveCount(0);
-    await board.goto("/board");
     await expect(board.locator("main")).toHaveAttribute("data-screen", "pick-story");
     await expect(board.locator("[data-story-focus]")).toHaveAttribute(
       "data-story-focus",
@@ -624,7 +627,7 @@ test("Pick story waits 5 s on a cold start and after a quit; the iPad shows the 
   }
 });
 
-test("a restart on Pick story keeps Continue and the focused door (EV-05)", async ({
+test("a restart keeps Continue on the session screen and the focused door (EV-05)", async ({
   browser,
 }, testInfo) => {
   test.setTimeout(180_000);
@@ -651,23 +654,23 @@ test("a restart on Pick story keeps Continue and the focused door (EV-05)", asyn
   const board = await context.newPage();
   try {
     await installSessionSocketHook(device);
+    await board.goto("/board");
     await device.goto(`/join?code=${restarted.host.joinCode}`);
-    await expect(deviceMain(device)).toHaveAttribute("data-screen", "pick-story", {
+    // #1255: a restart begins the night again with the Board and the Tower.
+    await enterWithoutTowerKeepSound(device);
+    // Tonight already has a game, so the table lands on the session screen; New game goes on.
+    await expect(deviceMain(device)).toHaveAttribute("data-screen", "session", {
       timeout: 30_000,
     });
+    await expect(device.locator('button[data-prompt-id="continue-saved-game"]')).toBeVisible();
+    await act(device, "session-new-game", "new-game");
+    await act(device, "session-new-confirm", "new-game");
+    await expect(deviceMain(device)).toHaveAttribute("data-screen", "pick-story");
     await setSoundAndKeep(device);
-    await board.goto("/board");
     await expect(board.locator("main")).toHaveAttribute("data-screen", "pick-story");
     await expect(board.locator("[data-story-focus]")).toHaveAttribute(
       "data-story-focus",
       "dracula",
-    );
-    const order = await deviceMain(device)
-      .locator("button[data-prompt-id]")
-      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-prompt-id")));
-    expect(order.indexOf("continue-saved-game")).toBeGreaterThanOrEqual(0);
-    expect(order.indexOf("continue-saved-game")).toBeLessThan(
-      order.indexOf("continue-pick-story-dracula"),
     );
     expect(await screensDuring(device, PICK_WAIT_MS)).toEqual(["pick-story"]);
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "pick-story");

@@ -6,6 +6,7 @@ import { openDatabase } from "../../server/db/client.ts";
 import { createEventStore } from "../../server/events/store.ts";
 import {
   enterWithoutTower,
+  enterWithoutTowerKeepSound,
   enterWithTower,
   finishPieceCheck,
   holdHeroesFromTest,
@@ -534,6 +535,7 @@ test.describe("C3/17 game stats screen (SCR-019)", { tag: "@ipad-only" }, () => 
       await board.goto("/board");
       await installSessionSocketHook(pad);
       await pad.goto(`/join?code=${restarted.host.joinCode}`);
+      await enterWithoutTowerKeepSound(pad);
       await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", { timeout: 20_000 });
       await expect(pad.locator("[data-session-buttons]")).toBeVisible({ timeout: 20_000 });
 
