@@ -24,7 +24,8 @@ export class Unopened extends Error {
 export const canDecode = (): boolean => typeof globalThis.AudioContext === "function";
 
 export async function decodeBytes(data: ArrayBuffer, buckets = 240): Promise<Recording> {
-  const ctx = new AudioContext();
+  // Offline: browsers allow only a few live contexts, and there may be many takes.
+  const ctx = new OfflineAudioContext(1, 1, 48_000);
   try {
     const buffer = await ctx.decodeAudioData(data);
     const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) =>
@@ -40,10 +41,6 @@ export async function decodeBytes(data: ArrayBuffer, buckets = 240): Promise<Rec
     throw new Unopened("GF_MEDIA_DECODE", "cannot decode recording", {
       cause: "damaged",
       detail: String(error),
-    });
-  } finally {
-    await ctx.close().catch((error: unknown) => {
-      console.error(`[GF_MEDIA_DECODE] cannot close the audio context: ${String(error)}`);
     });
   }
 }

@@ -187,7 +187,7 @@ export function Wall(props: {
         >
           <span className="lead-art">
             {lead.row.media?.type === "image" && !lead.row.standIn ? (
-              <MediaPreview media={lead.row.media} brief />
+              <MediaPreview media={lead.row.media} brief small />
             ) : (
               <span className="lead-words">{lead.words}</span>
             )}

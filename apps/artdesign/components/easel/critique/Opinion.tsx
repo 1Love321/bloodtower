@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import type { Opinion as Note } from "../../../lib/server/critique.ts";
 import { asNotice, call } from "../../api.ts";
+import { isPicture } from "../takes.ts";
 import type { EaselView } from "../view.ts";
 import "./opinion.css";
 
@@ -64,8 +65,13 @@ export function Opinion({ view }: { view: EaselView }) {
       {note && (
         <article data-stale={changed.length > 0 || undefined}>
           <p>
-            <b>This note has not seen the picture.</b> It read the brief saved then, the board and
-            the art direction{note.read.take ? `, with ${note.read.take.name} on the easel` : ""}.{" "}
+            <b>
+              {isPicture(row)
+                ? "This note has not seen the picture."
+                : "This note has not heard the recording."}
+            </b>{" "}
+            It read the brief saved then, the board and the art direction
+            {note.read.take ? `, with ${note.read.take.name} on the easel` : ""}.{" "}
             <time dateTime={note.at}>{new Date(note.at).toLocaleString()}</time>
           </p>
           {changed.length > 0 && (

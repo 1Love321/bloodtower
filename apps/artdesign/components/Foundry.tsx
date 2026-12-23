@@ -336,6 +336,8 @@ export function Foundry(props: Props) {
       return true;
     } catch (error) {
       fail(where, error);
+      // On the easel the line starts with "Saved.", which must not stand beside a failed save.
+      if (brief) setCompiled((current) => ({ ...current, report: null }));
       return false;
     } finally {
       setWorking(false);

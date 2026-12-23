@@ -50,7 +50,6 @@ export async function POST(request: Request): Promise<Response> {
       case "unpin":
         return Response.json(await serialize(() => unpin(root, piece, stringField(body, "id"))));
       case "take":
-        if (sound) throw new GfError("GF_BAD_REQUEST", "Choose a picture.");
         return Response.json(await takeFromBoard(root, piece, stringField(body, "id")));
       default:
         throw new GfError("GF_BAD_REQUEST", "Unknown board action.");

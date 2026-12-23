@@ -98,9 +98,11 @@ export function usePlayer(
     [],
   );
 
+  const stop = useCallback(() => setPlaying(false), []);
   return {
     playing,
     at,
+    stop,
     toggle: () => setPlaying((on) => !on),
     seek: (to: number) => {
       halt();

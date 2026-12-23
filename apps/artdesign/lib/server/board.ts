@@ -105,7 +105,11 @@ export async function pinCopy(
   const pin = (await board(root, piece)).find((item) => item.id === id);
   if (!pin?.type) throw new GfError("GF_MEDIA_MISSING", "That is not on this piece's board.");
   try {
-    return { pin, bytes: await readFile(join(filesOf(root, piece), pin.id)) };
+    const bytes = await readFile(join(filesOf(root, piece), pin.id));
+    // Sounds pinned before pinning remembered them (#1268).
+    if (pin.ref.from === "library" && pin.shows === "sound")
+      await rememberLookOnly(root, pin.id, bytes);
+    return { pin, bytes };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT")
       throw new GfError("GF_MEDIA_MISSING", "The board's own copy of this is gone. Pin it again.");
@@ -173,6 +177,8 @@ async function searchPacks(
       found.push(item);
     }
   }
+  // For a picture, what can be looked at comes before the lines that can only be read.
+  found.sort((a, b) => Number(a.shows === "words") - Number(b.shows === "words"));
   return {
     items: found.slice(offset, offset + PAGE),
     next: found.length > offset + PAGE ? offset + PAGE : undefined,
@@ -350,12 +356,11 @@ async function make(root: string, config: Config, ref: Ref, sound: boolean, sour
       await rememberLookOnly(root, item.path, bytes);
       return { title, shows: "picture", copy: await studyCopy(bytes) } satisfies Made;
     }
-    if (SOUND.test(item.path))
-      return {
-        title,
-        shows: "sound",
-        copy: await gamefoundry.referenceFile(item.path, source),
-      } satisfies Made;
+    if (SOUND.test(item.path)) {
+      const copy = await gamefoundry.referenceFile(item.path, source);
+      await rememberLookOnly(root, item.path, copy.bytes);
+      return { title, shows: "sound", copy } satisfies Made;
+    }
     const words = item.text.trim() || item.summary;
     if (!words) throw new GfError("GF_MEDIA_MISSING", "There is nothing in it to show here.");
     return { title, words: most(words), shows: "words" } satisfies Made;

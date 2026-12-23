@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { readPack } from "./support/packs.ts";
-import { onStory, openPiece, takes, tone, view } from "./support/takes.ts";
+import { addTake, easel, onStory, openPiece, takes, tone, view } from "./support/takes.ts";
 import { workspace } from "./support/workspace.ts";
 
 const { storyDir } = workspace();
@@ -111,5 +111,36 @@ test("takes switch at the same moment and loudness, and one that cannot be measu
     page.once("dialog", (dialog) => dialog.accept());
     await approve.click();
     await expect.poll(() => readPack(storyDir).assets[id].status).toBe("final");
+  });
+});
+
+test("a take that does not open stops the player and says why", async ({ page }, info) => {
+  const id = `vo.sound-stop-${info.repeatEachIndex}-${info.retry}`;
+  await onStory(async () => {
+    const data = readPack(storyDir);
+    data.assets[id] = { type: "atomic", kind: "voice", text: "The gate is shut." };
+    writeFileSync(pack, JSON.stringify(data));
+    const row = `assets:${id}`;
+    await openPiece(page, row);
+    await addTake(page, row, "one.wav", tone(8, 0.5));
+    await addTake(page, row, "two.wav", tone(8, 0.25));
+    // Only the take opened first can be read.
+    let readable: string | null = null;
+    await page.route(/\/api\/workbench\?/, (route) => {
+      const url = new URL(route.request().url());
+      const take = url.searchParams.get("id") ?? "";
+      readable ??= take;
+      return take === readable ? route.continue() : route.fulfill({ status: 500, body: "" });
+    });
+    await page.reload();
+    await view(page, "Compare");
+    const chosen = takes(page).and(page.locator('[aria-pressed="true"]'));
+    const first = (await chosen.getAttribute("aria-label")) ?? "";
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+    await takes(page).and(page.locator('[aria-pressed="false"]')).click();
+    await expect(easel(page).getByRole("alert")).toBeVisible();
+    await page.getByRole("button", { name: first, exact: true }).click();
+    await expect(page.getByRole("button", { name: "Play", exact: true })).toBeEnabled();
   });
 });

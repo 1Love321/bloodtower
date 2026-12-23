@@ -19,6 +19,26 @@ export function drawn(seed: number, width = 640, height = 360): Promise<Buffer> 
   return getSharp(undefined, undefined)(Buffer.from(svg)).png().toBuffer();
 }
 
+/** A short recording, told from the others by its samples. */
+export function played(seed: number): Buffer {
+  const bytes = Buffer.alloc(44 + 16_000);
+  bytes.write("RIFF", 0);
+  bytes.writeUInt32LE(bytes.length - 8, 4);
+  bytes.write("WAVEfmt ", 8);
+  bytes.writeUInt32LE(16, 16);
+  bytes.writeUInt16LE(1, 20);
+  bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt32LE(8000, 24);
+  bytes.writeUInt32LE(16_000, 28);
+  bytes.writeUInt16LE(2, 32);
+  bytes.writeUInt16LE(16, 34);
+  bytes.write("data", 36);
+  bytes.writeUInt32LE(16_000, 40);
+  for (let i = 0; i < 8000; i++)
+    bytes.writeInt16LE(Math.round(Math.sin(i * seed * 0.01) * 9000), 44 + i * 2);
+  return bytes;
+}
+
 export type Simulated = {
   handle: (request: Request) => Promise<Response>;
   /** Every request, as "METHOD /path". */
@@ -44,7 +64,7 @@ export function simulated(): Simulated {
     item.id = id;
     item.title = `Open piece ${id}`;
     item.attribution.creditLine = `"Open piece ${id}" by A. Maker (CC-BY 3.0)`;
-    item.files[0].name = `piece-${id}.png`;
+    item.files[0].name = `piece-${id}.${id === 4 ? "wav" : "png"}`;
     item.files[0].cached = downloaded.has(id);
     item.previewUrls = id === 3 ? [] : item.previewUrls;
     return item;
@@ -53,6 +73,7 @@ export function simulated(): Simulated {
     ["png", "image"],
     ["md", "document"],
     ["psd", "image"],
+    ["wav", "audio"],
   ];
   const reference = (id: number): Json => {
     const [ext, modality] = kinds[id - 1] ?? ["png", "image"];
@@ -91,6 +112,8 @@ export function simulated(): Simulated {
     const missing = () => Response.json({ detail: "not found" }, { status: 404 });
     const png = async (bytes: Promise<Buffer>) =>
       new Response(new Uint8Array(await bytes), { headers: { "content-type": "image/png" } });
+    const wav = (seed: number) =>
+      new Response(new Uint8Array(played(seed)), { headers: { "content-type": "audio/wav" } });
     const body: Json = request.method === "GET" ? {} : ((await request.json()) as Json);
     if (path === "/health") {
       const health = recorded("health");
@@ -102,14 +125,20 @@ export function simulated(): Simulated {
     if (path === "/api/references/search") {
       const q = searchParams.get("q") ?? "";
       const kind = searchParams.get("modality");
-      const found = [1, 2, 3].map(reference).filter(({ modality }) => !kind || modality === kind);
+      const found = [1, 2, 3, 4]
+        .map(reference)
+        .filter(({ modality }) => !kind || modality === kind);
       return Response.json(page(q === "nothing" ? [] : found));
     }
-    if (path === "/api/art/search") return Response.json(page([1, 2, 3].map(art)));
+    if (path === "/api/art/search") {
+      const ids = searchParams.get("type") === "audio" ? [4] : [1, 2, 3];
+      return Response.json(page(ids.map(art)));
+    }
     let match = path.match(/^\/api\/references\/items\/(\d+)$/);
     if (match) return Response.json(reference(Number(match[1])));
     match = path.match(/^\/api\/references\/files\/study-a\/items\/page-(\d+)\.png$/);
     if (match) return png(drawn(100 + Number(match[1])));
+    if (path === "/api/references/files/study-a/items/page-4.wav") return wav(104);
     match = path.match(/^\/api\/art\/assets\/(\d+)(\/.*)?$/);
     if (match) {
       const id = Number(match[1]);
@@ -119,7 +148,8 @@ export function simulated(): Simulated {
         if (id !== 3) downloaded.add(id);
         return Response.json({ assetId: id, cachedFilesCount: id === 3 ? 0 : 1 });
       }
-      return downloaded.has(id) ? png(drawn(id)) : missing();
+      if (!downloaded.has(id)) return missing();
+      return id === 4 ? wav(id) : png(drawn(id));
     }
     if (path.startsWith("/api/concepts") || path.startsWith("/api/projects")) {
       const answer = path.startsWith("/api/concepts")

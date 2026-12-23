@@ -5,7 +5,7 @@ import { getSharp } from "next/experimental/image-optimizer-transform.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { adopt } from "./adopt.ts";
 import * as boards from "./board.ts";
-import { addCandidate, candidates } from "./candidates.ts";
+import { addCandidate, addRecording, candidates } from "./candidates.ts";
 import { addDraftAsset } from "./draft.ts";
 import { referenceFile } from "./gamefoundry/contract.ts";
 import type { Source } from "./gamefoundry/request.ts";
@@ -120,6 +120,42 @@ it("never lets a library picture become a take or enter a pack, however it comes
   await expect(addCandidate(root, piece, "x.png", null, seen)).rejects.toThrow("looking only");
   // The author's own pictures are not mistaken for it.
   await addCandidate(root, piece, "mine.png", null, await drawn(9));
+});
+
+it("never lets a library sound become a take, though nobody played it before pinning", async () => {
+  const line = { pack: piece.pack, row: "assets:gate-line" };
+  const heard = (ref: boards.Ref) => boards.pin(root, packs.config, line, ref, true, now, source);
+  const [kept] = await heard({ from: "library", id: 4 });
+  expect(kept?.shows).toBe("sound");
+  const { bytes } = await referenceFile("study-a/items/page-4.wav", source);
+  const refused = () =>
+    expect(addRecording(root, line, "x.wav", null, Buffer.from(bytes))).rejects.toMatchObject({
+      code: "GF_LOOK_ONLY",
+    });
+  await refused();
+  // Pinned by an earlier version, which did not remember it: the board's own copy is refused too.
+  rmSync(join(root, "look-only"), { recursive: true });
+  await boards.pinCopy(root, line, kept?.id ?? "");
+  await refused();
+  // Open art is the author's to use.
+  const open = (await heard({ from: "open", id: 4 }))[1];
+  const take = await boards.takeFromBoard(root, line, open?.id ?? "");
+  expect(take).toMatchObject({ sound: "wav", credit: { licenses: ["CC-BY 3.0"] } });
+});
+
+it("shows pictures before words to someone painting", async () => {
+  const path = join(packs.storyDir, "pack.json");
+  const pack = JSON.parse(readFileSync(path, "utf8"));
+  // Listed first, and only words.
+  pack.assets = {
+    "aa-line": { type: "atomic", kind: "voice", text: "Who goes there?" },
+    ...pack.assets,
+  };
+  writeFileSync(path, JSON.stringify(pack));
+  const shows = (await find("packs")).items.map((item) => item.shows);
+  expect(shows).toContain("words");
+  expect(shows.lastIndexOf("picture")).toBeLessThan(shows.indexOf("words"));
+  expect(shows[0]).toBe("picture");
 });
 
 it("keeps open art's credit and licence through Use as draft", async () => {

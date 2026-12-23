@@ -100,7 +100,11 @@ export function Sound(props: {
     console.error(`[GF_MEDIA_PLAY] ${detail} (${url})`);
     setError("The browser did not start this recording. Press play again. (GF_MEDIA_PLAY)");
   });
-  const { toggle } = player;
+  const { toggle, stop } = player;
+  // A take that did not open says why. Nothing is playing then, so the button must not say so.
+  useEffect(() => {
+    if (found === "failed") stop();
+  }, [found, stop]);
   const press = () => {
     setError("");
     toggle();

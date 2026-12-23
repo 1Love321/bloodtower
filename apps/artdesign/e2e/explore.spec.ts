@@ -1,10 +1,11 @@
 // Issue #1248: references are found in one place and kept on the piece's board, with or without
 // GameFoundry (simulated here).
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { newGamefoundry, startGamefoundry } from "./support/gamefoundry.ts";
-import { easel, openPiece, takes, view } from "./support/takes.ts";
+import { readPack } from "./support/packs.ts";
+import { easel, onStory, openPiece, takes, view } from "./support/takes.ts";
 import { workspace } from "./support/workspace.ts";
 
 const row = "assets:place.village";
@@ -86,5 +87,30 @@ test("a board is filled from three places and opens whole with GameFoundry stopp
     expect(readFileSync(pack)).toEqual(before);
   } finally {
     if (!stopped) await stop();
+  }
+});
+
+test("open audio on a line's board becomes a take", async ({ page }, info) => {
+  const id = `vo.board-spec-${info.repeatEachIndex}-${info.retry}`;
+  const { storyDir } = workspace();
+  const stop = await startGamefoundry(newGamefoundry());
+  try {
+    await onStory(async () => {
+      const data = readPack(storyDir);
+      data.assets[id] = { type: "atomic", kind: "voice", text: "The gate is shut." };
+      writeFileSync(join(storyDir, "pack.json"), JSON.stringify(data));
+      await openPiece(page, `assets:${id}`);
+      await view(page, "Explore");
+      await page.getByRole("button", { name: "Open art", exact: true }).click();
+      await page.getByRole("button", { name: "Pin Open piece 4" }).click();
+      const board = page.getByRole("region", { name: "Board" });
+      await board.getByRole("button", { name: "Add as a take" }).click();
+      await expect(board.getByText("Added to your takes")).toBeVisible();
+      await expect(takes(page)).toHaveCount(1);
+      await view(page, "Compare");
+      await expect(page.getByRole("button", { name: "Play", exact: true })).toBeEnabled();
+    });
+  } finally {
+    await stop();
   }
 });
