@@ -4,6 +4,28 @@ Quiet Studio is the approved design system and information architecture for Artd
 
 It is the target for the [Plan: Artdesign Quiet Studio UI](https://github.com/bpaksi/bloodtower/milestone/9) slices, #1046 to #1049. The app's behaviour today is described in [README.md](README.md).
 
+## Creative workspace: the wall and the easel
+
+Approved by Bob on 2026-12-23 ([#1237](https://github.com/bpaksi/bloodtower/issues/1237)), for the [Plan: ArtDesign — Creative workspace](https://github.com/bpaksi/bloodtower/milestone/22). It replaces the studio shell and the bucket-first home below as its slices merge (#1244 to #1252). Until then the sections below describe the app. The tokens, the save rules and the approval rules stay.
+
+The measure: a solo designer sits down, enters a creative flow and makes a finished piece without thinking like a software engineer.
+
+- **The wall.** A pack opens as its artwork and voices, in story order, named in plain words. Only a piece that needs the author carries a mark, and the next one leads. The dense list stays one search away.
+- **The easel.** One piece fills the window. **Explore**, **Develop**, **Create**, **Compare** and **Review** are five views of that piece, open in any order. They are not steps. **Use as draft** and **Approve** are actions on the piece.
+- **One sheet at a time.** IDs, inheritance, compile and raw data live in a Details sheet, closed until asked for. No panel opens beside another.
+- **No interface colour.** Hue belongs to the art. Status is the one exception, and each state also has its word. The accent stays for focus rings.
+- **Sound is a piece too.** A voice, an effect and a music bed get the same easel, with a waveform where the picture would be.
+- **GameFoundry has no console.** It appears as references, a second opinion and a concept conversation, where the work needs them. When it stops, the pinned references, the brief and every take stay.
+- **Say what is true.** A stand-in never reads as finished, a simulated answer is labelled, and a preview says when it differs from what players see.
+
+### Rulings
+
+| Question | Ruling (Bob, 2026-12-23) |
+| --- | --- |
+| Build the wall and easel? | Yes |
+| What is the project's reference library for? | Looking only. An item is never copied into a pack or sent to a paid provider |
+| Does a story's painting win over the place's own picture in live play? | Yes, on a scene's first arrival. The game change is its own Bloodtower issue |
+
 ## Solo workspace
 
 Start with the open pack and its work. Offer Resume only for an existing row, group waiting drafts by owner, and keep the library searchable. The home inspector lists release blockers with a time of check. A local preview can succeed while release still has blockers.

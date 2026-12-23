@@ -27,6 +27,7 @@ import { bucketOf } from "../../lib/entities.ts";
 import type { Row } from "../../lib/rows.ts";
 import { ownerOf, PREVIEW_ID, packMediaUrl, stageLibraryOf } from "../../lib/stage.ts";
 import { MediaPreview } from "../MediaPreview.tsx";
+import { MediaCanvas } from "../MediaProblem.tsx";
 import { AnalysisView, Audition } from "./AudioEditor.tsx";
 import {
   InspectorTabs,
@@ -40,6 +41,7 @@ import {
 } from "./MediaTakesTab.tsx";
 import { MouthAnchorCanvas } from "./MouthAnchorCanvas.tsx";
 import { type EditorContext, TakeStrip } from "./parts.tsx";
+import { entriesPart, entryPart, type Parts, valuesPart } from "./Recovery.tsx";
 import { StagePreview, useAnchors } from "./StagePreview.tsx";
 import { TalkingAvatar } from "./TalkingAvatar.tsx";
 
@@ -178,7 +180,7 @@ function SlotPicker(props: {
               disabled={props.disabled}
               onClick={() => toggle(row.id)}
             >
-              <MediaPreview media={row.media} onError={ctx.notify} />
+              <MediaPreview media={row.media} onError={ctx.notify} brief />
               <span className="mono small">{row.id}</span>
               {row.status !== "final" && (
                 <span className={`badge status-${row.status}`}>{row.status}</span>
@@ -610,6 +612,28 @@ export function CharacterEditor({ ctx }: { ctx: EditorContext }) {
     setPoints({});
     setRevision((n) => n + 1);
   };
+  const atomicAt = (key: string) => {
+    const row = spoken.find((item) => item.key === key);
+    return row === undefined ? undefined : atomicOf(row);
+  };
+  const sequenceAt = (key: string): Composite | undefined => {
+    const row = ctx.rows.find((item) => item.key === key);
+    const entry = row === undefined ? undefined : asAsset(editableEntry(row));
+    return entry?.type === "composite" ? entry : undefined;
+  };
+  const parts: Parts = {
+    entry: entryPart(start, draft, (next, fields) => {
+      setDraft(next);
+      setTouched(new Set(fields));
+      setRevision((n) => n + 1);
+    }),
+    lines: entriesPart(lines, atomicAt, setLines),
+    sequences: entriesPart(sequences, sequenceAt, setSequences),
+    anchors: valuesPart(points, (id) => own(ctx.authoring.anchors, id), setPoints, {
+      gone: (id) => !ctx.rows.some((row) => row.key === `assets:${id}`),
+      label: (id) => `Mouth anchor ${id}`,
+    }),
+  };
   const without =
     <T,>(key: string) =>
     (current: Record<string, T>) => {
@@ -733,24 +757,27 @@ export function CharacterEditor({ ctx }: { ctx: EditorContext }) {
     <div className="editor character-editor">
       <StageCanvas label="Portrait stage">
         {portraitRow?.media ? (
-          <MouthAnchorCanvas
+          <MediaCanvas
             key={`${portraitRow.media.pack}/${portraitRow.media.file}`}
-            src={packMediaUrl(portraitRow.media.pack, portraitRow.media.file)}
-            alt={`Portrait of ${draft.name}`}
-            anchor={portraitId === undefined ? undefined : own(anchors, portraitId)}
-            show={showAnchor}
-            editable={anchorEditable}
-            onChange={(point) => {
-              if (portraitId !== undefined) {
-                setPoints((current) => ({ ...current, [portraitId]: point }));
-              }
-            }}
-            onLoadError={() => {
-              const message = `cannot load the portrait ${portraitId}; the server log has the reason.`;
-              console.error(`[GF_MEDIA_LOAD] ${message}`);
-              ctx.notify({ code: "GF_MEDIA_LOAD", message });
-            }}
-          />
+            url={packMediaUrl(portraitRow.media.pack, portraitRow.media.file)}
+            onError={ctx.notify}
+          >
+            {(src, onLoadError) => (
+              <MouthAnchorCanvas
+                src={src}
+                alt={`Portrait of ${draft.name}`}
+                anchor={portraitId === undefined ? undefined : own(anchors, portraitId)}
+                show={showAnchor}
+                editable={anchorEditable}
+                onChange={(point) => {
+                  if (portraitId !== undefined) {
+                    setPoints((current) => ({ ...current, [portraitId]: point }));
+                  }
+                }}
+                onLoadError={onLoadError}
+              />
+            )}
+          </MediaCanvas>
         ) : (
           <p className="card muted">
             No portrait picture for {mood || "the default mood"} yet: pick one under Moods &
@@ -971,7 +998,14 @@ export function CharacterEditor({ ctx }: { ctx: EditorContext }) {
           { id: "beats", label: "Used in Beats", content: <UsedInBeats ctx={ctx} /> },
         ]}
       />
-      <SaveBar dirty={dirty} busy={ctx.busy} onSave={save} onDiscard={discard} />
+      <SaveBar
+        ctx={ctx}
+        parts={parts}
+        dirty={dirty}
+        busy={ctx.busy}
+        onSave={save}
+        onDiscard={discard}
+      />
     </div>
   );
 }

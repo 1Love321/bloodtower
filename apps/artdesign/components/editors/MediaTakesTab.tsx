@@ -10,10 +10,12 @@ import { createPortal } from "react-dom";
 import { type AuthoringOp, own } from "../../lib/authoring.ts";
 import type { AutoCompile } from "../../lib/compile-report.ts";
 import { storedValueFor } from "../../lib/edit-target.ts";
+import { forget } from "../../lib/recovery.ts";
 import type { Row } from "../../lib/rows.ts";
 import { asNotice, call, type Notice, saveOp, saveRow } from "../api.ts";
 import { GameArtButton } from "./GameArtModal.tsx";
 import { type EditorContext, TakeStrip } from "./parts.tsx";
+import { type Parts, pieceOf, RECOVERY_CSS, Recovery, useKept } from "./Recovery.tsx";
 
 type Atomic = Extract<SourceAsset, { type: "atomic" }>;
 
@@ -189,6 +191,9 @@ export function InspectorTabs({ tabs }: { tabs: readonly Tab[] }) {
 
 /** The one place an editor saves. Nothing saves on its own. */
 export function SaveBar(props: {
+  ctx: EditorContext;
+  /** What is unsaved, by kind, so a reload or a crash does not lose it (#1240). */
+  parts: Parts;
   dirty: boolean;
   busy: boolean;
   /** Why the changes cannot be saved yet. */
@@ -203,13 +208,22 @@ export function SaveBar(props: {
     report(props.dirty);
     return () => report(false);
   }, [props.dirty, active, setDirty, setWaiting]);
+  const piece = pieceOf(props.ctx);
+  const kept = useKept(piece, props.parts, props.dirty);
   if (!active) return null;
   const problem = props.problem ?? (props.dirty ? shell.blocked : undefined);
   const bar = (
     <section className="save-bar" aria-label="Save changes">
-      <QuietStyle name="save-bar" css={SAVE_CSS} />
+      <QuietStyle name="save-bar" css={SAVE_CSS + RECOVERY_CSS} />
+      <Recovery key={piece} piece={piece} parts={props.parts} dirty={props.dirty} />
       {problem === undefined ? (
-        <span className="muted small">{props.dirty ? "Unsaved changes" : "No changes"}</span>
+        <span className="muted small">
+          {!props.dirty
+            ? "No changes"
+            : kept
+              ? "Unsaved changes"
+              : "Unsaved changes. This browser cannot keep a copy, so save before you leave."}
+        </span>
       ) : (
         <span className="small error" role="alert">
           {problem}
@@ -286,6 +300,12 @@ function compileProblem(compile: AutoCompile | undefined): string | undefined {
  * falls back to a value from before the save, and Save sends them again.
  */
 export async function saveAll(ctx: EditorContext, writes: readonly Write[]): Promise<boolean> {
+  const ok = await sendAll(ctx, writes);
+  if (ok) forget(pieceOf(ctx));
+  return ok;
+}
+
+async function sendAll(ctx: EditorContext, writes: readonly Write[]): Promise<boolean> {
   const [first] = writes;
   if (first === undefined) return true;
   if (writes.length === 1) {
@@ -388,6 +408,13 @@ export function PromptFields(props: {
     </section>
   );
 }
+
+/** An asset without its prompt, which has its own field and its own write. */
+export const promptless = (asset: Atomic): Atomic => {
+  const next = { ...asset };
+  delete next.prompt;
+  return next;
+};
 
 /**
  * The writes one atomic asset's pending edits take: the entry, then the prompt, which goes through

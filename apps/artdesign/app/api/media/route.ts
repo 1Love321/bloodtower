@@ -1,9 +1,8 @@
-import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
-import { errorText, GfError } from "../../../lib/errors.ts";
+import { GfError } from "../../../lib/errors.ts";
 import { loadConfig } from "../../../lib/server/config.ts";
 import { errorResponse } from "../../../lib/server/http.ts";
-import { resolveMediaFile } from "../../../lib/server/packs.ts";
+import { readMedia } from "../../../lib/server/media-file.ts";
 import { revision } from "../../../lib/server/review.ts";
 
 const TYPES: Record<string, string> = {
@@ -25,17 +24,11 @@ export async function GET(request: Request): Promise<Response> {
     const pack = url.searchParams.get("pack");
     const file = url.searchParams.get("file");
     if (!pack || !file) throw new GfError("GF_BAD_REQUEST", "pack and file are required.");
-    const path = await resolveMediaFile(loadConfig(), pack, file);
-    let data: Buffer;
-    try {
-      data = await readFile(path);
-    } catch (error) {
-      throw new GfError("GF_MEDIA_READ", `cannot read ${path}: ${errorText(error)}`);
-    }
+    const data = await readMedia(loadConfig(), pack, file);
     const expected = url.searchParams.get("revision");
     if (expected && revision(file, data) !== expected)
       throw new GfError("GF_MEDIA_READ", "Take changed. Reload to review it.");
-    const type = TYPES[extname(path).toLowerCase()] ?? "application/octet-stream";
+    const type = TYPES[extname(file).toLowerCase()] ?? "application/octet-stream";
     const size = data.length;
     const headers = new Headers({
       "content-type": type,
