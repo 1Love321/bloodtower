@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import boardJson from "../../engine/board/spaces.json" with { type: "json" };
+import { pageServerOrigin } from "./serverOrigin.ts";
 import {
   followedGroup,
   movesText,
@@ -57,6 +58,11 @@ describe("the road on the TV (#1187)", () => {
     const file = "http://host/packs/story/assets/bd.egans-end.webp";
     expect(storyPainting(stage(), here)).toEqual({ file });
     expect(storyPainting(stage(), { ...here, fallen: true })).toEqual({ file, grade: "fallen" });
+    // The server sends a path; it is read from the host the page came from.
+    const path = "/packs/story/media/bd.egans-end.webp";
+    expect(storyPainting(stage({ backdrop: path }), here)).toEqual({
+      file: `${pageServerOrigin()}${path}`,
+    });
     for (const other of [
       null,
       stage({}, { first_visit: false }),

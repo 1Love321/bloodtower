@@ -104,6 +104,19 @@ test("TV preview swaps only the selected painting and closes without writes", as
   await page.getByRole("button", { name: "Preview on TV" }).click();
   await check(16, second.length);
   await onTop();
+  if (exported) {
+    // A candidate that does not open is said, not covered by the village.
+    await page.getByRole("button", { name: "Close TV preview" }).click();
+    await page.route("**/api/workbench?*size=full", (route) =>
+      route.fulfill({ contentType: "image/png", body: "not a picture" }),
+    );
+    await page.getByRole("button", { name: "Preview on TV" }).click();
+    await expect(frame.getByText(/Cannot display this candidate/)).toBeVisible();
+    await page.unroute("**/api/workbench?*size=full");
+    await page.getByRole("button", { name: "Close TV preview" }).click();
+    await page.getByRole("button", { name: "Preview on TV" }).click();
+    await check(16, second.length);
+  }
   await page.clock.fastForward(301000);
   await expect(page.getByText(/GF_STAGE · TV preview expired/)).toBeVisible();
   await expect(page.locator("iframe.gallery-tv")).toHaveCount(0);

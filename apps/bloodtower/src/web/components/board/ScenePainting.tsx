@@ -71,8 +71,6 @@ export function ScenePainting({
 }) {
   const [stack, setStack] = useState<readonly string[]>([file]);
   const [failed, setFailed] = useState<readonly string[]>([]);
-  /** Handed back to the scene, which gives another file: no stand-in for these. */
-  const [gone, setGone] = useState<readonly string[]>([]);
   useEffect(() => {
     setStack((now) => (now.at(-1) === file ? now : [...now.slice(-1), file]));
   }, [file]);
@@ -85,7 +83,7 @@ export function ScenePainting({
       aria-hidden="true"
     >
       {stack.map((shown) => {
-        const src = gone.includes(shown) ? null : paintingSrc(failed, shown);
+        const src = paintingSrc(failed, shown);
         return src === null ? null : (
           // biome-ignore lint/performance/noImgElement: pack art is a static file on the session host
           <img
@@ -96,7 +94,8 @@ export function ScenePainting({
             onError={() => {
               if (onLost && shown === file) {
                 failPainting(code, [], shown, "The place's own picture shows.");
-                setGone((now) => [...now, shown]);
+                // The painting before it stays under the one the scene gives next.
+                setStack((now) => now.filter((item) => item !== shown));
                 onLost(shown);
                 return;
               }

@@ -290,8 +290,9 @@ to swap paintings. **Close TV preview** returns to the gallery.
 
 This is a muted first-arrival study with the saved caption and a sample Day 1
 party. It shows what the TV shows in live play: the painting the first time a
-party arrives, and the village picture on later visits (issue #1260). If Bloodtower is stopped, or its build is older than
-ArtDesign, the preview says so and offers **Try again**.
+party arrives, and the village picture on later visits (issue #1260). If
+Bloodtower is stopped, or its build is older than ArtDesign, the preview says so
+and offers **Try again**.
 
 The preview does not join a live game, play voice, drive the Tower or update the
 pack. The selected image and caption go to the local preview frame in memory.
