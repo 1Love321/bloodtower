@@ -6,9 +6,8 @@
 //   node scripts/bt-build-state.mjs --reconcile-window [days]
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { REVIEW_LINE } from "./merge-policy.mjs";
 
-const REVIEW_LINE =
-  /^(Review A|Review B|Low review) \(([^)]*)\), head ([0-9a-f]{40}), verdict (APPROVE|REQUEST_CHANGES)\b/;
 const REVIEW_A_ATTEMPT =
   /^bt-build: Review A attempt (1|2|bob) for head ([0-9a-f]{40}), task (.+)$/;
 const REVIEW_A_UNAVAILABLE = /^bt-build: Review A unavailable for head ([0-9a-f]{40}): (.+)$/;

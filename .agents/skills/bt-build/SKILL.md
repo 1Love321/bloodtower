@@ -1,22 +1,42 @@
 ---
 name: bt-build
 description: Build Bloodtower issues in this T3 thread. Use for bt-build, start a build, build the next batch, build N issues or build #123.
-argument-hint: "[N | #id …] [--milestone TITLE] [--max N] [--until-done] | --reconcile-only"
+argument-hint: "[N | #id …] [--milestone TITLE] [--max N] [--advisor] [--until-done] | --reconcile-only"
 ---
 
 # Build issues
 
 The current thread owns the work through fixes and closeout. Delegate only
-independent reviews. Do not launch a verifier. Follow the local AGENTS.md
-block and [tool choices](../../../docs/build-tools.md). Use plan-run's
-[format](../plan-run/PLAN-FORMAT.md) and scheduler directly. Its coordinator,
-worker dispatch, default model and plan-wide lock do not apply to this entry point.
+independent reviews (Review A, Advisor, Low review). Do not launch a verifier.
+Follow the local AGENTS.md block and [tool choices](../../../docs/build-tools.md).
+Use plan-run's [format](../plan-run/PLAN-FORMAT.md) and scheduler directly. Its
+coordinator, worker dispatch, default model and plan-wide lock do not apply to
+this entry point.
+
+## Reviewer roster
+
+This table is the only reviewer model list (`scripts/bt-build.mjs reviewers`
+reads it directly). Grok Bot / Wright is never a reviewer. Grok 4.8 is out of
+scope until T3 lists it.
+
+| Pool | Gate and risk | Models (in order) |
+| --- | --- | --- |
+| `low` | Low review | Claude Sonnet 5.6 (`claudeAgent:claude-sonnet-5-6`), Gemini Neon (`antigravity:gemini-4-neon`), Gemini Helium (`antigravity:gemini-helium`), Grok 4.7 (`cursor:grok-4.7`) |
+| `review-a-standard` | Small and standard Review A | Claude Sonnet 5.6 (`claudeAgent:claude-sonnet-5-6`), Gemini Neon (`antigravity:gemini-4-neon`), Gemini Helium (`antigravity:gemini-helium`), Grok 4.7 (`cursor:grok-4.7`) |
+| `review-a-complex` | Complex and critical Review A | Claude Opus 5.6 (`claudeAgent:claude-opus-5-6`), Gemini Neon (`antigravity:gemini-4-neon`), Claude Sonnet 5.6 (`claudeAgent:claude-sonnet-5-6`), Grok 4.7 (`cursor:grok-4.7`) |
+| `advisor` | Advisor (plan gate and PR review) | Claude Opus 5.6 (`claudeAgent:claude-opus-5-6`), Codex Astra (`codex:gpt-6.3-astra`) |
+
+Skip the coding agent that wrote the PR. Prefer a different provider. Same
+provider, different session, only when usage limits leave no other choice.
+Codex Astra is allowed as an Advisor reviewer even though Codex coding builds
+still require explicit owner selection (review dispatch is not a builder switch).
+Critical work still needs Bob.
 
 ## Intake
 
 Kickoff is the only time to ask Bob anything. Collect the milestone, the
-named issues, and every blocking owner ruling before the first claim. After
-that, do not ask for approval or more information.
+named issues, whether `--advisor` is requested, and every blocking owner ruling
+before the first claim. After that, do not ask for approval or more information.
 
 1. Keep the active machine, provider and model. Check [selection and readiness](../../../docs/build-tools.md#selection-and-readiness)
    before claiming. No provider switches, creative work or asset scans.
@@ -42,15 +62,29 @@ that, do not ask for approval or more information.
 2. Read the issue, rulings, spec and brief. Resolve requirements from those
    files. If a ruling is missing, swap `plan:in-progress` for `plan:blocked`,
    comment the missing ruling, report it, and take the next eligible group.
-   Implement, test and fix in this thread, within Touches.
+3. **Advisor plan gate** ([advisor](references/advisor.md)): if `--advisor` was
+   passed, or the issue/group is complex or critical by label or classifier
+   (`node scripts/bt-build.mjs advisor-gate`), do **not** start coding yet:
+   - Write the implementation plan on the issue (`bt-build: advisor plan v<N> …`).
+   - Dispatch an independent Advisor from the `advisor` roster pool to review
+     the plan and post `Advisor plan (<who>), plan v<N>, verdict <APPROVE|REQUEST_CHANGES>`.
+   - Start coding only after `node scripts/bt-build.mjs advisor-gate` reports
+     `canCode: true` (`APPROVE` on the latest plan version).
+   - A material plan change during coding requires a new plan comment (`v<N+1>`)
+     and fresh Advisor `APPROVE` before continuing.
+   - If no advisor is available, park the issue with the missing gate. Absence
+     is never approval.
+4. Implement, test and fix in this thread, within Touches.
    For a player-facing scene, follow [playable experience](#playable-experience).
    Use [local testing](references/local-testing.md) when relevant. Run targeted
    checks and pnpm check. Respect hooks and safety rules.
-3. Commit and push with the repository guards. Create a PR with pull_request_create,
+5. Commit and push with the repository guards. Create a PR with pull_request_create,
    using every template section and closing reference. Link after each push.
    Record SHA and evidence. Start every required [review](references/reviewers.md)
-   on that head at once. Do not wait for CI to start a review.
-4. Read comments and checks that are already posted. Use ci_logs and ci_rerun
+   on that head at once (`Review A`, plus the **same advisor** for `--advisor`,
+   complex, or critical work, or `Low review` for config/art). Do not wait for
+   CI to start a review.
+6. Read comments and checks that are already posted. Use ci_logs and ci_rerun
    for diagnosed transient failures. If this head is red or a required review
    says REQUEST_CHANGES, fix on the same branch and refresh evidence. Never
    merge or enable auto-merge.
@@ -65,10 +99,11 @@ that, do not ask for approval or more information.
    reviews, CI and merge state again. Wake work is a red check, REQUEST_CHANGES,
    or a ready closeout. A still-pending owned PR with no other work may be
    watched again.
-5. If a reviewer is unavailable, park the PR with the missing gate and SHA.
-   Keep its ownership and overlap reservation. Continue other eligible work
-   within the cap. Report parked PRs for resume. Never treat absence as approval.
-6. On green checks, required approvals, and named eval tests passing on that
+7. If a required reviewer or advisor is unavailable, park the PR with the missing
+   gate and SHA. Keep its ownership and overlap reservation. Continue other
+   eligible work within the cap. Report parked PRs for resume. Never treat
+   absence as approval.
+8. On green checks, required approvals, and named eval tests passing on that
    head, perform [closeout](references/closeout.md). A feature eval is the
    named test in `eval.md`, not a verifier table from a fresh session. Leave
    owner merges to Bob. Do not watch an automatic PR through merge while

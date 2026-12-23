@@ -8,11 +8,11 @@
 // Sources:
 //   - The PR body's `## Round log`, one row per finding (.github/pull_request_template.md):
 //     `| Round | Head | Finding | Found by | Outcome | Tests added |`. `Found by` names every
-//     source that raised the finding (A, B, Low, CI, verifier, Bob), comma-separated; `Outcome`
+//     source that raised the finding (A, Advisor, B, Low, CI, verifier, Bob), comma-separated; `Outcome`
 //     is `fixed`, `dismissed: not a bug` or `follow-up`. PRs from before #701 have the older
 //     `Findings fixed (reviewer)` table, or no Round log; they count as "no provenance".
 //   - Review comments (and PR reviews) whose first line is the review header
-//     `Review A (…)|Review B (…)|Low review (…), head <sha>, verdict <APPROVE|REQUEST_CHANGES>`,
+//     `Review A (…)|Advisor (…)|Review B (…)|Low review (…), head <sha>, verdict <APPROVE|REQUEST_CHANGES>`,
 //     from the repo's owner, members or collaborators only.
 //
 // Reads PRs with one `gh pr list` call, never `gh api` (Hammer's allowlist denies it). Writes
@@ -20,11 +20,11 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-/** The six sources the Round log names, in table order. */
-export const SOURCES = ["A", "B", "Low", "CI", "verifier", "Bob"];
+/** The seven sources the Round log names, in table order (B and verifier kept for history). */
+export const SOURCES = ["A", "Advisor", "B", "Low", "CI", "verifier", "Bob"];
 
 /** Sources that post review comments; the others get "—" for reviews. */
-const REVIEWERS = new Set(["A", "B", "Low"]);
+const REVIEWERS = new Set(["A", "Advisor", "B", "Low"]);
 
 const TRUSTED = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 
@@ -34,6 +34,9 @@ const ALIASES = new Map([
   ["grok", "A"],
   ["grok bot", "A"],
   ["wright", "A"],
+  ["advisor", "Advisor"],
+  ["review advisor", "Advisor"],
+  ["advisor review", "Advisor"],
   ["b", "B"],
   ["review b", "B"],
   ["low", "Low"],
@@ -158,9 +161,9 @@ export const parseRoundLog = (body) => {
 };
 
 const REVIEW_LINE =
-  /^(Review A|Review B|Low review) \([^)]*\), head ([0-9a-f]{7,40}), verdict (APPROVE|REQUEST_CHANGES)\b/;
+  /^(Review A|Advisor|Review B|Low review) \([^)]*\), head ([0-9a-f]{7,40}), verdict (APPROVE|REQUEST_CHANGES)\b/;
 
-const KIND = { "Review A": "A", "Review B": "B", "Low review": "Low" };
+const KIND = { "Review A": "A", Advisor: "Advisor", "Review B": "B", "Low review": "Low" };
 
 /** The review header on a comment's first line, or null. */
 export const parseReviewLine = (body) => {

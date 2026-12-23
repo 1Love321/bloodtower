@@ -184,8 +184,11 @@ own issues. Independent reviewers are the only delegated sessions.
 
 ## Named roles
 
-Bob owns creative work and owner decisions. Wright is the optional Grok Bot
-reviewer. Review A and Review B describe responsibilities independent of model.
+Bob owns creative work and owner decisions. Review A (coding-agent design match)
+and Advisor (pre-coding plan approval plus PR breakage review, replacing Review B)
+are independent coding-agent roles selected from the roster table in
+[`.agents/skills/bt-build/SKILL.md`](../.agents/skills/bt-build/SKILL.md#reviewer-roster).
+Grok Bot / Wright is retired and not a reviewer.
 
 ## Local mode (retired)
 
@@ -258,9 +261,9 @@ Keep pnpm wt for standalone work.
 
    The required status is still the job named `check`. It is now the last job and fails if any job before it failed or was cancelled.
 3. A feature PR with an `eval.md` is proved by the named tests in that file. The builder records those results in the PR eval table. Do not launch a verifier. CI and the named tests are the evidence on each head, and after each code-changing fix round.
-4. **Reviews, at most 3 rounds.** Which reviews a PR gets, who writes them, what a round is, and the comment header each review starts with are AGENTS.md's (Agentic SDLC, "Who does what" and "Rules"); `bt-build` starts every required review on the current head when the PR opens, in a separate non-author session picked as [Reviewers](../.agents/skills/bt-build/references/reviewers.md) describes. In short:
+4. **Reviews, at most 3 rounds.** Which reviews a PR gets, who writes them, what a round is, and the comment header each review starts with are AGENTS.md's (Agentic SDLC, "Who does what" and "Rules") and Bloodtower's local block; `bt-build` and `plan-run` select reviewers only from the [bt-build reviewer roster](../.agents/skills/bt-build/SKILL.md#reviewer-roster) ([Reviewers](../.agents/skills/bt-build/references/reviewers.md)) and never dispatch Grok Bot or `ask-grok review`. For `bt-build --advisor`, complex, or critical work, the coding agent first gets an Advisor plan `APPROVE` on the issue before coding ([Advisor gate](../.agents/skills/bt-build/references/advisor.md)); on the PR, Review A checks design match and the same Advisor runs the breakage passes in [REVIEW.md](../REVIEW.md) (`Advisor (<who>), head <full sha>, verdict <APPROVE|REQUEST_CHANGES>`), replacing Review B. `bt-build` starts every required review on the current head when the PR opens, in a separate non-author session. In short:
    - **Review matrix.** Use [risk requirements](build-tools.md#review-requirements)
-     and the current head header in AGENTS.md. Include a unique reviewer session ID.
+     and the current head header (`Review A`, `Advisor`, or `Low review`). Include a unique reviewer session ID.
 
    - **Round 1** reviews the whole PR using [REVIEW.md](../REVIEW.md) (bugs, edge cases, races, security and privacy, tower safety, weak tests, spec/plan compliance).
    - **Rounds 2 and 3, fix-check.** The reviewer reads the earlier findings and `git diff <last reviewed sha>..HEAD`, and checks the change and the code it touches. It does not re-review the whole PR; a new finding is allowed only when the fix itself caused it.

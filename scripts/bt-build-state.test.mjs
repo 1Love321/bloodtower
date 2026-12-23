@@ -50,6 +50,36 @@ describe("bt-build-state parsePrState (#927)", () => {
     assert.equal(state.closeoutMatchesHead, false);
     assert.equal(state.closeoutHead, OLD);
   });
+
+  it("parses Advisor verdicts alongside Review A on the current head", () => {
+    const blocked = parsePrState(
+      [
+        { body: `Review A (Gemini Neon on Hammer, rev-1), head ${HEAD}, verdict APPROVE` },
+        {
+          body: `Advisor (Claude Opus 5.6 on Hammer, adv-1), head ${HEAD}, verdict REQUEST_CHANGES`,
+        },
+      ],
+      HEAD,
+    );
+    assert.deepEqual(blocked.reviews, {
+      "Review A": { who: "Gemini Neon on Hammer, rev-1", verdict: "APPROVE" },
+      Advisor: { who: "Claude Opus 5.6 on Hammer, adv-1", verdict: "REQUEST_CHANGES" },
+    });
+
+    const approved = parsePrState(
+      [
+        {
+          body: `Advisor (Claude Opus 5.6 on Hammer, adv-1), head ${HEAD}, verdict REQUEST_CHANGES`,
+        },
+        { body: `Advisor (Claude Opus 5.6 on Hammer, adv-2), head ${HEAD}, verdict APPROVE` },
+      ],
+      HEAD,
+    );
+    assert.deepEqual(approved.reviews.Advisor, {
+      who: "Claude Opus 5.6 on Hammer, adv-2",
+      verdict: "APPROVE",
+    });
+  });
 });
 
 describe("bt-build-state recentMergedFilter (#917/#927)", () => {
