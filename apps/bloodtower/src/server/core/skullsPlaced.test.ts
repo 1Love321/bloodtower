@@ -92,11 +92,14 @@ describe("a night's skulls, on a live host (#1222)", () => {
     const session = await t.boot();
     const seat = await startDayOne(session, true);
     const reserve = clockOf(session).supply;
-    await toNight(t, session, seat, "skull-prompt");
-    expect(boardOf(session).table?.skull?.note).toBe("Drop 1 skull into the Tower.");
+    await t.toDrop(session, seat);
+    expect(boardOf(session).table?.skullCue).toEqual({
+      state: "ready",
+      text: "The Tower is ready for a skull. Drop it to end the day.",
+    });
     expect(clockOf(session).supply).toBe(reserve);
 
-    await press(session, seat, "skull-drop-day-1");
+    await t.dropSkull(session);
     expect(clockOf(session).supply).toBe(reserve - 1);
     expect(boardOf(session).table?.skull?.note).toMatch(/^Put each skull that came out on a/);
     expect(offers(session).some((row) => /skull-record|inside/.test(row.promptId))).toBe(false);
@@ -108,7 +111,7 @@ describe("a night's skulls, on a live host (#1222)", () => {
     const next = await goOn(again);
     expect(phaseOf(again)).toBe("skull-put");
     expect(clockOf(again).supply).toBe(reserve - 1);
-    await press(again, next, "skull-put-day-1");
+    await t.endWait(again);
     expect(playOf(again.state()).dayNumber).toBe(2);
     expect(clockOf(again).supply).toBe(reserve - 1);
     expect(again.state().tally.skulls).toBe(1);
@@ -118,8 +121,7 @@ describe("a night's skulls, on a live host (#1222)", () => {
     const t = table({ allowTestSeed: true });
     const session = await t.boot();
     const seat = await startDayOne(session, true);
-    await toNight(t, session, seat, "skull-prompt");
-    await press(session, seat, "skull-drop-day-1");
+    await t.dropTonight(session, seat);
     const reserve = clockOf(session).supply;
     const fell = `skull-fell--1--${DAYSIDE}`;
     await seat.act(fell, "record");
@@ -132,10 +134,9 @@ describe("a night's skulls, on a live host (#1222)", () => {
     const again = await t.boot();
     const next = await goOn(again);
     expect(countAt(again, DAYSIDE)).toMatchObject({ skulls: 4, fallen: true });
-    await press(again, next, "skull-put-day-1");
+    await t.endWait(again);
     // The next night's drop forgets no fallen building, and does not offer it again.
-    await toNight(t, again, next, "skull-prompt");
-    await press(again, next, "skull-drop-day-2");
+    await t.dropTonight(again, next);
     expect(isFallen(playOf(again.state()), DAYSIDE)).toBe(true);
     expect(offers(again).some((row) => row.promptId.endsWith(DAYSIDE))).toBe(false);
   });
@@ -144,10 +145,9 @@ describe("a night's skulls, on a live host (#1222)", () => {
     const t = table({ allowTestSeed: true });
     const session = await t.boot();
     const seat = await startDayOne(session, true);
-    await toNight(t, session, seat, "skull-prompt");
-    await press(session, seat, "skull-drop-day-1");
+    await t.dropTonight(session, seat);
     await seat.act(`skull-fell--1--${DAYSIDE}`, "record");
-    await press(session, seat, "skull-put-day-1");
+    await t.endWait(session);
     await t.endWait(session);
     t.towers[0]?.loseConnection();
     session.syncTowerSnapshot();
@@ -187,8 +187,7 @@ describe("a night's skulls, on a live host (#1222)", () => {
     const t = table({ allowTestSeed: true });
     const session = await t.boot();
     const seat = await startDayOne(session, true);
-    await toNight(t, session, seat, "skull-prompt");
-    await press(session, seat, "skull-drop-day-1");
+    await t.dropTonight(session, seat);
     const reserve = clockOf(session).supply;
     const changed: ShellStory[] = [
       {
@@ -249,8 +248,7 @@ describe("games saved while the table recorded each landing (#1222)", () => {
     expect(shown.skulls?.skullCounts).toBeUndefined();
     expect(shown["trapped-skulls"]?.trappedSkulls).toBe(1);
     expect(countAt(session, DAYSIDE)?.skulls).toBe("unavailable");
-    await toNight(t, session, seat, "skull-prompt");
-    await press(session, seat, "skull-drop-day-4");
+    await t.dropTonight(session, seat);
     expect(countAt(session, DAYSIDE)?.skulls).toBe("unavailable");
     expect(boardCheck(session).inside).toBe("unavailable");
   });
@@ -262,9 +260,9 @@ describe("games saved while the table recorded each landing (#1222)", () => {
     const seat = await goOn(session);
     expect(phaseOf(session)).toBe("skull-prompt");
     expect(boardOf(session).table?.skull?.note).toBe("Drop 2 skulls into the Tower.");
-    await press(session, seat, "skull-drop-day-2");
+    await t.dropTonight(session, seat);
     expect(clockOf(session).supply).toBe(nights.at.prompt.supply - 2);
-    await press(session, seat, "skull-put-day-2");
+    await t.endWait(session);
     expect(playOf(session.state()).dayNumber).toBe(3);
   });
 
@@ -281,7 +279,7 @@ describe("games saved while the table recorded each landing (#1222)", () => {
     const seat = await goOn(session);
     expect(phaseOf(session)).toBe("skull-put");
     expect(offers(session).some((row) => row.promptId.startsWith("skull-record--"))).toBe(false);
-    await press(session, seat, "skull-put-day-2");
+    await t.endWait(session);
     expect(clockOf(session).supply).toBe(nights.at.half.supply - 1);
     expect(playOf(session.state()).dayNumber).toBe(3);
     const last = await t.boot();
@@ -302,7 +300,7 @@ describe("games saved while the table recorded each landing (#1222)", () => {
     expect(ensureClock(replayed).supply).toBe(clockOf(first).supply);
   });
 
-  it("a new row right after an old record lands on the new step, not on the old question", () => {
+  it("a row from #1222 right after an old record lands on its step, not on the old question", () => {
     const t = table();
     loadSave(t, nights.autosave, nights.day2, nights.events, nights.halfPlaced);
     const half = continued(t.store, nights.day2);
@@ -315,7 +313,22 @@ describe("games saved while the table recorded each landing (#1222)", () => {
       actionId: "continue",
       deviceId: "device-a",
     };
-    const next = stepLoggedEvent(half, done, shellEngineVersion()).state;
+    const next = stepLoggedEvent(half, done, "0.0.0-skulls-counted").state;
+    expect(playOf(next).dayNumber).toBe(3);
+    expect(ensureClock(playOf(next)).supply).toBe(nights.at.half.supply - 1);
+  });
+
+  it("a row from now right after an old record finds the night's time running", () => {
+    const t = table();
+    loadSave(t, nights.autosave, nights.day2, nights.events, nights.halfPlaced);
+    const half = continued(t.store, nights.day2);
+    const ended: ShellEvent = {
+      kind: "wait-end",
+      v: 1,
+      waitId: "skull-put-day-2-0",
+      cause: "timeout",
+    };
+    const next = stepLoggedEvent(half, ended, shellEngineVersion()).state;
     expect(playOf(next).dayNumber).toBe(3);
     expect(ensureClock(playOf(next)).supply).toBe(nights.at.half.supply - 1);
   });
@@ -327,8 +340,7 @@ describe("games saved while the table recorded each landing (#1222)", () => {
     const seat = await goOn(session);
     await seat.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
     const reserve = clockOf(session).supply;
-    await toNight(t, session, seat, "skull-prompt");
-    await press(session, seat, "skull-drop-day-1");
+    await t.dropTonight(session, seat);
     expect(phaseOf(session)).toBe("skull-put");
     expect(clockOf(session).supply).toBe(reserve - 1);
   });
@@ -342,7 +354,7 @@ describe("games saved while the table recorded each landing (#1222)", () => {
     const session = await t.boot();
     const seat = await goOn(session);
     expect(countAt(session, "W-anza")).toMatchObject({ skulls: 2, fallen: false });
-    await press(session, seat, "skull-drop-day-2");
+    await t.dropTonight(session, seat);
     expect(countAt(session, DAYSIDE)?.fallen).toBe(true);
     expect(countAt(session, "E-duwani")?.fallen).toBe(true);
     expect(countAt(session, "W-anza")).toMatchObject({ skulls: "unavailable", fallen: false });

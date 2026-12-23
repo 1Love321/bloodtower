@@ -158,6 +158,7 @@ import {
 } from "./placeCaption.ts";
 import { isChoosing } from "./screens.ts";
 import { buildSkullCountView, stopNeedsCounts } from "./skullCount.ts";
+import { parseSkullPress, SKULL_PRESS_LABEL, skullCue } from "./skullDrops.ts";
 import { soundActions, soundStepOnBoard, VOLUME_LINE } from "./sound.ts";
 import type { HintHold, ShellState, TonightGame } from "./state.ts";
 import { towerReady } from "./tower.ts";
@@ -243,6 +244,8 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
     return (state.play ? tryChapters(state.play)?.table?.seal?.name : undefined) ?? "Seal";
   }
   if (actionId === "record") {
+    const skull = parseSkullPress(promptId);
+    if (skull) return SKULL_PRESS_LABEL[skull];
     // The building that took its 4th skull (DEC-1003), or a virtue's pick.
     const target = promptId.split("--").slice(2).join("--");
     return state.play?.content.board.spaceById.get(target)?.name ?? "Record";
@@ -256,8 +259,8 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
   if (actionId === SPIN_ACTION) {
     return towerSpins(state) ? "Roll on the TV only" : "Roll for gold";
   }
-  // The skulls are on the Board (DEC-1003): after a night's drop, and after a seal breaks.
-  if (actionId === "continue" && /^(skull-put-day|seal-skulls)-/.test(promptId)) return "Done";
+  // The freed skulls are on the Board (DEC-1003), after a seal breaks.
+  if (actionId === "continue" && promptId.startsWith("seal-skulls-")) return "Done";
   if (actionId === "continue") return "Continue";
   if (actionId === "back") return "Back";
   if (actionId === "new-game") return "New game";
@@ -460,7 +463,7 @@ const buildDayPanels = (
         phase === "skull-sim"
           ? null
           : local?.phase === "skull-prompt"
-            ? NIGHT_COPY.drop(Math.min(local.skullsLeft, clock.supply))
+            ? NIGHT_COPY.drop(Math.min(local.skullsLeft, clock.supply), clock.night.taken)
             : NIGHT_COPY.put,
       fell: fallenNames(board, fallen),
       ...(phase === "skull-sim" ? { lines: simulatedSkullLines(state) } : {}),
@@ -469,23 +472,27 @@ const buildDayPanels = (
 
   // DEC-947: count from the next counted night; a quest won today adds tonight, which it spends.
   const tonight = clock.nightsCounted + 1;
+  // An early skull has left the reserve, and the night it pays for is still to come.
+  const early = clock.night.due === null ? clock.night.taken : 0;
   const questSkipsTonight = clock.questsWon > 0 && clock.tuning.questSkips;
   const left =
     heroes < 1
       ? null
-      : daysLeft(clock.supply, heroes, tonight, clock.tuning) + (questSkipsTonight ? 1 : 0);
+      : daysLeft(clock.supply + early, heroes, tonight, clock.tuning) + (questSkipsTonight ? 1 : 0);
+  const coming = comingDrop({
+    heroes,
+    night: tonight,
+    questWon: clock.questsWon > 0,
+    tuning: clock.tuning,
+  });
   const corruptionHeroes = play.groups.flatMap((group) =>
     group.heroIds.map((heroId) => ({ heroId, panelHeroId: group.heroIds[0] ?? heroId })),
   );
   return {
     daysLeft: left,
     mood,
-    threat: comingDrop({
-      heroes,
-      night: tonight,
-      questWon: clock.questsWon > 0,
-      tuning: clock.tuning,
-    }),
+    // A count undone after its night closed is asked for again with the next drop (DEC-1006).
+    threat: coming === null || questSkipsTonight ? coming : coming + clock.night.owed,
     phase,
     rolls,
     // Effects belong to the live day only: none once the day loop has left the stack.
@@ -1076,6 +1083,7 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
       ? null
       : buildChapterBeat(play, state.loops.stack.at(-1)?.loopId, state.towerLinked),
     skullsNote,
+    skullCue: skullCue(state),
     ...(skullsNote ? { skullsFell: fallenNames(board, clock?.nightFallen ?? []) } : {}),
     fallenPick: outcome
       ? null

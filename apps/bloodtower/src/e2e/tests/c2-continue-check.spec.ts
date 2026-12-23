@@ -9,6 +9,7 @@ import {
 import { openDatabase } from "../../server/db/client.ts";
 import { createEventStore } from "../../server/events/store.ts";
 import {
+  type AcceptanceHost,
   answerSkullCount,
   enterWithTower,
   gateControls,
@@ -161,11 +162,11 @@ const startTowerGameToDay1 = async (
   await passChapterCard(pad, waitClock);
 };
 
-/** Plays Day 1 with the mock tower to Day 2; the night asks nothing about its skulls. */
+/** Plays Day 1 to Day 2 with the mock tower. The last turn ends with a skull in it (#1188). */
 const playDay1ToDay2WithTower = async (
   pad: Page,
   board: Page,
-  waitClock: { advance: (ms: number) => void } | null,
+  { tower, waitClock }: Pick<AcceptanceHost, "tower" | "waitClock">,
 ) => {
   const deadline = Date.now() + 90_000;
   while (Date.now() < deadline) {
@@ -174,6 +175,11 @@ const playDay1ToDay2WithTower = async (
     const before = JSON.stringify(table);
     if (table?.phase === "effects" && waitClock) {
       waitClock.advance(4_100);
+      await tableChanged(board, before);
+      continue;
+    }
+    if ((await deviceMain(pad).locator('button[data-prompt-id^="skull-in--"]').count()) > 0) {
+      tower.dropSkull();
       await tableChanged(board, before);
       continue;
     }
@@ -265,7 +271,7 @@ test.describe("C2/11 Continue piece check", { tag: "@ipad-only" }, () => {
         contexts,
       );
       await startTowerGameToDay1(pad, session.waitClock);
-      await playDay1ToDay2WithTower(pad, board, session.waitClock);
+      await playDay1ToDay2WithTower(pad, board, session);
 
       const table = await wireTable(board);
       beforeDay = table?.day ?? 0;

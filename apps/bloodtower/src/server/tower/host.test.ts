@@ -81,6 +81,35 @@ afterEach(async () => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
+describe("skulls the Tower senses (#1188)", () => {
+  it("reports each one once, through the Tower's own state, and none it missed", async () => {
+    const counted: number[] = [];
+    const stop = tower.onSkulls((count) => counted.push(count));
+    // Nobody is connected: the Tower cannot say so, and nobody guesses later.
+    tower.dropMockSkull?.();
+    await connect();
+    expect(await run("tower.calibrate")).toBe("ok");
+    expect(counted).toEqual([]);
+    tower.dropMockSkull?.();
+    tower.dropMockSkull?.();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(counted.reduce((sum, count) => sum + count, 0)).toBe(2);
+    // A command's echo carries the same count: it is not another skull.
+    expect(await run("lighting.all-off")).toBe("ok");
+    expect(counted.reduce((sum, count) => sum + count, 0)).toBe(2);
+    stop();
+    tower.dropMockSkull?.();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(counted.reduce((sum, count) => sum + count, 0)).toBe(2);
+  });
+
+  it("gives a real Tower no way to fake a skull", async () => {
+    const real = createBloodtowerTower({ mock: false });
+    expect(real.dropMockSkull).toBeUndefined();
+    await settled(real.close());
+  });
+});
+
 describe("tower host command outcomes", () => {
   it("answers a connect while the tower is already connected, without connecting again (#1195)", async () => {
     // A new night asks for the tower while the last night's link still holds.

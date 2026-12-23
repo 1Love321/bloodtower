@@ -29,8 +29,9 @@ import {
   spendTowerSkulls,
 } from "./clock.ts";
 import { type DayLocal, type DayResult, dayLoop } from "./loop.ts";
+import { dropAtNight } from "./nightKit.ts";
 import { handleDayPress } from "./press.ts";
-import { fellPromptId, simulateSkullDrop } from "./skull.ts";
+import { simulateSkullDrop } from "./skull.ts";
 
 /*
  * D1 / 01-skull-loss-dispatch: a skull that empties the supply or fells the fourth building loses
@@ -160,27 +161,27 @@ const drive = (h: Harness, opts: Drive = {}, from?: Status): Status | "stopped" 
       status = pump(h);
       continue;
     }
+    if (status === "wait" && h.local.phase === "skull-prompt") {
+      dropAtNight(h.play, h.local);
+      status = pump(h);
+      continue;
+    }
+    if (status === "wait" && h.local.phase === "skull-put") {
+      if (opts.stopAtPut) return "stopped";
+      h.local = { ...h.local, waitDone: true };
+      status = pump(h);
+      continue;
+    }
     if (status !== "prompt") throw new Error(`Day stuck in ${h.local.phase} (${status}).`);
     const eventChoice = h.offers.find((offer) => offer.actionId === "choose");
     if (eventChoice) {
       status = press(h, eventChoice);
       continue;
     }
-    const drop = h.offers.find((offer) => offer.promptId.startsWith("skull-drop"));
-    if (drop) {
-      status = press(h, drop);
-      continue;
-    }
     const sim = h.offers.find((offer) => offer.promptId.startsWith("skull-sim-day-"));
     if (sim) {
       if (opts.stopAtSim) return "stopped";
       status = press(h, sim);
-      continue;
-    }
-    const put = h.offers.find((offer) => offer.promptId.startsWith("skull-put-day-"));
-    if (put) {
-      if (opts.stopAtPut) return "stopped";
-      status = press(h, put);
       continue;
     }
     throw new Error(`Unhandled offers: ${h.offers.map((offer) => offer.promptId).join(", ")}`);
@@ -264,14 +265,13 @@ describe("D1 skull loss dispatch", () => {
     fall(h, inKingdom(h, "N").slice(0, 3));
     const [fourth, other] = inKingdom(h, "E") as [string, string];
     expect(drive(h, { stopAtPut: true })).toBe("stopped");
-    h.local = handleDayPress(h.local, fellPromptId(1, fourth), "record");
+    reportFallen(h.play, fourth);
     expect(ensureClock(h.play).outcome).toEqual({ lost: true, reason: "buildings" });
     expect(pump(h)).toBe("done");
     expect(h.offers).toEqual([]);
     const before = skullSnapshot(h);
     // The report itself takes nothing from the reserve: both skulls left it when they went in.
     expect(before.supply).toBe(8);
-    h.local = handleDayPress(h.local, fellPromptId(1, other), "record");
     expect(reportFallen(h.play, other)).toBe(false);
     expect(skullSnapshot(h)).toEqual(before);
     expect(h.phases.has("effects")).toBe(false);
@@ -346,10 +346,9 @@ describe("D1 skull loss dispatch", () => {
       expect(ensureClock(h.play).supply, row.name).toBe(row.supply - row.due);
       if (row.report) {
         const target = inKingdom(h, "E")[0] as string;
-        h.local = handleDayPress(h.local, fellPromptId(1, target), "record");
+        reportFallen(h.play, target);
       }
       expect(ensureClock(h.play).outcome, row.name).toBeNull();
-      h.local = { ...h.local, awaitingPress: false };
       expect(drive(h, {}, pump(h)), row.name).toBe("done");
       expect(dayLoop.resultUp(h.local, dayCtx(h)).lost, row.name).toBeNull();
       expect(dayTrace(h.play).nodes).toContain("MEC-033.11");
@@ -385,7 +384,7 @@ describe("D1 skull loss dispatch", () => {
     again.play.dayNumber = 1;
     again.local = savedLocal;
     const target = inKingdom(again, "E")[0] as string;
-    again.local = handleDayPress(again.local, fellPromptId(1, target), "record");
+    reportFallen(again.play, target);
     expect(ensureClock(again.play).outcome).toEqual({ lost: true, reason: "buildings" });
     expect(pump(again)).toBe("done");
     expect(again.offers).toEqual([]);
@@ -416,7 +415,7 @@ describe("D1 skull loss dispatch", () => {
     fixture(b, 5);
     drive(b, { stopAtPut: true });
     const fell = inKingdom(b, "N")[0] as string;
-    b.local = handleDayPress(b.local, fellPromptId(1, fell), "record");
+    reportFallen(b.play, fell);
     const clockB = ensureClock(b.play);
     expect(clockLog(b.play)).toEqual([
       { kind: "tower-drop" },
@@ -442,10 +441,21 @@ describe("DEC-1003 skulls nobody reports", () => {
     const clock = ensureClock(h.play);
     expect(clock.supply).toBe(1);
     expect(clock.nightDrops).toEqual([]);
+    // It goes in through the Tower, so the next one sensed is this one, not tonight's (DEC-1011).
+    expect(clock.night.battle).toBe(1);
     // The app was not told where it landed, so every standing count is unknown, not the old one.
     expect(knownSkulls(clock, space)).toBeNull();
     expect(ports.dropSkull?.("magic")).toEqual({ spaceId: null, lost: true });
     expect(clock.outcome).toEqual({ lost: true, reason: "skulls" });
+  });
+
+  it("a Humanoid's skull goes on a building by hand, so the Tower is not to sense it", () => {
+    const h = boot("dec1011-humanoid", true);
+    fixture(h, 5);
+    playPorts(h.play, h.shell.seed).dropSkull?.("humanoid");
+    const clock = ensureClock(h.play);
+    expect(clock.supply).toBe(4);
+    expect(clock.night.battle).toBe(0);
   });
 
   it("a drop without the Tower names a standing building with some counts missing", () => {

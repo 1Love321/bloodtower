@@ -20,8 +20,30 @@ export const projectDayClock = (input: {
 
 /** The words of a night with the Tower (DEC-1003): drop the skulls, then place them. */
 export const NIGHT_COPY = {
-  drop: (count: number) => `Drop ${count} ${count === 1 ? "skull" : "skulls"} into the Tower.`,
+  drop: (count: number, taken = 0) =>
+    taken > 0
+      ? `Drop ${count === 1 ? "one more skull" : `${count} more skulls`} into the Tower.`
+      : `Drop ${count} ${count === 1 ? "skull" : "skulls"} into the Tower.`,
   put: "Put each skull that came out on a building in that kingdom. If one stays inside, leave it.",
+} as const;
+
+/** What the TV says about the Tower during a turn (DEC-1004 to DEC-1006). */
+export const SKULL_CUE = {
+  ready: (left: number, taken: number) =>
+    taken > 0
+      ? `The Tower is ready for ${left === 1 ? "one more skull. Drop it" : `${left} more skulls. Drop them`} to end the day.`
+      : left === 1
+        ? "The Tower is ready for a skull. Drop it to end the day."
+        : `The Tower is ready for ${left} skulls. Drop them to end the day.`,
+  has: (taken: number, due: number) =>
+    taken >= due
+      ? `The Tower has tonight’s ${due === 1 ? "skull" : "skulls"}. Put what came out on the Board, and play on.`
+      : `The Tower has ${taken} of tonight’s ${due} skulls. Put what came out on the Board, and play on.`,
+  quiet: "The Tower is quiet tonight. End the turn on the iPad.",
+  extra: (count: number) =>
+    count === 1
+      ? "That is one skull too many. Put it back in the reserve, or say on the iPad that it’s stuck."
+      : `That is ${count} skulls too many. Put them back in the reserve, or say on the iPad that they’re stuck.`,
 } as const;
 
 /** Day loop phase to the panel the board paints. Null when no day panel applies. */

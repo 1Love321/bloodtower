@@ -22,6 +22,13 @@ const DEFAULT_SKIP = [
 ] as const;
 
 /**
+ * The presses that put a skull's count right (#1188). They stand beside a turn's own and move
+ * nothing on, so no helper presses one unasked. "Already dropped" (`skull-in--`) is the drop itself.
+ */
+const SKULL_FIX = ["skull-undo--", "skull-back--", "skull-stuck--"] as const;
+const NOT_SKULL_FIX = SKULL_FIX.map((start) => `:not([data-prompt-id^="${start}"])`).join("");
+
+/**
  * Waits until `count` elements match `selector` and each one is on show: inside the viewport, with
  * nothing drawn over its start, middle or end. A text assertion alone passes on covered words.
  */
@@ -389,7 +396,10 @@ export const pressOpen = async (
   });
 
   const eligible = buttons.filter(
-    (btn) => !btn.promptId.startsWith("menu-") && !skip.includes(btn.actionId),
+    (btn) =>
+      !btn.promptId.startsWith("menu-") &&
+      !SKULL_FIX.some((start) => btn.promptId.startsWith(start)) &&
+      !skip.includes(btn.actionId),
   );
   if (eligible.length === 0) return null;
 
@@ -416,7 +426,9 @@ export const BETWEEN_TURNS = ["continue", "record", "done", "end-turn"] as const
 
 /** The `BETWEEN_TURNS` buttons the iPad offers now, in page order. */
 export const betweenTurnButtons = (pad: Page, actions: readonly string[] = BETWEEN_TURNS) =>
-  deviceMain(pad).locator(actions.map((id) => `button[data-action-id="${id}"]:enabled`).join(", "));
+  deviceMain(pad).locator(
+    actions.map((id) => `button[data-action-id="${id}"]:enabled${NOT_SKULL_FIX}`).join(", "),
+  );
 
 /**
  * Presses the first of the `BETWEEN_TURNS` buttons the iPad offers, through `act`. Returns false
@@ -482,9 +494,9 @@ export const tableChanged = async (
  */
 export const BUTTON_OR_GOAL_TIMEOUT_MS = 30_000;
 
-/** The iPad's open prompt buttons: any enabled `button[data-prompt-id][data-action-id]`. */
+/** The iPad's open prompt buttons that `pressOpen` may press: enabled, and none of `SKULL_FIX`. */
 const openButtons = (pad: Page) =>
-  deviceMain(pad).locator("button[data-prompt-id][data-action-id]:not([disabled])");
+  deviceMain(pad).locator(`button[data-prompt-id][data-action-id]:not([disabled])${NOT_SKULL_FIX}`);
 
 /**
  * Waits until `reached()` holds or the iPad offers a button to press. For a play loop that found

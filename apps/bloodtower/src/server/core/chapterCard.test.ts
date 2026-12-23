@@ -239,8 +239,10 @@ const shellLog = (game: Game) => {
 /** Presses what a table presses between turns until `until` holds; moves the wait clock too. */
 const playOn = async (game: Game, until: () => boolean) => {
   for (let guard = 0; guard < 400 && !until(); guard += 1) {
+    // Both stay up while a counted skull is fresh (#1188), and neither moves the day on.
+    const open = pressable(game).filter((a) => !/^skull-(undo|fell)--/.test(a.promptId));
     const pick = ["continue", "record", "done", "leave", "end-turn"]
-      .map((id) => pressable(game).find((a) => a.actionId === id))
+      .map((id) => open.find((a) => a.actionId === id))
       .find((found) => found !== undefined);
     if (pick && !pick.promptId.startsWith("table-done--")) {
       await game.act(pick.promptId, pick.actionId);
@@ -566,7 +568,8 @@ describe("C3/15 Set the table after the next chapter's card (PT-21)", () => {
     expect(tv?.skullsFell).toEqual([`The ${first()?.name} in Brynthia (E)`]);
     expect(ensureClock(playOf(game)).supply).toBe(reserve);
     await game.act("seal-skulls--2", "continue");
-    expect(table()?.fallenPick ?? null).toBeNull();
+    // The list stays through the new day's first turn, for last night's skull (#1188).
+    expect(first()).toMatchObject({ promptId: null });
     expect(table()?.skullsNote ?? null).toBeNull();
     expect(Object.values(ensureClock(playOf(game)).skulls)).toEqual([4]);
   });

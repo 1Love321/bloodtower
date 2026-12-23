@@ -70,9 +70,29 @@ export const openEventWait = (stack: readonly LoopFrame[]): EffectsWait | null =
   return local.wait;
 };
 
-/** Whichever wait the day loop is in: the day's moves, the effects panel's or an event's. The host runs it. */
+/**
+ * The night's skulls are in the Tower (DEC-1004): the TV says to put them on the Board and the night
+ * goes on without a press. `serial` keeps a second go, after a count was undone, from ending early.
+ */
+export const placeWaitFor = (day: number, serial: number): EffectsWait => ({
+  id: `skull-put-day-${day}-${serial}`,
+  maxMs: 2 * AUTO_ADVANCE_MS,
+  lineId: null,
+});
+
+/** The skulls' wait the day loop is in now and has not finished, or null. */
+export const openPlaceWait = (stack: readonly LoopFrame[]): EffectsWait | null => {
+  const local = stack.find((row) => row.loopId === "day")?.local as
+    | { phase?: string; wait?: EffectsWait | null; waitDone?: boolean }
+    | undefined;
+  if (!local || local.phase !== "skull-put" || local.waitDone || !local.wait) return null;
+  return local.wait;
+};
+
+/** Whichever wait the day loop is in: the day's moves, the night's skulls, the effects panel's or an event's. The host runs it. */
 export const openDayWait = (stack: readonly LoopFrame[]): EffectsWait | null =>
   openMovesWait(stack) ??
+  openPlaceWait(stack) ??
   openEffectsWait(stack) ??
   openEventWait(stack) ??
   openBattleWait(stack) ??

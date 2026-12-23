@@ -11,7 +11,7 @@ import {
   takeSeedKingdom,
 } from "../day/clock.ts";
 import { kingdomFromD4 } from "../day/rules.ts";
-import { recordsLandings, simulateSkullDrop } from "../day/skull.ts";
+import { pressesDrops, recordsLandings, simulateSkullDrop } from "../day/skull.ts";
 import { tryShellState } from "../session/shellRef.ts";
 import type { BattlePorts } from "./loop.ts";
 
@@ -30,10 +30,12 @@ export const playPorts = (play: PlayState, seed: string, groupId?: string): Batt
   // DEC-559, DEC-305: without the Tower the drop is the game's simulated one, through the same checks
   // as a night's skull, so the last skull or a fourth fallen building loses at once. With the Tower
   // only the reserve goes down, and the table keeps where the skull stands (DEC-1003); telling it
-  // when to move the skull is DEC-1011's (#1224).
-  dropSkull: () => {
+  // when to move the skull is DEC-1011's (#1224). A Magic card's skull goes through the Tower, which
+  // then senses it: it is paid for here and is not tonight's (DEC-1011).
+  dropSkull: (kind) => {
     if (tryShellState()?.towerLinked && !recordsLandings()) {
-      spendTowerSkulls(play, 1);
+      const spent = spendTowerSkulls(play, 1);
+      if (kind === "magic" && !pressesDrops()) ensureClock(play).night.battle += spent;
       return { spaceId: null, lost: isGameLost(play) };
     }
     const clock = ensureClock(play);

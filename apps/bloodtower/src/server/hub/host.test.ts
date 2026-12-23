@@ -14,7 +14,7 @@ import { FIXTURE_PACKS_DIR } from "../pack/fixture.ts";
 import type { BloodtowerTower } from "../tower/host.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
-import { type SessionHost, startSessionHost } from "./host.ts";
+import { MOCK_SKULL_PATH, type SessionHost, startSessionHost } from "./host.ts";
 
 const dirs: string[] = [];
 const projection = vi.hoisted(() => ({ refuse: false }));
@@ -594,6 +594,7 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
         return { ...snap, calibrated: { state: "unavailable" } };
       },
       subscribe: (listener) => base.subscribe(listener),
+      onSkulls: () => () => {},
       runCapability: async (capabilityId, params, log) => {
         const result = await base.runCapability(capabilityId, params, log);
         if (capabilityId === "tower.calibrate" && holdCalibrate) {
@@ -1017,6 +1018,48 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
     // Both sockets got a frame for each refused send, but the device logged once per send.
     expect(refusedFrames(first)).toBe(refusedFrames(second));
     expect(refusedLogs()).toBe(refusedFrames(first));
+  });
+
+  it("#1188: POST drops a skull into the mock Tower only, and a sensed skull reaches the engine", async () => {
+    const root = tempDir();
+    writeFileSync(join(root, "index.html"), "<h1>Bloodtower</h1>");
+    const codes: string[] = [];
+    const log = createHostLogger({ dataDir: tempDir(), mirror: false });
+    log.subscribe((entry) => codes.push(entry.code));
+    const startWith = async (tower: BloodtowerTower) => {
+      const host = await startSessionHost({
+        port: 0,
+        host: "127.0.0.1",
+        webRoot: root,
+        packsDir: FIXTURE_PACKS_DIR,
+        databasePath: join(tempDir(), "session.sqlite"),
+        tower,
+        log,
+        towerWatchMs: 0,
+      });
+      hosts.push(host);
+      return host;
+    };
+    const mock = createMockTower();
+    mock.connect();
+    mock.calibrate();
+    const heard: number[] = [];
+    mock.onSkulls((count) => heard.push(count));
+    const host = await startWith(bloodtowerTowerFromMock(mock));
+    const url = `http://127.0.0.1:${host.port}${MOCK_SKULL_PATH}`;
+    expect((await fetch(url)).status).toBe(405);
+    expect(heard).toEqual([]);
+    expect((await fetch(url, { method: "POST" })).status).toBe(200);
+    expect(heard).toEqual([1]);
+    // No game is being played, so the engine heard it and refused it.
+    await vi.waitFor(() => expect(codes).toContain("skull-not-counted"));
+
+    const { dropMockSkull: _door, ...real } = bloodtowerTowerFromMock(createMockTower());
+    const plain = await startWith(real);
+    const answer = await fetch(`http://127.0.0.1:${plain.port}${MOCK_SKULL_PATH}`, {
+      method: "POST",
+    });
+    expect(await answer.text()).not.toContain("mock Tower");
   });
 
   it("CU17 EV-04: acked and seq are per device", async () => {

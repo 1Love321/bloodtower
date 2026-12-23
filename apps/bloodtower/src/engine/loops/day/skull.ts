@@ -33,6 +33,25 @@ export const withRecordedLandings = <T>(step: () => T): T => {
 /** True only inside a replayed step from before #1222. */
 export const recordsLandings = (): boolean => replayingRecordedLandings;
 
+let replayingPressedDrops = false;
+
+/**
+ * Runs `step` under the rule from before #1188, for events an older engine logged: every group had
+ * End turn, and with the Tower the table pressed once for the drop and once when it was placed.
+ */
+export const withPressedDrops = <T>(step: () => T): T => {
+  const before = replayingPressedDrops;
+  replayingPressedDrops = true;
+  try {
+    return step();
+  } finally {
+    replayingPressedDrops = before;
+  }
+};
+
+/** True only inside a replayed step from before #1188. */
+export const pressesDrops = (): boolean => replayingPressedDrops || replayingRecordedLandings;
+
 type OfferCtx = { offerPrompt: (promptId: string, actionId: string) => void };
 
 /** The press that says which building took its 4th skull (DEC-1003). It uses the action `record`. */

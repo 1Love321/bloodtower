@@ -37,6 +37,13 @@ const mapShellTower = (status: { state: string; calibration: string }): ShellTow
 export type BloodtowerTower = {
   snapshot: () => ShellTowerSnapshot;
   subscribe: (listener: () => void) => () => void;
+  /**
+   * Skulls the Tower sensed since its last report on this connection. The first report of a
+   * connection only sets where counting starts, so what went in while it was away is never guessed.
+   */
+  onSkulls: (listener: (count: number) => void) => () => void;
+  /** MOCK Tower only: a skull passes its sensor. Absent with a real Tower. */
+  dropMockSkull?: () => void;
   runCapability: (
     capabilityId: string,
     params: Record<string, unknown>,
@@ -54,14 +61,26 @@ export const createBloodtowerTower = (options: TowerHostOptions = {}): Bloodtowe
   const diagPath = process.env.DIAG_LOG?.trim();
   const events = createAdapterEventList();
   const diagLog = diagPath ? openDiagLog(resolve(diagPath)) : undefined;
+  let mock: ReturnType<typeof createMockTower> | undefined;
   const session = createTowerSession({
     events: diagLog ? teeEventList(events, diagLog) : events,
-    createAdapter: () =>
-      useMock ? createMockTower().adapter : BluetoothAdapterFactory.create(BluetoothPlatform.NODE),
+    createAdapter: () => {
+      if (!useMock) return BluetoothAdapterFactory.create(BluetoothPlatform.NODE);
+      mock = createMockTower();
+      return mock.adapter;
+    },
   });
   const store = createStateStore();
   const records = createTowerRecords(store);
-  const feed = feedStateStore(session, store, { skulls: records });
+  const skullListeners = new Set<(count: number) => void>();
+  const feed = feedStateStore(session, store, {
+    skulls: {
+      addSkullDrops: (count) => {
+        records.addSkullDrops(count);
+        for (const listener of skullListeners) listener(count);
+      },
+    },
+  });
   /** The latest stage of each command still being waited on, by command id. */
   const waiting = new Map<string, CommandLifecyclePayload | undefined>();
   const executor = createCommandExecutor({
@@ -182,6 +201,11 @@ export const createBloodtowerTower = (options: TowerHostOptions = {}): Bloodtowe
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    onSkulls: (listener) => {
+      skullListeners.add(listener);
+      return () => skullListeners.delete(listener);
+    },
+    ...(useMock ? { dropMockSkull: () => mock?.dropSkull() } : {}),
     runCapability,
     close: async () => {
       feed.stop();

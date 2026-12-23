@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach } from "vitest";
+import type { DayLocal, DayPhase } from "../../engine/loops/day/loop.ts";
 import { openDayWait } from "../../engine/loops/day/wait.ts";
 import { type ShellStory, TEST_STORY } from "../../engine/loops/session/pack.ts";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
@@ -33,6 +34,10 @@ afterEach(() => {
 });
 
 export const HEROES = ["hero-a", "hero-b", "hero-c", "hero-d"];
+
+/** Where the day stands: `groups` while turns run, then the night's steps. */
+export const dayPhaseOf = (session: CoreSession): DayPhase | undefined =>
+  (session.state().loops.stack.find((frame) => frame.loopId === "day")?.local as DayLocal)?.phase;
 
 export type Timer = { waitId: string; ms: number; fire: () => void };
 
@@ -85,6 +90,9 @@ export const table = (host: Partial<Parameters<typeof createCoreSession>[0]> = {
       },
       ...host,
     });
+    // The hub's part (`hub/host.ts`): the engine hears of each Tower change and each skull.
+    tower.onSnapshotChange(() => session.syncTowerSnapshot());
+    tower.onSkulls((skulls) => session.skullsSensed(skulls));
     await session.whenIdle();
     const saved = store.getAutosave();
     if (saved) session.rememberAutosave({ gameId: saved.gameId, packId: saved.packId, day: 1 });
@@ -102,7 +110,38 @@ export const table = (host: Partial<Parameters<typeof createCoreSession>[0]> = {
     await session.whenIdle();
     return timer.waitId;
   };
-  return { boot, store, endWait, timers, towers, sessions };
+  /** A person drops skulls in the Tower of the host that runs now. */
+  const dropSkull = async (session: CoreSession, skulls = 1): Promise<void> => {
+    towers.at(-1)?.dropSkull(skulls);
+    await session.whenIdle();
+  };
+  /**
+   * Ends turns and waits until the Tower waits for tonight's skull: on the last turn of the day, or
+   * at the night's own step. It answers no question about a skull.
+   */
+  const toDrop = async (session: CoreSession, seat: Seat): Promise<void> => {
+    for (let guard = 0; guard < 80; guard += 1) {
+      if (boardOf(session).table?.skullCue?.state === "ready") return;
+      if (dayPhaseOf(session) === "skull-prompt") return;
+      if (await endWait(session)) continue;
+      const open = session.state().offered.filter((row) => row.open);
+      const row = ["choose", "leave", "end-turn"]
+        .map((id) => open.find((found) => found.actionId === id))
+        .find((found) => found !== undefined);
+      if (!row) throw new Error(`Stuck in ${dayPhaseOf(session)}.`);
+      await seat.act(row.promptId, row.actionId);
+    }
+    throw new Error("The Tower never waited for a skull.");
+  };
+  /** Plays to the night, drops every skull that is due, and stops while they are being placed. */
+  const dropTonight = async (session: CoreSession, seat: Seat): Promise<void> => {
+    await toDrop(session, seat);
+    for (let guard = 0; guard < 4 && dayPhaseOf(session) !== "skull-put"; guard += 1) {
+      await dropSkull(session);
+    }
+    if (dayPhaseOf(session) !== "skull-put") throw new Error(`Still in ${dayPhaseOf(session)}.`);
+  };
+  return { boot, store, endWait, timers, towers, sessions, dropSkull, toDrop, dropTonight };
 };
 export type Table = ReturnType<typeof table>;
 

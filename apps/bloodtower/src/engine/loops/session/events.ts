@@ -83,6 +83,16 @@ export const skullCountEventV1 = z.object({
 });
 export type SkullCountEvent = z.infer<typeof skullCountEventV1>;
 
+/**
+ * The Tower sensed skulls (#1188). The host sends it, and logs only the ones that count: see
+ * `skullDropRefusal`. No raw reading is in it, only how many more there are than before.
+ */
+export const skullSensedEventV1 = z.object({
+  kind: z.literal("skull-sensed"),
+  v: z.literal(1),
+  count: z.number().int().min(1).max(255),
+});
+
 export const setSettingEventV1 = z.object({
   kind: z.literal("set-setting"),
   v: z.literal(1),
@@ -234,6 +244,7 @@ export const shellEventSchema = z.discriminatedUnion("kind", [
   focusSettingEventV1,
   sharedHelpEventV1,
   skullCountEventV1,
+  skullSensedEventV1,
   towerResultEventV1,
   soundUnlockEventV1,
   volumePlayEventV1,
