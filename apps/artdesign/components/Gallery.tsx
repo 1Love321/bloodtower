@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import "./gallery.css";
 import type { Candidate } from "../lib/server/candidates.ts";
-import { ArrivalPreview, type View } from "./ArrivalPreview.tsx";
+import { ArrivalPreview } from "./ArrivalPreview.tsx";
 import { asNotice } from "./api.ts";
 
 function Artwork({ item, small = false }: { item: Candidate; small?: boolean }) {
@@ -62,7 +62,6 @@ export function Gallery({
     }
   }
   const [preview, setPreview] = useState(false);
-  const [view, setView] = useState<View>("players");
   const dialog = useRef<HTMLDialogElement>(null);
   const [first, setFirst] = useState(initial);
   const [second, setSecond] = useState<string | null>(null);
@@ -157,7 +156,7 @@ export function Gallery({
       </header>
       {preview && active ? (
         <div className="gallery-tv-stage">
-          <ArrivalPreview key={active.id} item={active} view={view} onView={setView} />
+          <ArrivalPreview key={active.id} item={active} />
         </div>
       ) : (
         <div inert={saving} className="gallery-stage" data-compare={!!second}>

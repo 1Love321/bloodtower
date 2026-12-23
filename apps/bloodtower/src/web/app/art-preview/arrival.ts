@@ -2,20 +2,17 @@ import type { StageLibrary } from "@dark-tower/stage-player";
 import type { BoardView } from "bloodtower-protocols";
 import { setPageLogSocket } from "../../lib/pageLog.ts";
 
-/** `players`: the live TV's own layers. `painting`: the place's picture hidden, to judge the art. */
-export type ArrivalView = "players" | "painting";
-export const isArrivalView = (value: unknown): value is ArrivalView =>
-  value === "players" || value === "painting";
+/**
+ * What this build shows, so ArtDesign never describes a view it did not get. Builds from before
+ * #1260 say something else, and draw the place's picture over the candidate.
+ */
+export const ARRIVAL_READY = { type: "bt-arrival-ready", shows: "story-painting" } as const;
 
-/** Says this build can show both views, so ArtDesign never labels a view it did not get. */
-export const ARRIVAL_READY = { type: "bt-arrival-ready", views: ["players", "painting"] } as const;
-
-export type Arrival = { caption: string; image: Blob; expires: number; view: ArrivalView };
+export type Arrival = { caption: string; image: Blob; expires: number };
 export function validArrival(value: unknown, now: number): value is Arrival {
   const item = value as Partial<Arrival> | null;
   return (
     !!item &&
-    isArrivalView(item.view) &&
     typeof item.caption === "string" &&
     !!item.caption.trim() &&
     Array.from(item.caption).length <= 120 &&
@@ -30,7 +27,7 @@ export function validArrival(value: unknown, now: number): value is Arrival {
 }
 
 // A display-only Day 1 fixture. No session, command handlers or audio channels.
-export function firstArrival(caption: string): BoardView {
+export function firstArrival(caption: string, backdrop: string | null = null): BoardView {
   return {
     screen: "play",
     levels: [{ id: "play", label: "Day", shows: "Day 1" }],
@@ -58,7 +55,7 @@ export function firstArrival(caption: string): BoardView {
           kingdomLabel: "Arisilon (N)",
           spaceId: "N-egans-end",
           spaceName: "Egan’s End",
-          // As the Board prints it: live play shows this building's picture behind the party.
+          // As the Board prints it: a later visit shows this building's picture behind the party.
           building: "village",
           inside: false,
           alone: true,
@@ -73,7 +70,7 @@ export function firstArrival(caption: string): BoardView {
       layer: "story",
       binding: "egans-end-first",
       context: { space: "N-egans-end", first_visit: true },
-      backdrop: null,
+      backdrop,
       ambient: null,
       music: null,
       stage: {

@@ -1,7 +1,0 @@
-/*
- * Painting alone: hide the place's picture, which covers the stage in live play, and keep the plate
- * and ledger. As players see it changes nothing here.
- */
-.arrival-preview[data-view="painting"] .bt-travel .bt-scene-painting {
-  display: none;
-}
