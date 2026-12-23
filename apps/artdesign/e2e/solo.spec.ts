@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { openList, openRow } from "./support/app.ts";
 import { readPack } from "./support/packs.ts";
 import { BASE_ID, STORY_ID, workspace } from "./support/workspace.ts";
 
@@ -26,7 +27,7 @@ test("review two inherited lanterns by keyboard and return without changing eith
   try {
     writeFileSync(file, source);
     await page.setViewportSize({ width: 740, height: 820 });
-    await page.goto(`/?pack=${STORY_ID}`);
+    await openList(page, STORY_ID);
     const trigger = page.getByRole("button", { name: "assets.board.lantern", exact: true });
     await trigger.focus();
     await page.keyboard.press("Enter");
@@ -64,7 +65,7 @@ test("resume a deep link by keyboard without probing Gamefoundry", async ({ page
   await page.goto(`/?pack=${BASE_ID}&row=assets:bd.dawn`);
   await expect(page.getByRole("complementary", { name: "Editor: bd.dawn" })).toBeVisible();
   await page.goto(`/?pack=${BASE_ID}`);
-  await page.getByRole("button", { name: /Resume · bd.dawn/ }).press("Enter");
+  await page.getByRole("button", { name: /^Resume · / }).press("Enter");
   await expect(page.getByRole("complementary", { name: "Editor: bd.dawn" })).toBeVisible();
   const width = async (role: "main" | "region", name: string) =>
     page.getByRole(role, { name, exact: true }).evaluate((el) => el.clientWidth);
@@ -91,27 +92,31 @@ test("first visit and removed resume targets still allow keyboard browsing", asy
       );
       await page.reload();
     }
-    await page.getByRole("button", { name: "Browse all assets" }).press("Enter");
-    await expect(page.getByRole("tab", { name: "All Assets" })).toBeFocused();
-    await expect(page.getByRole("button", { name: /Resume ·/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Resume · / })).toHaveCount(0);
+    await page.getByText("More", { exact: true }).press("Enter");
+    await page.getByRole("button", { name: "All pieces as a list" }).press("Enter");
+    await expect(page.getByRole("table", { name: "All Assets" })).toBeVisible();
   }
 });
 
-test("flat stand-ins say they need art, from the home page to the piece", async ({ page }) => {
+test("flat stand-ins say they need art, from the wall to the piece", async ({ page }) => {
   const { baseDir } = workspace();
   const before = readFileSync(join(baseDir, "pack.json"));
   await page.goto(`/?pack=${BASE_ID}`);
-  const needs = page.getByRole("region", { name: "Needs art" });
-  await expect(needs).toBeVisible();
-  const count = await needs.getByRole("listitem").count();
-  await expect(page.getByRole("region", { name: "Inspector" })).toContainText(
+  const filter = page.getByRole("button", { name: /^Needs art · \d+$/ });
+  const count = Number((await filter.textContent())?.match(/\d+/)?.[0]);
+  await filter.press("Enter");
+  await expect(page.locator(".tile")).toHaveCount(count);
+  await expect(page.locator('.tile[data-need="art"]')).toHaveCount(count);
+
+  await openList(page, BASE_ID);
+  await expect(page.getByRole("region", { name: "Release" })).toContainText(
     `${count} pictures are still flat stand-ins. The release checks do not look for this.`,
   );
   // The mark fits its narrow column in the list.
   const mark = page.locator("td.marks:has(.needs-art)").first();
   expect(await mark.evaluate((cell) => cell.scrollWidth - cell.clientWidth)).toBe(0);
-  await needs.getByRole("button", { name: "bd.dawn", exact: true }).press("Enter");
-  const editor = page.getByRole("complementary", { name: "Editor: bd.dawn" });
+  const editor = await openRow(page, BASE_ID, "assets:bd.dawn", "bd.dawn");
   await expect(editor.getByText("Needs art", { exact: true })).toBeVisible();
   await expect(editor.locator(".status-final")).toHaveCount(0);
   expect(readFileSync(join(baseDir, "pack.json"))).toEqual(before);

@@ -1,5 +1,6 @@
 import { Foundry, type PackOption } from "../components/Foundry.tsx";
 import { ERROR_CODES, errorText, GfError } from "../lib/errors.ts";
+import { wallOf } from "../lib/names.ts";
 import { loadConfig } from "../lib/server/config.ts";
 import { listPacks, openWorkspace, type PackSummary } from "../lib/server/packs.ts";
 import { releaseSnapshot } from "../lib/server/review.ts";
@@ -44,6 +45,13 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
         packName={ws.active.pack.name}
         baseId={ws.base.id}
         rows={rows}
+        wall={wallOf({
+          rows,
+          pack: ws.active.raw,
+          base: ws.base.raw,
+          story: ws.mode === "story",
+        })}
+        listed={one(params.view) === "list"}
         packsDir={config.packsDir}
         initialRow={one(params.row) ?? null}
         // The editors read each layer's effective bindings: pack.json `beats`, then legacy ones.

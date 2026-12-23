@@ -62,6 +62,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  // The place is kept in the address.
+  history.replaceState(null, "", "/");
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -75,6 +77,8 @@ const page = (rows = packRows(), artDirection = "old") => {
       packId="base"
       packName="Base"
       baseId="base"
+      wall={[]}
+      listed
       rows={rows}
       packsDir="/packs/out"
       initialRow={`assets:${HALL}`}
@@ -193,7 +197,7 @@ it("takes the refusal away with the edit it was about", async () => {
   await click("Save");
   expect(screen.getByRole("button", { name: DISCARD })).toBeTruthy();
   // Leaving drops the edit. A choice about it must not reach the next piece.
-  fireEvent.click(screen.getByRole("tab", { name: "All Assets" }));
+  fireEvent.click(screen.getByRole("button", { name: "List" }));
   await act(async () => {
     fireEvent.click(screen.getByText("hall-voice", { selector: "td .mono" }));
   });

@@ -13,6 +13,8 @@ type Props = {
   onError?: ((error: Notice) => void) | undefined;
   /** Inside a button or a table row: name the problem only. Opening the piece has the action. */
   brief?: boolean | undefined;
+  /** A copy at tile size, so a wall of paintings opens at once. */
+  small?: boolean | undefined;
 };
 
 export function MediaPreview({ media, ...props }: Props & { media: Media | undefined }) {
@@ -20,7 +22,7 @@ export function MediaPreview({ media, ...props }: Props & { media: Media | undef
   return <Preview media={media} {...props} />;
 }
 
-function Preview({ media, brief, onError }: Props & { media: Media }) {
+function Preview({ media, brief, small, onError }: Props & { media: Media }) {
   const url = mediaUrl(media);
   const trouble = useMediaProblem(url, onError);
   const { tries } = trouble;
@@ -37,7 +39,11 @@ function Preview({ media, brief, onError }: Props & { media: Media }) {
   }
   const src = freshUrl(url, tries);
   if (media.type === "image") {
-    const picture = { ref: hearFailure, src, onError: () => fail() };
+    const picture = {
+      ref: hearFailure,
+      src: small ? `${src}&size=small` : src,
+      onError: () => fail(),
+    };
     // biome-ignore lint/performance/noImgElement: local pack media, served raw by /api/media.
     return <img className="thumb" alt="" loading="lazy" {...picture} />;
   }

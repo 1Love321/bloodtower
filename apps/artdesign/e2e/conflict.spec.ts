@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { idle, openRow, saveButton } from "./support/app.ts";
+import { idle, openList, openRow, saveButton } from "./support/app.ts";
 import { readPack } from "./support/packs.ts";
 import { BASE_ID, workspace } from "./support/workspace.ts";
 
@@ -67,7 +67,7 @@ test("the art direction keeps both versions too, and discarding loads the newer 
     page.request.post("/api/authoring", { data: { pack: BASE_ID, op: "art", text, opened } });
   try {
     expect((await saveArt("Ink and brass.", "")).ok()).toBe(true);
-    await page.goto(`/?pack=${BASE_ID}`);
+    await openList(page, BASE_ID);
     await page.getByRole("button", { name: /^Missing/ }).click();
     const art = page.getByLabel(/^Art direction/);
     await expect(art).toHaveValue("Ink and brass.");

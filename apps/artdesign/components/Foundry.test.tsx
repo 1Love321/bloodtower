@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
-// The Quiet Studio shell (issue #1046): the top bar, the game-centric sidebar and item list, the
-// Center Stage, the inspector column, and the Studio drawer behind Missing (N).
+// The workspace shell (issues #1046, #1244): the wall, the list with its game buckets, an open piece
+// with its stage and inspector, and the Studio drawer behind Missing (N).
 import { type SourceBasePack, sourceBasePackSchema } from "@dark-tower/pack-core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Suspense, startTransition, use, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyAuthoring } from "../lib/authoring.ts";
 import { basePackJson } from "../lib/fixtures.ts";
+import { wallOf } from "../lib/names.ts";
 import { buildRows } from "../lib/rows.ts";
 import { Foundry } from "./Foundry.tsx";
 
@@ -33,17 +34,26 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  // The place is kept in the address.
+  history.replaceState(null, "", "/");
   router.refresh.mockReset();
   vi.unstubAllGlobals();
 });
 
-const foundry = ({ initialRow = null as string | null, packId = "base", packRows = rows } = {}) => (
+const foundry = ({
+  initialRow = null as string | null,
+  packId = "base",
+  packRows = rows,
+  listed = true,
+} = {}) => (
   <Foundry
     packs={[{ id: "base", kind: "base", name: "Base", dir: "/packs/base", error: null }]}
     mode="base"
     packId={packId}
     packName="Base"
     baseId="base"
+    wall={wallOf({ rows: packRows, pack: base, base, story: false })}
+    listed={listed}
     rows={packRows}
     packsDir="/packs/out"
     initialRow={initialRow}
@@ -74,7 +84,7 @@ describe("Foundry shell", () => {
       "Audio & Tower",
       "All Assets",
     ]);
-    expect(selectedView()).toBe("Beats & Scenes");
+    expect(selectedView()).toBe("All Assets");
   });
 
   it("shows a bucket's items in the sidebar list", () => {
@@ -88,28 +98,36 @@ describe("Foundry shell", () => {
 
   it("lists scenes and quests under the beats", () => {
     shell();
+    fireEvent.click(views().getByRole("tab", { name: "Beats & Scenes" }));
     expect(screen.getByRole("table", { name: "Beats" })).toBeTruthy();
     const scenes = screen.getByRole("table", { name: "Quests & scenes" });
     expect(within(scenes).getByText("q-tomb")).toBeTruthy();
   });
 
-  it("opens the bucket of the row in the URL, with its editor and stage", () => {
+  it("opens the row in the URL, with its editor and stage", () => {
     shell("assets:foe.troll");
-    expect(selectedView()).toBe("Foes & Bosses");
     expect(screen.getByRole("complementary", { name: "Editor: foe.troll" })).toBeTruthy();
     const stage = screen.getByRole("main", { name: "Center Stage" });
     expect(within(stage).getByRole("heading", { name: "foe.troll" })).toBeTruthy();
   });
 
-  it("opens All Assets for a row no game bucket holds", () => {
-    shell("assets:gate-sfx");
-    expect(selectedView()).toBe("All Assets");
+  it("keeps the list as it was left while a piece is open", () => {
+    shell();
+    fireEvent.click(views().getByRole("tab", { name: "Foes & Bosses" }));
+    fireEvent.click(within(screen.getByRole("table")).getByText("foe.troll"));
+    expect(screen.queryByRole("tablist", { name: "Views" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    expect(selectedView()).toBe("Foes & Bosses");
   });
 
-  it("offers review and browse before selecting an item", () => {
-    shell();
-    expect(screen.getByRole("main", { name: "Center Stage" }).textContent).toMatch(/Needs review/);
-    expect(screen.getByRole("region", { name: "Inspector" }).textContent).toMatch(/Release check/);
+  it("opens on the wall, with the release check in the list behind its menu", () => {
+    render(foundry({ listed: false }));
+    expect(screen.getByRole("main", { name: "Wall" })).toBeTruthy();
+    fireEvent.click(screen.getByText("More"));
+    fireEvent.click(screen.getByRole("button", { name: "All pieces as a list" }));
+    expect(screen.getByRole("region", { name: "Release" }).textContent).toMatch(/Release check/);
+    fireEvent.click(screen.getByRole("button", { name: "‹ Wall" }));
+    expect(screen.getByRole("main", { name: "Wall" })).toBeTruthy();
   });
 
   it("says what the pack is missing and opens the Studio drawer from it", async () => {
@@ -212,10 +230,10 @@ describe("Foundry compile status", () => {
 
 it("resumes only existing rows from this pack without contacting Gamefoundry", async () => {
   localStorage.setItem("artdesign.resume.base", "assets:foe.troll");
-  const { rerender } = shell();
-  expect(await screen.findByText(/Resume · foe.troll/)).toBeTruthy();
+  const { rerender } = render(foundry({ listed: false }));
+  expect(await screen.findByRole("button", { name: /Resume · Troll/ })).toBeTruthy();
   localStorage.setItem("artdesign.resume.other", "assets:removed");
-  rerender(foundry({ packId: "other" }));
+  rerender(foundry({ packId: "other", listed: false }));
   expect(screen.queryByText(/Resume ·/)).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
   localStorage.clear();
@@ -247,13 +265,13 @@ it("stays busy after a save until the saved rows arrive, so leaving asks nothing
       <Page initialRow="characters:sage" />
     </Suspense>,
   );
-  const openGuard = () => fireEvent.click(within(screen.getByRole("table")).getByText("guard"));
+  const leave = () => fireEvent.click(screen.getByRole("button", { name: "‹ Wall" }));
   fireEvent.change(screen.getByLabelText("race"), { target: { value: "elf" } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
   expect(router.refresh).toHaveBeenCalledTimes(1);
 
   // The write is done, but the page still shows the rows from before it.
-  openGuard();
+  leave();
   expect(confirm).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "Working…" })).toBeTruthy();
 
@@ -264,7 +282,7 @@ it("stays busy after a save until the saved rows arrive, so leaving asks nothing
   }) as SourceBasePack;
   await act(async () => deliver(buildRows({ mode: "base", base: saved })));
   expect(screen.getByRole("button", { name: "Compile" })).toBeTruthy();
-  openGuard();
+  leave();
   expect(confirm).not.toHaveBeenCalled();
-  expect(screen.getByRole("complementary", { name: "Editor: guard" })).toBeTruthy();
+  expect(screen.queryByRole("complementary", { name: "Editor: sage" })).toBeNull();
 });

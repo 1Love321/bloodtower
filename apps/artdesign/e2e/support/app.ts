@@ -14,6 +14,12 @@ export async function openRow(
   return editor;
 }
 
+/** Open `pack` as the plain list of every piece. */
+export async function openList(page: Page, pack: string, view?: string): Promise<void> {
+  await page.goto(`/?pack=${encodeURIComponent(pack)}&view=list`);
+  if (view) await page.getByRole("tab", { name: view }).click();
+}
+
 /** The Center Stage: where an editor draws its canvas and preview. */
 export const stage = (page: Page): Locator => page.getByRole("main", { name: "Center Stage" });
 

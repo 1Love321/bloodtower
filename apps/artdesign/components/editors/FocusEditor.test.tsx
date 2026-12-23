@@ -56,6 +56,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  // The place is kept in the address.
+  history.replaceState(null, "", "/");
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   logged.mockRestore();
@@ -171,6 +173,8 @@ describe("row → focus editor", () => {
         packId="base"
         packName="Base"
         baseId="base"
+        wall={[]}
+        listed
         rows={rows}
         packsDir="/tmp/out"
         initialRow={null}
@@ -180,8 +184,10 @@ describe("row → focus editor", () => {
         rendererSet={false}
       />,
     );
-    // Each list is its own view; the app opens on Beats & Scenes.
+    // Each list is its own view, one step back from the open piece.
     const open = (id: string, view: string) => {
+      const back = screen.queryByRole("button", { name: "List" });
+      if (back) fireEvent.click(back);
       fireEvent.click(screen.getByRole("tab", { name: view }));
       const cell = screen.getAllByText(id).find((el) => el.closest("tr"));
       fireEvent.click(cell?.closest("tr") as HTMLElement);
@@ -1067,6 +1073,8 @@ describe("Browse GameArt", () => {
         packId="base"
         packName="Base"
         baseId="base"
+        wall={[]}
+        listed
         rows={list as Row[]}
         packsDir="/tmp/out"
         initialRow="characters:sage"

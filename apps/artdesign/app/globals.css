@@ -162,8 +162,46 @@ button.ghost {
   grid-row: 2;
 }
 
-.studio-shell {
+.studio-shell,
+.list-layer {
   grid-row: 3;
+  min-height: 0;
+}
+
+/* The wall has its own header and scrolls as a page of its own; notices lie over it. */
+.foundry.on-wall {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.foundry.on-wall > .notices {
+  grid-row: 1;
+}
+
+.list-shell {
+  display: grid;
+  height: 100%;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.list-shell .views {
+  flex-flow: row wrap;
+}
+
+.list-shell .views .view {
+  gap: 8px;
+  border-left: 0;
+  border-bottom: 2px solid transparent;
+}
+
+.list-shell .views .view[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+}
+
+.list-shell .views .view-all {
+  order: -1;
+  margin: 0;
+  border-top: 0;
 }
 
 .notices {
@@ -182,7 +220,7 @@ button.ghost {
 
 .studio-shell {
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr) 360px;
+  grid-template-columns: minmax(0, 1fr) 360px;
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
 }

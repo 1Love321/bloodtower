@@ -9,50 +9,24 @@ import type { AiStatus } from "../lib/ai-types.ts";
 import type { Authoring, AuthoringOp } from "../lib/authoring.ts";
 import type { AutoCompile, CompileReport, ReportIssue } from "../lib/compile-report.ts";
 import { storedValueFor } from "../lib/edit-target.ts";
-import {
-  BUCKETS,
-  bucketOf,
-  missingCount,
-  rowsInView,
-  VIEW_LABELS,
-  type View,
-} from "../lib/entities.ts";
+import { missingCount } from "../lib/entities.ts";
 import { ERROR_CODES, type ErrorCode } from "../lib/errors.ts";
+import type { WallGroup } from "../lib/names.ts";
 import { isObject } from "../lib/objects.ts";
 import { forgetAll } from "../lib/recovery.ts";
-import { BEAT_ORIGINS, type Mode, ORIGINS, type Row, STATUSES } from "../lib/rows.ts";
-import {
-  ALL,
-  BEAT_CHANNEL_FILTERS,
-  type BeatFilter,
-  beatCharacters,
-  emptyBeatFilter,
-  filterBeats,
-  filterRows,
-  GROUP_BYS,
-  type GroupBy,
-  groupRows,
-  kindsOf,
-  type RowGroup,
-  type ViewFilter,
-} from "../lib/view.ts";
+import type { Mode, Row } from "../lib/rows.ts";
+import { AllPieces, factsOf } from "./AllPieces.tsx";
 import { asNotice, call, type Notice, saveOp, saveRow } from "./api.ts";
 import { BriefReview } from "./BriefReview.tsx";
 import { FocusEditor } from "./editors/FocusEditor.tsx";
 import { MediaPreview } from "./MediaPreview.tsx";
 import { type Opened, openedAt } from "./opened.ts";
-import {
-  draftGroups,
-  Release,
-  Review,
-  type Snapshot,
-  StatusBadges,
-  standInsOf,
-} from "./Review.tsx";
+import { draftGroups, Release, Review, type Snapshot, standInsOf } from "./Review.tsx";
 import { RowStudio } from "./RowStudio.tsx";
 import { StudioDrawer } from "./StudioDrawer.tsx";
 import { StudioPanel } from "./StudioPanel.tsx";
 import type { StudioContext } from "./studio-context.ts";
+import { Wall } from "./Wall.tsx";
 import { Conversation, type Tab, Workbench } from "./Workbench.tsx";
 
 export type PackOption = {
@@ -73,6 +47,10 @@ type Props = {
   packName: string;
   baseId: string;
   rows: Row[];
+  /** The pieces in story order, under plain names. */
+  wall: WallGroup[];
+  /** Open as the list (`?view=list`), not the wall. */
+  listed: boolean;
   packsDir: string;
   initialRow: string | null;
   /** The open pack's gamefoundry.json, and the base's (read-only in story mode). */
@@ -86,17 +64,8 @@ type Props = {
 
 type WriteBody = { compile?: AutoCompile | undefined };
 
-/** The sidebar list a `?row=` key lands on; Beats & Scenes when there is none. */
-const viewOf = (rows: readonly Row[], rowKey: string | null): View => {
-  const row = rows.find((item) => item.key === rowKey);
-  if (row === undefined) return "beats";
-  return bucketOf(row) ?? "all";
-};
-
 /** How `saveOp` names the art direction, which is edited in the Studio drawer. */
 const ART_TARGET = "art:";
-
-const VIEWS: readonly View[] = [...BUCKETS, "all"];
 
 /** What compiling one pack last came to. Another pack's result is never shown. */
 type Compiled = {
@@ -151,23 +120,29 @@ function IssueList({ title, issues }: { title: string; issues: ReportIssue[] }) 
   );
 }
 
+/** Where the page is: a piece, else the wall or the list. */
+function placeIn(hash: string): { piece: string | null; home?: "wall" | "list" } | null {
+  const place = new URLSearchParams(hash.slice(1));
+  const piece = place.get("piece");
+  if (piece) return { piece };
+  const home = place.get("at");
+  return home === "wall" || home === "list" ? { piece: null, home } : null;
+}
+
+const show = (piece: string | null, home: "wall" | "list") => {
+  const hash = `#${new URLSearchParams(piece ? { piece } : { at: home })}`;
+  if (location.hash !== hash) history.pushState(null, "", hash);
+};
+
 const dirty = () =>
   !!document.querySelector('.focus-editor[data-dirty="true"],.focus-editor[data-waiting="true"]');
 
 export function Foundry(props: Props) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab | null>(null);
-  const [view, setView] = useState<View>(() => viewOf(props.rows, props.initialRow));
-  const [filter, setFilter] = useState<ViewFilter>({
-    section: ALL,
-    origin: ALL,
-    status: ALL,
-    kind: ALL,
-    query: "",
-  });
-  const [beatFilter, setBeatFilter] = useState<BeatFilter>(emptyBeatFilter);
-  const [groupBy, setGroupBy] = useState<GroupBy>("none");
   const [selected, setSelected] = useState<string | null>(props.initialRow);
+  /** What shows when no piece is open. */
+  const [home, setHome] = useState<"wall" | "list">(props.listed ? "list" : "wall");
   /** The beat a bound asset was opened from, so "Back to beat" returns to it. */
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
@@ -202,33 +177,7 @@ export function Foundry(props: Props) {
   }, []);
   const missingButton = useRef<HTMLButtonElement>(null);
 
-  const kinds = useMemo(() => kindsOf(props.rows), [props.rows]);
   const standIns = useMemo(() => standInsOf(props.rows), [props.rows]);
-  const viewRows = useMemo(() => rowsInView(props.rows, view), [props.rows, view]);
-  /** Beats & Scenes has two lists: the registry beats, then the quests and scene assets. */
-  const beatRows = useMemo(
-    () => props.rows.filter((item) => item.section === "beats"),
-    [props.rows],
-  );
-  const sceneRows = useMemo(
-    () => rowsInView(props.rows, "beats").filter((item) => item.section !== "beats"),
-    [props.rows],
-  );
-  const visibleBeats = useMemo(() => filterBeats(beatRows, beatFilter), [beatRows, beatFilter]);
-  const visibleScenes = useMemo(
-    () =>
-      filterRows(sceneRows, {
-        section: ALL,
-        origin: ALL,
-        status: beatFilter.status,
-        kind: ALL,
-        query: beatFilter.query,
-      }),
-    [sceneRows, beatFilter.status, beatFilter.query],
-  );
-  const visible = useMemo(() => filterRows(viewRows, filter), [viewRows, filter]);
-  const groups = useMemo(() => groupRows(visible, groupBy), [visible, groupBy]);
-  const characters = useMemo(() => beatCharacters(beatRows), [beatRows]);
   const row = props.rows.find((item) => item.key === selected);
   const missing = useMemo(() => missingCount(props.rows), [props.rows]);
 
@@ -237,14 +186,13 @@ export function Foundry(props: Props) {
   if (activePack !== props.packId) {
     setActivePack(props.packId);
     setSelected(props.initialRow);
-    setView(viewOf(props.rows, props.initialRow));
+    setHome(props.listed ? "list" : "wall");
     setReturnTo(null);
     setReview(props.reviewKey);
     setNotice(null);
   }
   const [recent, setRecent] = useState<string | null>(null);
   const memory = `artdesign.resume.${props.packId}`;
-  const resume = props.rows.find((r) => r.key === recent);
   const drafts = draftGroups(props.rows);
   const mayLeave = () => {
     if (busy) return false;
@@ -273,7 +221,36 @@ export function Foundry(props: Props) {
     if (!mayLeave()) return;
     setSelected(key);
     setReturnTo(null);
+    show(key, home);
   };
+  const goHome = (to: "wall" | "list") => {
+    if (!mayLeave()) return;
+    setSelected(null);
+    setReturnTo(null);
+    setHome(to);
+    show(null, to);
+  };
+  // Back and Forward move between the wall, the list and the pieces opened from them. The place is
+  // kept in the address's `#`, which the server never sees, so nothing reloads.
+  const walk = useRef<(place: string) => void>(() => {});
+  walk.current = (hash) => {
+    const place = placeIn(hash);
+    const key = place ? place.piece : props.initialRow;
+    if (key === selected && (key || place?.home === home)) return;
+    if (!mayLeave()) {
+      show(selected, home);
+      return;
+    }
+    setSelected(key);
+    setReturnTo(null);
+    if (place?.home) setHome(place.home);
+  };
+  useEffect(() => {
+    const go = () => walk.current(location.hash);
+    if (placeIn(location.hash)) go();
+    window.addEventListener("popstate", go);
+    return () => window.removeEventListener("popstate", go);
+  }, []);
   const open = (pack: string, key: string, asDraft = false) => {
     if (dirty() || busy) {
       setNotice({
@@ -296,7 +273,6 @@ export function Foundry(props: Props) {
     } else if (asDraft && target?.media) {
       setReview(key);
     } else if (target) {
-      setView(viewOf(props.rows, key));
       select(key);
     } else
       setNotice({
@@ -309,6 +285,7 @@ export function Foundry(props: Props) {
     if (!mayLeave()) return;
     setSelected(key);
     setReturnTo(beatKey);
+    show(key, home);
   };
 
   const closeStudio = useCallback(() => {
@@ -437,87 +414,102 @@ export function Foundry(props: Props) {
     notify,
   };
 
-  const setBeat = <K extends keyof BeatFilter>(key: K, value: BeatFilter[K]) =>
-    setBeatFilter((current) => ({ ...current, [key]: value }));
-
-  const set = <K extends keyof ViewFilter>(key: K, value: ViewFilter[K]) =>
-    setFilter((current) => ({ ...current, [key]: value }));
-
-  const listProps = {
-    mode: props.mode,
-    selected,
-    onSelect: select,
-  };
+  const surface = row ? "piece" : home;
+  const picker = (
+    <select
+      aria-label="Pack"
+      value={props.packId}
+      onChange={(event) =>
+        mayLeave() && router.push(`/?pack=${encodeURIComponent(event.target.value)}`)
+      }
+    >
+      {props.packs.map((pack) =>
+        pack.id ? (
+          <option key={pack.dir} value={pack.id}>
+            {pack.name ?? pack.id}
+          </option>
+        ) : null,
+      )}
+    </select>
+  );
+  const conversation = (
+    <>
+      <Conversation tab={tab} setTab={setTab} pack={props.packId} row={row} />
+      {props.returnPack && (
+        <button
+          type="button"
+          onClick={() => {
+            if (mayLeave()) router.push(`/?pack=${encodeURIComponent(props.returnPack ?? "")}`);
+          }}
+        >
+          Back to {props.returnPack}
+        </button>
+      )}
+    </>
+  );
+  /** The pack's own upkeep. Folded away on the wall. */
+  const tools = (
+    <>
+      {surface !== "list" && (
+        <button type="button" onClick={() => goHome("list")}>
+          All pieces as a list
+        </button>
+      )}
+      {props.snapshot && surface !== "list" && (
+        <button type="button" onClick={() => goHome("list")}>
+          Release ·{" "}
+          {props.snapshot.errors.length ||
+            (standIns.length > 0 ? `${standIns.length} need art` : "Checked")}
+        </button>
+      )}
+      <button
+        ref={missingButton}
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => setStudioOpen(true)}
+      >
+        Missing ({missing})
+      </button>
+      <button type="button" disabled={busy} onClick={compile}>
+        {busy ? "Working…" : "Compile"}
+      </button>
+      <button
+        type="button"
+        onClick={() => void checkAi(aiModel)}
+        className="pill"
+        title={ai?.available ? `AI helper on (${ai.model})` : (ai?.reason ?? "AI helper")}
+      >
+        Gamefoundry: {ai === null ? "Connect" : ai.available ? "on" : "off"}
+      </button>
+      <span className="pill" title={`PACKS_DIR: ${props.packsDir}`}>
+        {compileStatus(compiled, props.autoCompile)}
+      </span>
+      <span className={`mode mode-${props.mode}`}>
+        {props.mode === "base"
+          ? "base: read/write"
+          : `story: ${props.packName}, over ${props.baseId} (read-only)`}
+      </span>
+    </>
+  );
 
   return (
-    <div className="foundry">
-      <header className="topbar" inert={studioOpen}>
-        <h1>Artdesign</h1>
-        <Conversation tab={tab} setTab={setTab} pack={props.packId} row={row} />
-        <label className="field inline">
-          <span>Pack</span>
-          <select
-            value={props.packId}
-            onChange={(event) =>
-              mayLeave() && router.push(`/?pack=${encodeURIComponent(event.target.value)}`)
-            }
-          >
-            {props.packs.map((pack) =>
-              pack.id ? (
-                <option key={pack.dir} value={pack.id}>
-                  {pack.kind === "base" ? "base · " : "story · "}
-                  {pack.name ?? pack.id}
-                </option>
-              ) : null,
-            )}
-          </select>
-        </label>
-        <span className={`mode mode-${props.mode}`}>
-          {props.mode === "base"
-            ? "base: read/write"
-            : `story: ${props.packName}, over ${props.baseId} (read-only)`}
-        </span>
-        {props.returnPack && (
-          <button
-            type="button"
-            onClick={() => {
-              if (mayLeave()) router.push(`/?pack=${encodeURIComponent(props.returnPack ?? "")}`);
-            }}
-          >
-            Back to {props.returnPack}
+    <div className={`foundry on-${surface}`}>
+      {surface !== "wall" && (
+        <header className="topbar" inert={studioOpen}>
+          <button type="button" className="ghost" onClick={() => goHome("wall")}>
+            ‹ Wall
           </button>
-        )}
-        <span className="spacer" />
-        {props.snapshot && (
-          <button type="button" onClick={() => select(null)}>
-            Release ·{" "}
-            {props.snapshot.errors.length ||
-              (standIns.length > 0 ? `${standIns.length} need art` : "Checked")}
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => void checkAi(aiModel)}
-          className="pill"
-          title={ai?.available ? `AI helper on (${ai.model})` : (ai?.reason ?? "AI helper")}
-        >
-          Gamefoundry: {ai === null ? "Connect" : ai.available ? "on" : "off"}
-        </button>
-        <span className="pill" title={`PACKS_DIR: ${props.packsDir}`}>
-          {compileStatus(compiled, props.autoCompile)}
-        </span>
-        <button type="button" disabled={busy} onClick={compile}>
-          {busy ? "Working…" : "Compile"}
-        </button>
-        <button
-          ref={missingButton}
-          type="button"
-          aria-haspopup="dialog"
-          onClick={() => setStudioOpen(true)}
-        >
-          Missing ({missing})
-        </button>
-      </header>
+          {surface === "piece" && home === "list" && (
+            <button type="button" className="ghost" onClick={() => goHome("list")}>
+              List
+            </button>
+          )}
+          {conversation}
+          <span className="spacer" />
+          {picker}
+          {tools}
+        </header>
+      )}
 
       <div className={`notices ${studioOpen ? "over" : ""}`}>
         {props.packs.some((pack) => pack.error) && (
@@ -580,351 +572,155 @@ export function Foundry(props: Props) {
         )}
       </div>
 
-      <div className="studio-shell" inert={studioOpen}>
-        <div className="sidebar">
-          <div className="views" role="tablist" aria-label="Views" aria-orientation="vertical">
-            {VIEWS.map((name) => (
-              <button
-                key={name}
-                type="button"
-                role="tab"
-                aria-label={VIEW_LABELS[name]}
-                aria-selected={view === name}
-                className={name === "all" ? "view view-all" : "view"}
-                onClick={() => setView(name)}
-              >
-                <span>{VIEW_LABELS[name]}</span>
-                <span className="count">{rowsInView(props.rows, name).length}</span>
-              </button>
-            ))}
-          </div>
-
-          {view === "beats" ? (
-            <section className="filters" aria-label="Beat filters">
-              <input
-                type="search"
-                placeholder="Search beat, when, binding, asset, character…"
-                value={beatFilter.query}
-                onChange={(event) => setBeat("query", event.target.value)}
-                aria-label="Search beats"
-              />
-              <details className="filter-options">
-                <summary>Filters</summary>
-                <div>
-                  <Select
-                    label="Beat status"
-                    value={beatFilter.status}
-                    options={STATUSES}
-                    onChange={(v) => setBeat("status", v as BeatFilter["status"])}
-                  />
-                  <Select
-                    label="Channel"
-                    value={beatFilter.channel}
-                    options={BEAT_CHANNEL_FILTERS}
-                    onChange={(v) => setBeat("channel", v)}
-                  />
-                  <Select
-                    label="Beat character"
-                    value={beatFilter.character}
-                    options={characters}
-                    onChange={(v) => setBeat("character", v)}
-                  />
-                  <Select
-                    label="Beat origin"
-                    value={beatFilter.origin}
-                    options={BEAT_ORIGINS}
-                    onChange={(v) => setBeat("origin", v as BeatFilter["origin"])}
-                  />
-                </div>
-              </details>
-              <span className="muted small">
-                {visibleBeats.length} of {beatRows.length} beats
-              </span>
-            </section>
-          ) : (
-            <section className="filters" aria-label="Filters">
-              <input
-                type="search"
-                placeholder="Search id, name, kind, character, mood…"
-                value={filter.query}
-                onChange={(event) => set("query", event.target.value)}
-                aria-label="Search"
-              />
-              <details className="filter-options">
-                <summary>Filters</summary>
-                <div>
-                  <Select
-                    label="Origin"
-                    value={filter.origin}
-                    options={ORIGINS}
-                    onChange={(v) => set("origin", v as ViewFilter["origin"])}
-                  />
-                  <Select
-                    label="Status"
-                    value={filter.status}
-                    options={STATUSES}
-                    onChange={(v) => set("status", v as ViewFilter["status"])}
-                  />
-                  <Select
-                    label="Kind"
-                    value={filter.kind}
-                    options={kinds}
-                    onChange={(v) => set("kind", v)}
-                  />
-                  <label className="field">
-                    <span>Group</span>
-                    <select
-                      value={groupBy}
-                      onChange={(event) => setGroupBy(event.target.value as GroupBy)}
-                    >
-                      {GROUP_BYS.map((by) => (
-                        <option key={by} value={by}>
-                          {by}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-              </details>
-              <span className="muted small">
-                {visible.length} of {viewRows.length}
-              </span>
-            </section>
-          )}
-
-          <div className="item-list">
-            {view === "beats" ? (
+      {surface === "wall" && (
+        <div inert={studioOpen}>
+          <Wall
+            key={props.packId}
+            title={picker}
+            tools={
               <>
-                <table className="list" aria-label="Beats">
-                  <tbody>
-                    {visibleBeats.map((item) => (
-                      <tr
-                        key={item.key}
-                        className={item.key === selected || item.key === returnTo ? "selected" : ""}
-                        onClick={() => select(item.key)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") select(item.key);
-                        }}
-                        tabIndex={0}
-                      >
-                        <td className="item">
-                          <span className="mono">{item.id}</span>
-                          <div className="muted small">{item.name}</div>
-                          <div className="muted small">
-                            {[
-                              item.beat?.channels.join(", "),
-                              `${item.beat?.bound.length ?? 0} bound`,
-                              item.beat?.origin,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </div>
-                        </td>
-                        <td className="marks">
-                          <StatusBadges row={item} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <h2 className="list-title">Quests &amp; scenes</h2>
-                <ItemTable
-                  {...listProps}
-                  label="Quests & scenes"
-                  groups={[{ label: "all", rows: visibleScenes }]}
-                  grouped={false}
-                />
+                {conversation}
+                <Menu>{tools}</Menu>
               </>
-            ) : (
-              <ItemTable
-                {...listProps}
-                label={VIEW_LABELS[view]}
-                groups={groups}
-                grouped={groupBy !== "none"}
-              />
-            )}
-          </div>
+            }
+            rows={props.rows}
+            groups={props.wall}
+            recent={recent}
+            onOpen={(key) => open(props.packId, key)}
+            onList={() => goHome("list")}
+            drafts={drafts}
+            onReview={(pack, items) => open(pack, items[0]?.key ?? "", true)}
+          />
         </div>
+      )}
 
-        <main className="stage-area" aria-label="Center Stage">
-          {row ? (
-            <>
-              <h2 className="mono">{row.id}</h2>
-              {row.name !== row.id && <p className="muted">{row.name}</p>}
-              {row.media && (
-                <div className="stage-media">
-                  <MediaPreview key={`${row.media.pack}/${row.media.file}`} media={row.media} />
-                </div>
-              )}
-              <p className="muted small">{factsOf(row)}</p>
-            </>
-          ) : (
-            <section className="welcome">
-              <p className="eyebrow">ARTDESIGN / {props.mode.toUpperCase()}</p>
-              <h2>{props.packName}</h2>
-              {resume && (
-                <button
-                  type="button"
-                  className="primary"
-                  onClick={() => open(props.packId, resume.key)}
-                >
-                  Resume · {resume.name}
-                </button>
-              )}
-              <h3>Needs review</h3>
-              {drafts.length === 0 && <p className="muted">No drafts waiting.</p>}
-              {drafts.map(([pack, items]) => (
-                <button
-                  type="button"
-                  className="review-link"
-                  key={pack}
-                  onClick={() => open(pack, items[0]?.key ?? "", true)}
-                >
-                  <span className="draft-strip">
-                    {items
-                      .filter((item) => item.media?.type === "image")
-                      .slice(0, 3)
-                      .map((item) => (
-                        <MediaPreview key={item.key} media={item.media} brief />
-                      ))}
-                  </span>
-                  <span>
-                    Review {items.length} {pack} {items.length === 1 ? "draft" : "drafts"}
-                  </span>
-                  <small>
-                    {items
-                      .slice(0, 3)
-                      .map((item) => item.name)
-                      .join(" · ")}
-                  </small>
-                </button>
-              ))}
-              {standIns.length > 0 && (
-                <section aria-label="Needs art">
-                  <h3>Needs art · {standIns.length}</h3>
-                  <p className="muted">
-                    These are still one flat colour, so they are not finished.
-                  </p>
-                  <ul className="needs-art-list">
-                    {standIns.map((item) => (
-                      <li key={item.key}>
-                        <button
-                          type="button"
-                          onClick={() => open(item.media?.pack ?? props.packId, item.key)}
-                        >
-                          {item.name}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  setView("all");
-                  document.querySelector<HTMLButtonElement>(".view-all")?.focus();
-                }}
-              >
-                Browse all assets
-              </button>
-            </section>
-          )}
-        </main>
-
-        <section className="inspector-col" aria-label="Inspector">
-          {row ? (
-            <>
-              {tab?.pin?.pack === props.packId && tab.pin.row === row.key && !row.suppressed && (
-                <BriefReview
-                  key={JSON.stringify([tab.session, props.packId, row.key])}
-                  target={tab.pin}
-                  session={tab.session}
-                  busy={busy}
-                  dirty={dirty}
-                  readOnly={row.readOnly}
-                  afterWrite={afterWrite}
-                />
-              )}
-              <FocusEditor
-                // Not `tags` or the art direction: no editor shows them, and an import or the Studio
-                // drawer writes them while this one is open with unsaved edits and search results.
-                key={`${fresh.editor}:${row.key}:${JSON.stringify(row.editValue ?? row.value)}:${JSON.stringify({ ...props.authoring, tags: undefined, artDirection: undefined })}`}
-                ctx={{
-                  row,
-                  rows: props.rows,
-                  mode: props.mode,
-                  packId: props.packId,
-                  baseId: props.baseId,
-                  busy,
-                  editable: !row.readOnly && row.editPath !== undefined,
-                  authoring: props.authoring,
-                  opened,
-                  settled,
-                  baseAuthoring: props.baseAuthoring,
-                  save: (next, touched) => saveEntry(row, next, touched),
-                  saveStored: (stored) => saveStored(row, stored),
-                  authoringOp,
-                  run,
-                  afterWrite,
-                  notify,
-                }}
-                onClose={() => select(null)}
-                onAction={(action) => storyAction(row, action)}
-                onBack={
-                  returnTo === null
-                    ? undefined
-                    : () => {
-                        select(returnTo);
-                      }
-                }
-                onOpenRow={row.section === "beats" ? (key) => openBound(row.key, key) : undefined}
+      {(home === "list" || surface === "list") && (
+        // Kept while a piece is open, so the list comes back as it was left.
+        <div className="list-layer" hidden={surface !== "list"} inert={studioOpen}>
+          <AllPieces
+            key={props.packId}
+            rows={props.rows}
+            mode={props.mode}
+            selected={selected ?? recent}
+            returnTo={returnTo}
+            onSelect={select}
+          >
+            {props.snapshot ? (
+              <Release
+                rows={props.rows}
+                snapshot={props.snapshot}
+                open={open}
+                recheck={() => router.refresh()}
               />
-              {!row.suppressed &&
-                row.kind === "atomic" &&
-                (row.detail === "image" || row.detail === "portrait") && (
-                  <Workbench
-                    expected={props.mode === "story" && !row.readOnly ? row.value : undefined}
-                    afterWrite={afterWrite}
-                    key={JSON.stringify([
-                      props.packId,
-                      row.key,
-                      tab?.session,
-                      row.readOnly,
-                      tab?.pin,
-                      (row.value as { prompt?: string }).prompt,
-                    ])}
-                    session={
-                      !row.readOnly && tab?.pin?.pack === props.packId && tab.pin.row === row.key
-                        ? tab.session
-                        : undefined
-                    }
+            ) : (
+              <p className="muted">Release check unavailable.</p>
+            )}
+          </AllPieces>
+        </div>
+      )}
+
+      {row && (
+        <div className="studio-shell" inert={studioOpen}>
+          <main className="stage-area" aria-label="Center Stage">
+            {row ? (
+              <>
+                <h2 className="mono">{row.id}</h2>
+                {row.name !== row.id && <p className="muted">{row.name}</p>}
+                {row.media && (
+                  <div className="stage-media">
+                    <MediaPreview key={`${row.media.pack}/${row.media.file}`} media={row.media} />
+                  </div>
+                )}
+                <p className="muted small">{factsOf(row)}</p>
+              </>
+            ) : null}
+          </main>
+
+          <section className="inspector-col" aria-label="Inspector">
+            {row ? (
+              <>
+                {tab?.pin?.pack === props.packId && tab.pin.row === row.key && !row.suppressed && (
+                  <BriefReview
+                    key={JSON.stringify([tab.session, props.packId, row.key])}
+                    target={tab.pin}
+                    session={tab.session}
+                    busy={busy}
                     dirty={dirty}
-                    brief={(row.value as { prompt?: string }).prompt ?? null}
-                    pack={props.packId}
-                    row={row.key}
+                    readOnly={row.readOnly}
+                    afterWrite={afterWrite}
                   />
                 )}
-              <RowStudio
-                key={`studio:${row.key}:${JSON.stringify(row.value)}`}
-                ctx={studio}
-                row={row}
-                editable={!row.readOnly && row.editPath !== undefined}
-                authoringOp={authoringOp}
-              />
-            </>
-          ) : props.snapshot ? (
-            <Release
-              rows={props.rows}
-              snapshot={props.snapshot}
-              open={open}
-              recheck={() => router.refresh()}
-            />
-          ) : (
-            <p className="muted">Release check unavailable.</p>
-          )}
-        </section>
-      </div>
+                <FocusEditor
+                  // Not `tags` or the art direction: no editor shows them, and an import or the Studio
+                  // drawer writes them while this one is open with unsaved edits and search results.
+                  key={`${fresh.editor}:${row.key}:${JSON.stringify(row.editValue ?? row.value)}:${JSON.stringify({ ...props.authoring, tags: undefined, artDirection: undefined })}`}
+                  ctx={{
+                    row,
+                    rows: props.rows,
+                    mode: props.mode,
+                    packId: props.packId,
+                    baseId: props.baseId,
+                    busy,
+                    editable: !row.readOnly && row.editPath !== undefined,
+                    authoring: props.authoring,
+                    opened,
+                    settled,
+                    baseAuthoring: props.baseAuthoring,
+                    save: (next, touched) => saveEntry(row, next, touched),
+                    saveStored: (stored) => saveStored(row, stored),
+                    authoringOp,
+                    run,
+                    afterWrite,
+                    notify,
+                  }}
+                  onClose={() => select(null)}
+                  onAction={(action) => storyAction(row, action)}
+                  onBack={
+                    returnTo === null
+                      ? undefined
+                      : () => {
+                          select(returnTo);
+                        }
+                  }
+                  onOpenRow={row.section === "beats" ? (key) => openBound(row.key, key) : undefined}
+                />
+                {!row.suppressed &&
+                  row.kind === "atomic" &&
+                  (row.detail === "image" || row.detail === "portrait") && (
+                    <Workbench
+                      expected={props.mode === "story" && !row.readOnly ? row.value : undefined}
+                      afterWrite={afterWrite}
+                      key={JSON.stringify([
+                        props.packId,
+                        row.key,
+                        tab?.session,
+                        row.readOnly,
+                        tab?.pin,
+                        (row.value as { prompt?: string }).prompt,
+                      ])}
+                      session={
+                        !row.readOnly && tab?.pin?.pack === props.packId && tab.pin.row === row.key
+                          ? tab.session
+                          : undefined
+                      }
+                      dirty={dirty}
+                      brief={(row.value as { prompt?: string }).prompt ?? null}
+                      pack={props.packId}
+                      row={row.key}
+                    />
+                  )}
+                <RowStudio
+                  key={`studio:${row.key}:${JSON.stringify(row.value)}`}
+                  ctx={studio}
+                  row={row}
+                  editable={!row.readOnly && row.editPath !== undefined}
+                  authoringOp={authoringOp}
+                />
+              </>
+            ) : null}
+          </section>
+        </div>
+      )}
 
       {review && (
         <Review
@@ -954,6 +750,34 @@ export function Foundry(props: Props) {
         />
       </StudioDrawer>
     </div>
+  );
+}
+
+/** The wall's one menu. It closes on a choice, on Escape and on a click elsewhere. */
+function Menu({ children }: { children: React.ReactNode }) {
+  const menu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = (event: Event) => {
+      const el = menu.current;
+      if (!el?.open) return;
+      if (event instanceof KeyboardEvent) {
+        if (event.key !== "Escape") return;
+        el.querySelector("summary")?.focus();
+      } else if (el.contains(event.target as Node)) return;
+      el.open = false;
+    };
+    document.addEventListener("keydown", close);
+    document.addEventListener("pointerdown", close);
+    return () => {
+      document.removeEventListener("keydown", close);
+      document.removeEventListener("pointerdown", close);
+    };
+  }, []);
+  return (
+    <details className="menu" ref={menu}>
+      <summary>More</summary>
+      <div>{children}</div>
+    </details>
   );
 }
 
@@ -1020,106 +844,4 @@ function newerText(stored: unknown, fields: readonly string[]): string {
       return `${name}:\n${found.map((key) => `  ${key}: ${show(inner[key])}`).join("\n")}`;
     })
     .join("\n\n");
-}
-
-/** A row's facts in one line: its kind, who and which mood, how many variants, where it is from. */
-const factsOf = (row: Row): string =>
-  [
-    row.kind,
-    row.detail,
-    row.character,
-    row.mood,
-    `${row.variants} ${row.variants === 1 ? "variant" : "variants"}`,
-    row.origin,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
-/** The sidebar's compact item list: thumbnail, id with its facts, status. */
-function ItemTable(props: {
-  label: string;
-  groups: RowGroup[];
-  grouped: boolean;
-  mode: Mode;
-  selected: string | null;
-  onSelect: (key: string) => void;
-}) {
-  return (
-    <table className="list" aria-label={props.label}>
-      {/* The fixed layout reads these: a group header row spans all three and sets no width. */}
-      <colgroup>
-        <col className="preview" />
-        <col />
-        <col className="marks" />
-      </colgroup>
-      {props.groups.map((group) => (
-        <tbody key={group.label}>
-          {props.grouped && (
-            <tr className="group">
-              <th colSpan={3}>
-                {group.label} <span className="muted">({group.rows.length})</span>
-              </th>
-            </tr>
-          )}
-          {group.rows.map((item) => (
-            <tr
-              key={item.key}
-              className={`${item.key === props.selected ? "selected" : ""} ${item.readOnly ? "ro" : ""} ${item.suppressed ? "suppressed" : ""}`}
-              onClick={() => props.onSelect(item.key)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") props.onSelect(item.key);
-              }}
-              tabIndex={0}
-            >
-              <td className="preview">
-                {item.media?.type === "audio" ? (
-                  <span className="muted" title="audio">
-                    ♪
-                  </span>
-                ) : (
-                  <MediaPreview
-                    key={item.media ? `${item.media.pack}/${item.media.file}` : "none"}
-                    media={item.media}
-                    brief
-                  />
-                )}
-              </td>
-              <td className="item" title={factsOf(item)}>
-                <span className="mono">{item.id}</span>
-                {item.name !== item.id && <div className="muted small">{item.name}</div>}
-                <div className="muted small">
-                  {factsOf(item)}
-                  {item.readOnly && props.mode === "story" && " · read-only"}
-                </div>
-              </td>
-              <td className="marks">
-                <StatusBadges row={item} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      ))}
-    </table>
-  );
-}
-
-function Select(props: {
-  label: string;
-  value: string;
-  options: readonly string[];
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label className="field">
-      <span>{props.label}</span>
-      <select value={props.value} onChange={(event) => props.onChange(event.target.value)}>
-        <option value={ALL}>all</option>
-        {props.options.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
 }
