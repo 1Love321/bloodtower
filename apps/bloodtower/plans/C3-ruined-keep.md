@@ -7,7 +7,7 @@
 
 ## Who does what
 
-As in C2: Gamewright writes this plan and each feature folder `plans/briefs/C3/##-<feature>/` with `plan.md`, `eval.md` (evals first, per `docs/sdlc.md`), `screen-spec.md` where a screen changes, and `approval.md`. Illusionist draws each screen feature's `mockup.html` from its screen spec before Bob approves. Bob approves each feature's evals and mockup in chat. Wright's developers build; the verifier runs each `eval.md`.
+As in C2: Gamewright writes this plan and each feature folder `plans/briefs/C3/##-<feature>/` with `plan.md`, `eval.md` (evals first, per `docs/sdlc.md`), `screen-spec.md` where a screen changes, and `approval.md`. Illusionist draws each screen feature's `mockup.html` from its screen spec before Bob approves. Bob approves each feature's evals and mockup in chat. Wright's developers build; the named tests in each `eval.md` prove its evals.
 
 ## What C3 adds to the app
 

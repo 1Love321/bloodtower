@@ -33,7 +33,7 @@ At most four developers run at once.
 2. **Build.** `developer` subagent in a fresh worktree (asset-studio: `../asset-studio-work/<branch>`; bloodtower: `pnpm wt <branch>`). It builds to the brief's `Done when`, runs `pnpm install --frozen-lockfile` and `pnpm check`, pushes and opens the PR with the AC evidence. It never merges or publishes.
 3. **Review.**
    - asset-studio (its AGENTS.md: two reviews on different models): round 1 is Review A, an Opus adversarial attack (bugs, races, store integrity, the brief's survival invariants), and Review B, a Sonnet review against the brief's ACs and requirement ids. Rounds 2 and 3 are Sonnet fix-checks of earlier findings only.
-   - bloodtower (`docs/sdlc.md` §4): `verifier` once, then `adversary-bugs` (Opus) in round 1, plus `adversary-prd` when the step claims PRD ids; Sonnet fix-checks in rounds 2 and 3.
+   - bloodtower (`docs/sdlc.md` §4): named tests in `eval.md` prove the evals, and independent sessions post the reviews the [review matrix](../../../AGENTS.md#rules) requires; rounds 2 and 3 are fix-checks.
    - Findings go back to the same developer (SendMessage), never to a new one.
 4. **Merge.** Bob squash-merges one PR at a time once CI is green and every review the [review matrix](../../../AGENTS.md#rules) requires is APPROVE on the same head, each headed with its [review line](../../../AGENTS.md#who-does-what). After round 3 with findings left: label `needs-owner` (`needs-bob` outside a `Plan:` milestone) and stop that step; the rest of the wave goes on. Docs-only PRs merge on green.
 5. **Record.** The step's Result line in P2 or A1 and the Status table below, in the step's own PR where it can be, otherwise a docs PR at the end of the wave.
