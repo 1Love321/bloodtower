@@ -1,0 +1,54 @@
+{
+  "schemaVersion": "gamefoundry.sample.v1",
+  "sessionId": "concept-000000000001",
+  "exportedAt": "2026-12-23T12:08:23.387830Z",
+  "initialPrompt": "a tower on a hill",
+  "turnCount": 1,
+  "brief": {
+    "subject": "a tower on a hill",
+    "traits": ["a tower on a hill"],
+    "mood": ["dark"],
+    "palette": ["obsidian"],
+    "audioFeel": ["wind"],
+    "styleNotes": [],
+    "negativeNotes": []
+  },
+  "prompts": {
+    "imagePrompt": "A tower on a hill, dark mood.",
+    "negativePrompt": "blurry, watermark, text overlay, cluttered background",
+    "audioPrompt": "Wind around a tower.",
+    "styleNotes": ["distinct silhouette", "readable focal accents"]
+  },
+  "references": [],
+  "referencesByModality": {
+    "images": [],
+    "sfx": [],
+    "audio": [],
+    "other": []
+  },
+  "localReferences": [
+    {
+      "id": 1,
+      "collection": "study-a",
+      "path": "study-a/items/item-1.md",
+      "title": "Item 1",
+      "modality": "document",
+      "mediaType": "text/markdown; charset=utf-8",
+      "ext": ".md",
+      "sizeBytes": 19054,
+      "pageCount": 0,
+      "tags": ["study-a", "tower"],
+      "summary": "A short summary.",
+      "streamUrl": "/api/references/files/study-a/items/item-1.md",
+      "matchedSection": "Section",
+      "snippet": "A short snippet.",
+      "score": -14.9907
+    }
+  ],
+  "cacheReports": [],
+  "attributions": [],
+  "creditsText": "",
+  "allCreditsText": "",
+  "modelUsed": false,
+  "fallbackReason": "model 'llama3.2' not found"
+}

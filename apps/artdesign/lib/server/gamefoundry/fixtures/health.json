@@ -1,0 +1,35 @@
+{
+  "ok": true,
+  "status": "degraded",
+  "service": "gamefoundry",
+  "version": "0.2.0",
+  "gameart": {
+    "ready": true,
+    "dbPath": "/data/oga.db",
+    "assetsCount": 33914,
+    "mediaCache": {
+      "ready": false,
+      "cacheDir": "/data/hf_cache",
+      "fileCount": 232,
+      "cachedMediaFiles": 0,
+      "cacheBytes": 10603216,
+      "layout": "hf_cache/assets/{assetId}/{fileName}",
+      "remotePreviewFallback": true,
+      "reason": "No local catalog media files are cached; search metadata, attribution, and remote previewUrls remain available"
+    }
+  },
+  "references": {
+    "ready": true,
+    "dbPath": "/data/references.db",
+    "referencesDir": "/data/references",
+    "itemsCount": 278,
+    "chunksCount": 592,
+    "collectionsCount": 3,
+    "stale": false
+  },
+  "modelHost": {
+    "available": true,
+    "url": "http://models.example/v1",
+    "models": []
+  }
+}

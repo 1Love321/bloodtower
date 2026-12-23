@@ -1,0 +1,70 @@
+{
+  "query": "tower",
+  "total": 268,
+  "limit": 3,
+  "offset": 0,
+  "hasMore": true,
+  "byModality": {
+    "audio": 4,
+    "document": 18,
+    "image": 219,
+    "sfx": 20,
+    "table": 7
+  },
+  "byCollection": {
+    "study-a": 268
+  },
+  "items": [
+    {
+      "id": 1,
+      "collection": "study-a",
+      "path": "study-a/items/item-1.mp3",
+      "title": "Item 1",
+      "modality": "audio",
+      "mediaType": "audio/mpeg",
+      "ext": ".mp3",
+      "sizeBytes": 2456372,
+      "pageCount": 0,
+      "tags": ["study-a", "tower"],
+      "summary": "A short summary.",
+      "streamUrl": "/api/references/files/study-a/items/item-1.mp3",
+      "matchedSection": "Section",
+      "snippet": "A short snippet.",
+      "score": -0.0
+    },
+    {
+      "id": 2,
+      "collection": "study-a",
+      "path": "study-a/items/item-2.mp3",
+      "title": "Item 2",
+      "modality": "audio",
+      "mediaType": "audio/mpeg",
+      "ext": ".mp3",
+      "sizeBytes": 339572,
+      "pageCount": 0,
+      "tags": ["study-a", "tower"],
+      "summary": "A short summary.",
+      "streamUrl": "/api/references/files/study-a/items/item-2.mp3",
+      "matchedSection": "Section",
+      "snippet": "A short snippet.",
+      "score": -0.0
+    },
+    {
+      "id": 3,
+      "collection": "study-a",
+      "path": "study-a/items/item-3.mp3",
+      "title": "Item 3",
+      "modality": "audio",
+      "mediaType": "audio/mpeg",
+      "ext": ".mp3",
+      "sizeBytes": 1729936,
+      "pageCount": 0,
+      "tags": ["study-a", "tower"],
+      "summary": "A short summary.",
+      "streamUrl": "/api/references/files/study-a/items/item-3.mp3",
+      "matchedSection": "Section",
+      "snippet": "A short snippet.",
+      "score": -0.0
+    }
+  ]
+}
