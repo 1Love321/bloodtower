@@ -11,7 +11,7 @@ import { type AuthoringOp, own } from "../../lib/authoring.ts";
 import type { AutoCompile } from "../../lib/compile-report.ts";
 import { storedValueFor } from "../../lib/edit-target.ts";
 import type { Row } from "../../lib/rows.ts";
-import { asNotice, call, type Notice } from "../api.ts";
+import { asNotice, call, type Notice, saveOp, saveRow } from "../api.ts";
 import { GameArtButton } from "./GameArtModal.tsx";
 import { type EditorContext, TakeStrip } from "./parts.tsx";
 
@@ -240,6 +240,8 @@ export type Write =
       row: Row;
       value: unknown;
       touched?: readonly string[] | undefined;
+      /** What this edit started from, when an earlier write of the same save already moved it on. */
+      opened?: unknown;
       done?: (() => void) | undefined;
     }
   | {
@@ -255,15 +257,17 @@ type Written = { compile?: AutoCompile | undefined };
 /** Send one write to its route. Throws a Notice. */
 export async function send(ctx: EditorContext, write: Write): Promise<Written> {
   if (write.kind === "authoring") {
-    return call<Written>("/api/authoring", "POST", { pack: ctx.packId, ...write.op });
+    return saveOp(ctx.packId, write.op, ctx.opened);
   }
   let value: unknown;
+  let from: unknown;
   try {
     value = storedValueFor(write.row, write.value, write.touched);
+    if (write.opened !== undefined) from = storedValueFor(write.row, write.opened);
   } catch (error) {
     throw { code: "GF_READONLY", message: String(error) } satisfies Notice;
   }
-  return call<Written>("/api/entry", "PUT", { pack: ctx.packId, row: write.row.key, value });
+  return saveRow(ctx.packId, write.row, value, ctx.opened, from);
 }
 
 /** What a compile on save says went wrong, or nothing. */
@@ -290,7 +294,7 @@ export async function saveAll(ctx: EditorContext, writes: readonly Write[]): Pro
       if (ok) first.done?.();
       return ok;
     }
-    if (first.row.key === ctx.row.key) {
+    if (first.row.key === ctx.row.key && first.opened === undefined) {
       const ok = await (first.touched === undefined
         ? ctx.save(first.value)
         : ctx.save(first.value, first.touched));
@@ -309,7 +313,7 @@ export async function saveAll(ctx: EditorContext, writes: readonly Write[]): Pro
         const earlier = compileProblem(compile);
         throw earlier === undefined
           ? found
-          : { code: found.code, message: `${found.message} (compile on save also: ${earlier})` };
+          : { ...found, message: `${found.message} (compile on save also: ${earlier})` };
       }
       if (write.kind === "authoring" && write.once) write.done?.();
       else if (write.done) written.push(write.done);

@@ -12,6 +12,9 @@ import {
   getBeat,
   type Pool,
 } from "@dark-tower/pack-core";
+import { editableEntry } from "./edit-target.ts";
+import { isObject } from "./objects.ts";
+import type { Row } from "./rows.ts";
 
 export const AUTHORING_FILE = "gamefoundry.json";
 
@@ -85,6 +88,48 @@ export type AuthoringOp =
   | { op: "binding.delete"; id: string }
   | { op: "art"; text: string };
 
+/**
+ * The stored value an op replaces, and what it becomes. The editor sends the one it opened with, so a
+ * newer one is not erased. Undefined for an op that states a change instead of a value.
+ */
+export function opTarget(
+  op: AuthoringOp,
+  rows: readonly Row[],
+  authoring: Pick<Authoring, "anchors" | "artDirection" | "bindings">,
+): { what: string; value: unknown; next: unknown } | undefined {
+  switch (op.op) {
+    case "prompt": {
+      const row = rows.find((item) => item.key === op.row);
+      if (row === undefined) return undefined;
+      const entry = editableEntry(row);
+      const prompt = isObject(entry) && typeof entry.prompt === "string" ? entry.prompt : "";
+      return { what: `The brief of ${row.id}`, value: prompt, next: op.prompt };
+    }
+    case "anchor": {
+      const id = op.row.replace(/^assets:/, "");
+      return {
+        what: `The mouth anchor of ${id}`,
+        value: own(authoring.anchors, id) ?? null,
+        next: { x: op.x, y: op.y },
+      };
+    }
+    case "art":
+      return {
+        what: "The art direction",
+        value: authoring.artDirection ?? "",
+        next: op.text.trim(),
+      };
+    case "binding.put":
+      return {
+        what: `The binding ${op.binding.id}`,
+        value: authoring.bindings.find((item) => item.id === op.binding.id) ?? null,
+        next: op.binding,
+      };
+    default:
+      return undefined;
+  }
+}
+
 export const emptyAuthoring = (): Authoring => ({
   version: 1,
   anchors: {},
@@ -94,9 +139,6 @@ export const emptyAuthoring = (): Authoring => ({
 });
 
 const ID = /^[a-z0-9][a-z0-9._-]*$/;
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const unit = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;

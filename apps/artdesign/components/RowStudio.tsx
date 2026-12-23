@@ -11,6 +11,7 @@ import type { AutoCompile } from "../lib/compile-report.ts";
 import type { Row } from "../lib/rows.ts";
 import { packMediaUrl } from "../lib/stage.ts";
 import { call } from "./api.ts";
+import { StatusBadges } from "./Review.tsx";
 import { addDraft, aiReady, askAi, type StudioContext } from "./studio-context.ts";
 
 const MEDIA = new Set(["image", "portrait", "mouth_set", "voice", "sfx", "ambient", "music"]);
@@ -384,7 +385,7 @@ export function RowStudio(props: {
       {atomicMedia && (
         <>
           <p className="small">
-            Status: <span className={`badge status-${row.status}`}>{row.status}</span>
+            Status: <StatusBadges row={row} />
             {typeof asset.redo === "string" && (
               <span className="muted"> · redo note: {asset.redo}</span>
             )}

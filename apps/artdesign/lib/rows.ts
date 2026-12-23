@@ -40,6 +40,8 @@ export type Row = {
   variants: number;
   origin: Origin;
   status: Status;
+  /** The picture is one flat colour, or this shows one that is: it still needs art. */
+  standIn?: boolean | undefined;
   /** A story `suppress` override switches the base entry off. */
   suppressed?: boolean | undefined;
   media?: Media | undefined;
