@@ -4,6 +4,7 @@ import { ensureClock, markQuestWon } from "../../engine/loops/day/clock.ts";
 import { eventState } from "../../engine/loops/event/index.ts";
 import type { GroupTurnLocal } from "../../engine/loops/group-turn/loop.ts";
 import { type ShellStory, TEST_STORY } from "../../engine/loops/session/pack.ts";
+import { SKULL_CUE } from "../../engine/views/day.ts";
 import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import type { AutosaveRow, StoredCheckpoint, StoredHostEvent } from "../events/store.ts";
 import type { CoreSession } from "./session.ts";
@@ -240,6 +241,17 @@ describe("a skull at another time (#1188, DEC-1005)", () => {
     const reserve = clock.supply;
     await t.dropSkull(session);
     expect(clockOf(session)).toMatchObject({ supply: reserve, night: { battle: 0, taken: 0 } });
+  });
+});
+
+describe("the TV's words (#1188)", () => {
+  it("say it for one skull and them for more", () => {
+    expect(SKULL_CUE.ready(1, 1)).toBe(
+      "The Tower is ready for one more skull. Drop it to end the day.",
+    );
+    expect(SKULL_CUE.ready(2, 1)).toBe(
+      "The Tower is ready for 2 more skulls. Drop them to end the day.",
+    );
   });
 });
 

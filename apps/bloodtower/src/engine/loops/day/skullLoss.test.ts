@@ -441,10 +441,21 @@ describe("DEC-1003 skulls nobody reports", () => {
     const clock = ensureClock(h.play);
     expect(clock.supply).toBe(1);
     expect(clock.nightDrops).toEqual([]);
+    // It goes in through the Tower, so the next one sensed is this one, not tonight's (DEC-1011).
+    expect(clock.night.battle).toBe(1);
     // The app was not told where it landed, so every standing count is unknown, not the old one.
     expect(knownSkulls(clock, space)).toBeNull();
     expect(ports.dropSkull?.("magic")).toEqual({ spaceId: null, lost: true });
     expect(clock.outcome).toEqual({ lost: true, reason: "skulls" });
+  });
+
+  it("a Humanoid's skull goes on a building by hand, so the Tower is not to sense it", () => {
+    const h = boot("dec1011-humanoid", true);
+    fixture(h, 5);
+    playPorts(h.play, h.shell.seed).dropSkull?.("humanoid");
+    const clock = ensureClock(h.play);
+    expect(clock.supply).toBe(4);
+    expect(clock.night.battle).toBe(0);
   });
 
   it("a drop without the Tower names a standing building with some counts missing", () => {

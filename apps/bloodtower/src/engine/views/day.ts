@@ -31,7 +31,7 @@ export const NIGHT_COPY = {
 export const SKULL_CUE = {
   ready: (left: number, taken: number) =>
     taken > 0
-      ? `The Tower is ready for ${left === 1 ? "one more skull" : `${left} more skulls`}. Drop it to end the day.`
+      ? `The Tower is ready for ${left === 1 ? "one more skull. Drop it" : `${left} more skulls. Drop them`} to end the day.`
       : left === 1
         ? "The Tower is ready for a skull. Drop it to end the day."
         : `The Tower is ready for ${left} skulls. Drop them to end the day.`,
