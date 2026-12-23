@@ -50,17 +50,6 @@
   }
 }
 
-/* Stand-ins for terrain with no painting of its own: another country in another light. */
-.bt-scene-painting[data-grade="desert"] img {
-  filter: sepia(0.7) saturate(1.7) hue-rotate(-12deg) brightness(1.12) contrast(0.95);
-}
-
-.bt-scene-painting[data-grade="lake"] img {
-  scale: 1.7;
-  transform-origin: 0% 78%;
-  filter: sepia(0.35) hue-rotate(150deg) saturate(0.75) brightness(0.95);
-}
-
 .bt-scene-painting[data-grade="fallen"] img {
   filter: saturate(0.25) brightness(0.5) contrast(1.15);
 }

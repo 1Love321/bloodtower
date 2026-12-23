@@ -15,21 +15,17 @@ export const terrainOf = (spaceId: string): string | null => TERRAIN_OF.get(spac
 
 type Painting = { file: string; grade?: string };
 
-/**
- * The painting each terrain is shown with. The packs have no terrain paintings of their own yet:
- * these are the story's paintings of the same country. Desert and lake have none that fits, so
- * they are another painting in a different light until their own are made.
- */
+/** The painting of each terrain, from the base pack (#1193). */
 const TERRAIN_PAINTINGS: Record<string, Painting> = {
-  forest: { file: "painting.ch1-the-roads.webp" },
-  hills: { file: "painting.quest-shrine.webp" },
-  grasslands: { file: "painting.ch3-the-tower.webp" },
-  mountains: { file: "/landing/hero.webp" },
-  desert: { file: "painting.ch3-the-tower.webp", grade: "desert" },
-  lake: { file: "/landing/hero.webp", grade: "lake" },
+  forest: { file: "painting.terrain-forest.webp" },
+  hills: { file: "painting.terrain-hills.webp" },
+  grasslands: { file: "painting.terrain-grasslands.webp" },
+  mountains: { file: "painting.terrain-mountains.webp" },
+  desert: { file: "painting.terrain-desert.webp" },
+  lake: { file: "painting.terrain-lake.webp" },
 };
 
-const OPEN_ROAD: Painting = { file: "painting.ch1-the-roads.webp" };
+const OPEN_ROAD: Painting = { file: "painting.terrain-grasslands.webp" };
 
 /**
  * #1192: the story's own painting of a place, while its quest waits there. Only where the quest is
