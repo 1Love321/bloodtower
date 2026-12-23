@@ -150,6 +150,8 @@ const realGame = async (
       graceMs: 10,
       waitTimer: movesAtOnce(clock.set),
     });
+    tower.onSnapshotChange(() => session.syncTowerSnapshot());
+    tower.onSkulls((skulls) => session.skullsSensed(skulls));
     await session.whenIdle();
     const joined = session.join({ joinCode: "000000", formFactor: "ipad" });
     await session.whenIdle();
@@ -248,10 +250,17 @@ const pressable = (game: Game) =>
       (a) => a.open && !a.promptId.startsWith("menu-") && a.actionId !== "quit-story",
     );
 
+const dropSkull = async (game: Game) => {
+  game.tower.dropSkull();
+  await game.session.whenIdle();
+};
+
 const playUntilOutcome = async (game: Game) => {
   for (let guard = 0; guard < 200 && !outcomeOf(game); guard += 1) {
+    // Both stay up while a counted skull is fresh (#1188), and neither moves the day on.
+    const open = pressable(game).filter((a) => !/^skull-(undo|fell)--/.test(a.promptId));
     const pick = ["continue", "record", "done", "leave", "end-turn"]
-      .map((id) => pressable(game).find((a) => a.actionId === id))
+      .map((id) => open.find((a) => a.actionId === id))
       .find((found) => found !== undefined);
     if (pick) {
       await game.act(pick.promptId, pick.actionId);
@@ -326,8 +335,7 @@ describe("C3/16 outcome scene (win or loss)", () => {
       if (!row) throw new Error(`Nothing starts with ${start}.`);
       await game.act(row.promptId, row.actionId);
     };
-    await press("end-turn--");
-    await press("skull-drop-day-1");
+    await dropSkull(game);
     expect(outcomeOf(game)).toBeNull();
     // A building that has fallen is not on the list, so the press is a fourth one.
     expect(pressable(game).some((a) => a.promptId.endsWith(east[0]?.id ?? ""))).toBe(false);
@@ -338,6 +346,25 @@ describe("C3/16 outcome scene (win or loss)", () => {
       sceneId: "loss-buildings",
     });
     expect(pressable(game)).toEqual([]);
+  });
+
+  it("#1188: the last skull in the reserve ends the game as it goes in, even inside a building", async () => {
+    for (const inside of [false, true]) {
+      const game = await realGame(`${SEED}~test-supply:1~test-at:N-dayside`, { tower: true });
+      if (inside) {
+        const enter = pressable(game).find((a) => a.actionId === "enter");
+        await game.act(enter?.promptId ?? "", "enter");
+        expect(game.session.state().loops.stack.at(-1)?.loopId).toBe("encounter");
+      }
+      await dropSkull(game);
+      expect(outcomeOf(game)).toMatchObject({ outcome: "lost", reason: "skulls" });
+      expect(pressable(game)).toEqual([]);
+      // The game is over: a skull that falls in now changes nothing and is not logged.
+      const gameId = game.session.currentGameId() ?? "";
+      const rows = game.store.listEvents(gameId).length;
+      await dropSkull(game);
+      expect(game.store.listEvents(gameId)).toHaveLength(rows);
+    }
   });
 
   it("EV-02: third corruption in a scene reaches loss-corruption at once, before day end", async () => {
@@ -686,13 +713,7 @@ describe("C3/16 outcome scene (win or loss)", () => {
         tower: true,
         hints: "on",
       });
-      await skullsGame.act("end-turn--hero-a", "end-turn");
-      expect(skullsGame.session.state().hint).toBe("hint.first-skull-drop");
-      await endActiveHint(skullsGame);
-      expect(skullsGame.session.state().hint).toBeNull();
-      const dropPrompt = pressable(skullsGame).find((a) => a.actionId === "continue");
-      if (!dropPrompt) throw new Error("Expected skull drop continue action.");
-      await skullsGame.act(dropPrompt.promptId, dropPrompt.actionId);
+      await dropSkull(skullsGame);
 
       expect(skullsGame.session.state().hint).toBeNull();
       expect(skullsGame.session.state().hintHold).toBeNull();

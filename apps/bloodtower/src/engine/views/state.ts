@@ -7,6 +7,7 @@ import type {
   PieceCheckView,
   SharedHelp,
   SkullCountView,
+  SkullCueView,
   TombScene,
   TowerScene,
 } from "../../protocols/v2/views.ts";
@@ -312,6 +313,8 @@ export type TableBand = {
   chapterBeat?: ChapterBeatView | null;
   /** The board's line while a broken seal's freed skulls wait to be placed (C4/13). */
   skullsNote?: string | null;
+  /** What the TV says about the Tower while a turn runs (#1188). */
+  skullCue?: SkullCueView | null;
   /** The buildings the table said fell while the freed skulls were placed. */
   skullsFell?: string[];
   /** The iPad's "A building fell" list, kingdom then building, while it can be told (DEC-1003). */

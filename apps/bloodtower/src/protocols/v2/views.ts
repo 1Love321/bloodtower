@@ -236,6 +236,13 @@ const heroCorruptionSchema = z.strictObject({
   count: z.number().int().min(0).max(99),
 });
 
+/** What the Tower waits for, or has, while a turn runs (#1188, DEC-1004 to DEC-1006). */
+const skullCueSchema = z.strictObject({
+  state: z.enum(["ready", "has", "quiet", "extra"]),
+  text: z.string().min(1).max(160),
+});
+export type SkullCueView = z.infer<typeof skullCueSchema>;
+
 /**
  * The day on the board (C3 feature 11). Every field is optional so older views stay valid.
  * `phase` says which panel the board paints; unknown numbers are null, never zero.
@@ -1072,6 +1079,7 @@ const tableBandSchema = z.strictObject({
   rolls: z.array(dayRollSchema).max(8).optional(),
   effects: z.array(z.string().min(1).max(120)).max(16).optional(),
   skull: daySkullSchema.nullable().optional(),
+  skullCue: skullCueSchema.nullable().optional(),
   corruptions: z.array(heroCorruptionSchema).max(16).optional(),
   groupsCard: groupsCardSchema.nullable().optional(),
   virtue: virtuePanelSchema.nullable().optional(),

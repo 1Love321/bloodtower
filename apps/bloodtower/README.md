@@ -10,6 +10,8 @@
 
 The Mac runs this host. The Story board is display-only at `/board`. Hero devices use `/join` and `/device`. Those pages open `/ws` on this host. The tower is `@dark-tower/tower` (mock in CI and e2e). Nothing connects, calibrates, or reconnects until a joined device wins that press, and no light or drum is sent automatically.
 
+With the mock Tower (`MOCK=1`), drop a skull into it with `curl -X POST http://localhost:<port>/mock/skull`.
+
 ## Where things are
 
 | Path | What |

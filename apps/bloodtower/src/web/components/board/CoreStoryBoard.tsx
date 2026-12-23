@@ -28,6 +28,7 @@ import { OutcomeVote } from "./OutcomeVote.tsx";
 import { QuestScene } from "./QuestScene";
 import { SealBreak } from "./SealBreak";
 import { SharedHelp } from "./SharedHelp.tsx";
+import { SkullCue } from "./SkullCue.tsx";
 import { StartupBoard } from "./StartupBoard";
 import { TombBoard } from "./TombBoard";
 import { TowerBoard } from "./TowerBoard.tsx";
@@ -363,6 +364,10 @@ export function CoreStoryBoard({
         ) : null}
         {/* @bt-visual-ignore: the threat bar is part of the "move" look, with the band */}
         {showMove && table && !ending ? <ThreatBar table={table} /> : null}
+        {/* @bt-visual-ignore: the Tower's line stands over whatever the turn shows (#1188) */}
+        {table?.skullCue && !ending && !beat && !paused && !holding ? (
+          <SkullCue cue={table.skullCue} />
+        ) : null}
         {lastChoice && !holding ? <OutcomeVote choice={lastChoice} /> : null}
         {outcome && !holding ? (
           <OutcomeScene outcome={outcome} volume={voiceVolume} onLineEnd={onNarrationEnd} />

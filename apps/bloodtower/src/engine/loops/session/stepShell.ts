@@ -127,6 +127,7 @@ import {
   takePendingTowerCommands,
 } from "./shellRef.ts";
 import { applySkullCount, stopNeedsCounts } from "./skullCount.ts";
+import { ensureSkullOffers, pressSkulls, senseSkulls, settleLooseSkulls } from "./skullDrops.ts";
 import { answerVolume, applyVolumeResult, pressVolume, VOLUME_TEST_SOUND } from "./sound.ts";
 import { type HintHold, initialShellState, type ShellState } from "./state.ts";
 import { configureStoryPlay, startTuningFor, storyAsStarted } from "./storyPlay.ts";
@@ -271,7 +272,10 @@ const resumeLoopsOrPauseOffers = (
     });
   }
   if (next.pause) ensurePauseOffers(next);
-  else ensurePlayMenuOffers(next);
+  else {
+    ensurePlayMenuOffers(next);
+    if (next.screen === "play") ensureSkullOffers(next);
+  }
 };
 
 /** An Enter press is a building only when its space has one; a wild quest marker is not (DEC-951). */
@@ -592,6 +596,16 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
     return withEffects({ ...next, eventSeq: eventSeq + 1 }, effects);
   }
 
+  if (e.kind === "skull-sensed") {
+    const next: ShellState = { ...state, eventSeq: eventSeq + 1 };
+    rebindShell(next);
+    senseSkulls(next, e.count);
+    resumeLoopsOrPauseOffers(next, eventSeq, effects);
+    clearShellState();
+    effects.push({ kind: "view-refresh", v: 1 });
+    return withEffects(next, effects);
+  }
+
   if (e.kind === "hint-end") {
     const next = endHint(state, e.hintId);
     if (next === state) return withEffects(state, effects);
@@ -624,6 +638,7 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
 
   if (e.kind === "piece-check-start") {
     const next: ShellState = { ...state, eventSeq: eventSeq + 1 };
+    settleLooseSkulls(next);
     if (!next.pieceCheck) {
       const check = buildPieceCheck(next, e.towerInPlay, e.trapped);
       if (check) {
@@ -743,7 +758,8 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
     const local = dayFrame?.local as DayLocal | undefined;
     const waiting =
       local?.phase === "effects" ||
-      ((local?.phase === "roll" || local?.phase === "event") && !local.waitDone);
+      ((local?.phase === "roll" || local?.phase === "event" || local?.phase === "skull-put") &&
+        !local.waitDone);
     const dayWaits = Boolean(dayFrame && local && waiting && local.wait?.id === e.waitId);
     if (!dayWaits) {
       // A building result's wait (C3/13), a chapter beat's (C3/15), or an outcome beat's (C3/16) ends the same way.
@@ -1113,6 +1129,8 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
         next.pauseSerial += 1;
         next.screen = "pause";
       }
+    } else if (e.actionId === "record" && pressSkulls(next, e.promptId)) {
+      // The clock took it. The loops go on from there, as after a skull the Tower sensed.
     } else if (top?.loopId === "game") {
       const before = top.local as GameLocal;
       const beforeOpening = next.openingIndex;

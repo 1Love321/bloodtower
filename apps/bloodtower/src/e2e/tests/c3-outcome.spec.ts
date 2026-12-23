@@ -954,12 +954,9 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
     });
     try {
       const { pad, board, clock } = skullsTable;
-      await act(pad, "end-turn--hero-a", "end-turn");
-      // First skull-drop hint runs on the 4 s real timer; wait until skull-drop continue enables.
-      // The last skull is spent when the table drops it, so the loss follows with no other press.
-      const dropBtn = pad.locator('button[data-action-id="continue"]').first();
-      await expect(dropBtn).toBeEnabled({ timeout: 20_000 });
-      await dropBtn.click();
+      // The last skull is spent as it goes in, so the loss follows with no press and no hint.
+      await expect(pad.locator("[data-skull-cue]")).toBeVisible({ timeout: 20_000 });
+      skullsTable.host.tower.dropSkull();
 
       await outcomeStageIs(skullsTable, "scene");
       await expect(boardMain(board)).not.toHaveAttribute("data-hint-hold", "true");

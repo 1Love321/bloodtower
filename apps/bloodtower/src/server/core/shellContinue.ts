@@ -2,7 +2,7 @@ import { tryChapters } from "../../engine/loops/chapter/chapters.ts";
 import { isFallen, peekClock } from "../../engine/loops/day/clock.ts";
 import type { DayLocal } from "../../engine/loops/day/loop.ts";
 import { withRolledMoves } from "../../engine/loops/day/roll.ts";
-import { withRecordedLandings } from "../../engine/loops/day/skull.ts";
+import { withPressedDrops, withRecordedLandings } from "../../engine/loops/day/skull.ts";
 import { movesWaitFor } from "../../engine/loops/day/wait.ts";
 import { withStoredSkullEvents } from "../../engine/loops/event/state.ts";
 import { enterPromptId } from "../../engine/loops/group-turn/loop.ts";
@@ -14,6 +14,7 @@ import {
 import { goOnWithout } from "../../engine/loops/session/reconnect.ts";
 import type { ShellState } from "../../engine/loops/session/state.ts";
 import {
+  PRESSED_DROPS_VERSIONS,
   RECORDED_LANDINGS_VERSIONS,
   ROLLED_MOVES_VERSIONS,
   SHELL_ENGINE_VERSION,
@@ -73,15 +74,31 @@ const stillRecording = (state: ShellState): boolean => {
   );
 };
 
+/** A log from before #1188 can stop at the night's step: its presses are gone, and it has no wait. */
+const stillPressing = (state: ShellState): boolean => {
+  const day = state.loops.stack.find((frame) => frame.loopId === "day")?.local as
+    | DayLocal
+    | undefined;
+  if (day?.phase === "skull-put") return !day.wait;
+  const night = state.play ? peekClock(state.play)?.night : undefined;
+  return day?.phase === "skull-prompt" && night?.due === null;
+};
+
 /** Steps one logged event the way the engine that wrote it did: older ones had other rules. */
 export const stepLoggedEvent = (state: ShellState, event: ShellEvent, engineVersion: string) => {
   const unasked = UNASKED_SKULLS_VERSIONS.includes(engineVersion);
   const read = readLoggedEvent(state, unasked ? enterWithStoredSkulls(state, event) : event);
   const recorded = RECORDED_LANDINGS_VERSIONS.includes(engineVersion);
   // The host refreshed the offers when it continued that game, which moved it on to this rule.
-  if (!recorded && stillRecording(state)) refreshOffersAfterRestore(state);
+  const pressed = PRESSED_DROPS_VERSIONS.includes(engineVersion);
+  if (!recorded && stillRecording(state)) {
+    if (pressed) withPressedDrops(() => refreshOffersAfterRestore(state));
+    else refreshOffersAfterRestore(state);
+  }
+  if (!pressed && stillPressing(state)) refreshOffersAfterRestore(state);
   const stepped = () => stepShell(state, read);
-  const step = recorded ? () => withRecordedLandings(stepped) : stepped;
+  const landed = recorded ? () => withRecordedLandings(stepped) : stepped;
+  const step = pressed ? () => withPressedDrops(landed) : landed;
   const drawn = unasked ? () => withStoredSkullEvents(step) : step;
   return ROLLED_MOVES_VERSIONS.includes(engineVersion) ? withRolledMoves(drawn) : drawn();
 };

@@ -49,6 +49,12 @@ export interface MockTower extends TowerPort {
   /** Drops the link while keeping prior calibration readings (tower-lost pause). */
   loseConnection: () => void;
   onSnapshotChange: (listener: () => void) => () => void;
+  /**
+   * Skulls pass the sensor (#1188). Only a connected, calibrated Tower reports them: one that is
+   * away, or has not reported since it came back, says nothing about them, then or later.
+   */
+  dropSkull: (count?: number) => void;
+  onSkulls: (listener: (count: number) => void) => () => void;
 }
 
 /**
@@ -68,6 +74,7 @@ export const createMockTower = (options: MockTowerOptions = {}): MockTower => {
   let failRotateCountdown = 0;
   let idleAttempts = 0;
   const snapshotListeners = new Set<() => void>();
+  const skullListeners = new Set<(count: number) => void>();
   const notifySnapshot = () => {
     for (const listener of snapshotListeners) listener();
   };
@@ -208,6 +215,17 @@ export const createMockTower = (options: MockTowerOptions = {}): MockTower => {
     onSnapshotChange: (listener) => {
       snapshotListeners.add(listener);
       return () => snapshotListeners.delete(listener);
+    },
+    dropSkull: (count = 1) => {
+      const { connection, calibrated } = snapshot;
+      if (connection !== "connected" || calibrated.state !== "known" || !calibrated.calibrated) {
+        return;
+      }
+      for (const listener of skullListeners) listener(count);
+    },
+    onSkulls: (listener) => {
+      skullListeners.add(listener);
+      return () => skullListeners.delete(listener);
     },
     failNextSound: () => {
       failSound = true;

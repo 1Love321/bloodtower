@@ -248,14 +248,10 @@ test.describe("CU/03 stacked skull lines", () => {
     test.setTimeout(300_000);
     const withTower = await startGame(browser, testInfo, { tower: true, rewrite: null });
     try {
-      await playUntil(withTower.pad, withTower.board, "skull", "the tower-on skull prompt");
-      // The table drops it and puts it on the Board; the app asks nothing about where (DEC-1003).
-      await actByAction(withTower.pad, "continue");
+      await playUntil(withTower.pad, withTower.board, "skull", "the skulls to put on the Board");
+      // The skull is in and the table puts it on the Board; nothing asks where (DEC-1003).
       await expect(
-        withTower.pad.locator('main.bt-device button[data-prompt-id="skull-put-day-1"]'),
-      ).toBeEnabled({ timeout: 20_000 });
-      await expect(
-        withTower.pad.locator('main.bt-device button[data-action-id="record"]'),
+        withTower.pad.locator('main.bt-device button[data-action-id="continue"]'),
       ).toHaveCount(0);
       // The app picked none: no line, and the phase waits on the table.
       const table = await wireTable(withTower.board);

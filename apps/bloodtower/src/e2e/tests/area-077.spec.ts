@@ -322,7 +322,8 @@ test("AREA-077 cold start plays, enters every place, and leaves the session", as
       steps += 1;
       const now = await readStatus(device);
       const before = await marker(device);
-      const skull = device.locator('button[data-prompt-id*="skull-drop"]');
+      // With the Tower the last turn ends on its skull; here the table says it is in (#1188).
+      const skull = device.locator('button[data-prompt-id^="skull-in--"]');
       if ((await skull.count()) > 0) {
         await actOn(device, skull);
         await settle(device, before);
@@ -332,12 +333,6 @@ test("AREA-077 cold start plays, enters every place, and leaves the session", as
       const drop = device.locator('button[data-prompt-id^="skull-sim-day-"]');
       if ((await drop.count()) > 0) {
         await actOn(device, drop);
-        await settle(device, before);
-        continue;
-      }
-      const put = device.locator('button[data-prompt-id^="skull-put-day-"]');
-      if ((await put.count()) > 0) {
-        await actOn(device, put);
         await settle(device, before);
         continue;
       }

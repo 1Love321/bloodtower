@@ -83,7 +83,9 @@ const harness = (holdMoves = false) => {
     holdings: [],
   });
   let count = 0;
-  const endOthersSoon = movesAtOnce((fire) => {
+  const endOthersSoon = movesAtOnce((fire, _ms, waitId) => {
+    // These tests stop while the skulls are being placed, so that time never runs out.
+    if (waitId.startsWith("skull-put-day-")) return () => {};
     const handle = setTimeout(fire, 0);
     return () => clearTimeout(handle);
   });
@@ -269,14 +271,22 @@ const playDrops = async (table: Table, drops: number): Promise<string[]> => {
   return landed;
 };
 
-/** On the tower track: presses on until the table is asked where the skull landed. */
+const fallenPresses = (table: Table): string[] =>
+  table
+    .open()
+    .filter((action) => action.promptId.startsWith("skull-fell--"))
+    .map((action) => action.promptId);
+
+/** On the tower track: plays to the night and says its skull is in. Returns the buildings that can fall. */
 const toPutStep = async (table: Table): Promise<string[]> => {
   for (let guard = 0; guard < 400; guard += 1) {
-    const records = table
-      .open()
-      .filter((action) => action.actionId === "record")
-      .map((action) => action.promptId);
+    const records = fallenPresses(table);
     if (records.length > 0) return records;
+    const dropped = table.open().find((action) => action.promptId.startsWith("skull-in--"));
+    if (dropped) {
+      await table.act(dropped.promptId, dropped.actionId);
+      continue;
+    }
     const pick = nextPress(table);
     if (!pick) {
       await settleEvent(table);
@@ -402,11 +412,7 @@ describe("audit R07 (LC-04): the physical confirmation (skulls put on the Board,
     const targets = await toPutStep(first);
     expect(targets).toEqual(ctlTargets);
     const table = await restart(h, "connect");
-    const again = table
-      .open()
-      .filter((action) => action.actionId === "record")
-      .map((action) => action.promptId);
-    expect(again).toEqual(targets);
+    expect(fallenPresses(table)).toEqual(targets);
     await table.act(target, "record");
     expect(snapshot(table)).toEqual(expected);
   });

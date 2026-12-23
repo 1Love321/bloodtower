@@ -10,6 +10,7 @@ import type { BoardGraph } from "../chapter/board.ts";
 import { neighborsOf, spaceName } from "../chapter/board.ts";
 import { groupById, type PlayState, playState } from "../chapter/playState.ts";
 import { ENTER_COUNTS, isFallen, isGameLost, recordVisit } from "../day/clock.ts";
+import { dropEndsTurn } from "../day/night.ts";
 import { handleEncounterLeave } from "../encounter/loop.ts";
 import { beginGroupTurn, endGroupTurn, turnHasEnded } from "../encounter/picks.ts";
 import { hasOpenEvent } from "../event/index.ts";
@@ -200,6 +201,15 @@ const offerMoveMap = (
 
   offerVirtueChoice(local, ctx);
   offerBack(local, ctx);
+  offerEndTurn(local, ctx);
+};
+
+/** End turn, unless tonight's skull ends this turn (DEC-1004): then the Tower is the button. */
+const offerEndTurn = (
+  local: GroupTurnLocal,
+  ctx: { offerPrompt: (a: string, b: string) => void },
+) => {
+  if (dropEndsTurn(playState(), local.groupId)) return;
   const endId = `end-turn--${local.groupId}`;
   ctx.offerPrompt(endId, "end-turn");
   recordOffer(endId, "end-turn");
@@ -223,9 +233,7 @@ const offerEnterOrEndTurn = (
   }
   offerVirtueChoice(local, ctx);
   offerBack(local, ctx);
-  const endId = `end-turn--${local.groupId}`;
-  ctx.offerPrompt(endId, "end-turn");
-  recordOffer(endId, "end-turn");
+  offerEndTurn(local, ctx);
 };
 
 export const groupTurnLoop: LoopDefinition<GroupTurnLocal, GroupTurnResult> = {
@@ -417,6 +425,21 @@ export const virtuePressRefusal = (
   return `The virtue ${press.virtueId} could not take "${press.optionId}", so nothing changed.`;
 };
 
+/** The turn is over and the moves left are lost: End turn, or tonight's skull (DEC-149, DEC-1004). */
+export const endTurnNow = (local: GroupTurnLocal): GroupTurnLocal => ({
+  ...local,
+  ...(local.virtue ? { virtue: { ...local.virtue, open: false } } : {}),
+  movesLeft: 0,
+  awaitingPress: false,
+  landedOnBuildingWithNoMoves: false,
+  undo: [],
+  awaitEnd: false,
+});
+
+/** The group stands on the Board, between moves. Inside a building or the Tower it does not. */
+export const isBetweenMoves = (play: PlayState, local: GroupTurnLocal): boolean =>
+  !local.encounterPending && !local.tower && !groupById(play, local.groupId)?.insideBuilding;
+
 export const handleGroupTurnPress = (
   local: GroupTurnLocal,
   promptId: string,
@@ -468,14 +491,7 @@ export const handleGroupTurnPress = (
   }
 
   if (actionId === "end-turn" && promptId === `end-turn--${local.groupId}`) {
-    return {
-      ...local,
-      movesLeft: 0,
-      awaitingPress: false,
-      landedOnBuildingWithNoMoves: false,
-      undo: [],
-      awaitEnd: false,
-    };
+    return endTurnNow(local);
   }
 
   // Back (PT-19, Q5.2): one tap per press, back to the turn start or the last trigger. The seeded

@@ -218,7 +218,9 @@ export type Game = Awaited<ReturnType<typeof startGame>>;
 /** Ends the acting group's turn (on whichever iPad holds it): the seeded event opens on the board. */
 export const reachEvent = async (game: Game) => {
   const pads = [game.pad, game.pad2].filter((page): page is Page => page !== null);
-  const end = (page: Page) => page.locator('button[data-action-id="end-turn"]');
+  // With the Tower the last group has no End turn: its skull ends the turn (#1188).
+  const end = (page: Page) =>
+    page.locator('button[data-action-id="end-turn"], button[data-prompt-id^="skull-in--"]');
   await expect
     .poll(
       async () => (await Promise.all(pads.map((page) => end(page).count()))).some((n) => n > 0),
@@ -229,7 +231,7 @@ export const reachEvent = async (game: Game) => {
     .toBe(true);
   for (const page of pads) {
     if ((await end(page).count()) > 0) {
-      await act(page, (await end(page).first().getAttribute("data-prompt-id")) ?? "", "end-turn");
+      await actOn(page, end(page).first());
       break;
     }
   }

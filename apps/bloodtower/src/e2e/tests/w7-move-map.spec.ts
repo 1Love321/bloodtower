@@ -438,15 +438,10 @@ test("W7 Enter shows the place still on the story board and Leave is always a pl
       steps += 1;
       const now = await readStatus(device);
       const before = await marker(device);
-      const skull = device.locator('button[data-prompt-id*="skull-drop"]');
+      // With the Tower the last turn ends on its skull; here the table says it is in (#1188).
+      const skull = device.locator('button[data-prompt-id^="skull-in--"]');
       if ((await skull.count()) > 0) {
         await actOn(device, skull);
-        await settle(device, before);
-        continue;
-      }
-      const put = device.locator('button[data-prompt-id^="skull-put-day-"]');
-      if ((await put.count()) > 0) {
-        await actOn(device, put);
         await settle(device, before);
         continue;
       }

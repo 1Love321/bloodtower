@@ -11,6 +11,7 @@ import { initialShellState, type ShellState } from "../session/state.ts";
 import { projectShellView } from "../session/view.ts";
 import { captureClock, ensureClock, markQuestWon, restoreClock } from "./clock.ts";
 import { type DayLocal, type DayResult, dayLoop } from "./loop.ts";
+import { dropAtNight } from "./nightKit.ts";
 import { handleDayPress } from "./press.ts";
 import { BASE_TUNING, daysLeft, dropsThisNight } from "./rules.ts";
 
@@ -142,28 +143,26 @@ const runDay = (
       status = pump(h);
       continue;
     }
+    if (status === "wait" && h.local.phase === "skull-prompt") {
+      dropAtNight(h.play, h.local);
+      status = pump(h);
+      continue;
+    }
+    if (status === "wait" && h.local.phase === "skull-put") {
+      if (opts?.prompts) opts.prompts.count += 1;
+      h.local = { ...h.local, waitDone: true };
+      status = pump(h);
+      continue;
+    }
     if (status !== "prompt") throw new Error(`Day stuck in ${h.local.phase} (${status}).`);
     const eventChoice = h.offers.find((offer) => offer.actionId === "choose");
     if (eventChoice) {
       status = pressOffer(h, eventChoice);
       continue;
     }
-    if (h.offers.some((offer) => offer.promptId.startsWith("skull-drop"))) {
-      status = pressOffer(
-        h,
-        findOffer(h, (o) => o.promptId.startsWith("skull-drop"), "drop"),
-      );
-      continue;
-    }
     const simulated = h.offers.find((offer) => offer.promptId.startsWith("skull-sim-day-"));
     if (simulated) {
       status = pressOffer(h, simulated);
-      continue;
-    }
-    const put = h.offers.find((offer) => offer.promptId.startsWith("skull-put-day-"));
-    if (put) {
-      if (opts?.prompts) opts.prompts.count += 1;
-      status = pressOffer(h, put);
       continue;
     }
     throw new Error(`Unhandled offers: ${h.offers.map((o) => o.promptId).join(", ")}`);

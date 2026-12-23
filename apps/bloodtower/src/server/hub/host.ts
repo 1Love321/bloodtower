@@ -108,6 +108,9 @@ const textOf = (raw: RawData): string | undefined => {
   return undefined;
 };
 
+/** With `MOCK=1` only: `curl -X POST` here drops a skull into the mock Tower. */
+export const MOCK_SKULL_PATH = "/mock/skull";
+
 const freshToken = () => randomBytes(16).toString("base64url");
 
 interface ClientState {
@@ -523,6 +526,7 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
     broadcast();
   };
   tower.subscribe(() => syncTower());
+  tower.onSkulls((count) => engine.skullsSensed(count));
 
   const watchMs = options.towerWatchMs ?? 200;
   const timer = watchMs > 0 ? setInterval(syncTower, watchMs) : undefined;
@@ -849,6 +853,18 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
     void (async () => {
       if (isLogIngestPath(pathname)) {
         await handleLogIngest(req, res, log);
+        return;
+      }
+      if (pathname === MOCK_SKULL_PATH && tower.dropMockSkull) {
+        // Mock Tower only (#1188): the skull a person would drop. A real Tower has no such door.
+        if (req.method !== "POST") {
+          res.writeHead(405, { allow: "POST", "content-type": "text/plain; charset=utf-8" });
+          res.end("POST drops a skull into the mock Tower.\n");
+          return;
+        }
+        tower.dropMockSkull();
+        res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
+        res.end("A skull went into the mock Tower.\n");
         return;
       }
       if (await tryServePackMedia(() => catalog.packs, req, res, log)) return;
