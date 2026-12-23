@@ -230,9 +230,28 @@ stays in the connections folder. Use one ArtDesign server for a given pack.
 
 Pin an editable image with a saved brief. Open **Image candidates**, check a
 tool connection and choose the verified model. Review the saved text and cost.
-Only **Generate one candidate** submits a request. A verified model can still
-lack an image renderer. Live adapters are separate work in #1132 and #1133.
-The automated tests use a fake renderer, with no paid image requests.
+Only **Generate one candidate** submits a paid image request. The selected
+provider receives the saved text and framing. References, local paths, pack
+data and the T3 conversation stay on this computer. To use reference images,
+create the result separately and choose **Import image**.
+
+| Provider | Server model setting | Supported model IDs |
+| --- | --- | --- |
+| Gemini | `ARTDESIGN_GEMINI_MODEL` | `gemini-3.1-flash-image`, `gemini-2.5-flash-image` |
+| OpenAI | `ARTDESIGN_OPENAI_MODEL` | `gpt-image-2.5-flare`, `gpt-image-2.5-sunburst`, `gpt-image-2.6-flare`, `gpt-image-2.6-sunburst` |
+
+Use the provider API key on the ArtDesign server. A chat subscription alone
+does not supply that key. A metadata check can succeed even when an account
+lacks generation access or quota. Estimates are manually configured for the
+chosen model and framing. The provider determines the actual charge.
+
+Gemini adapts asset-studio’s single-picture prompt and size profile to one
+[generateContent request](https://ai.google.dev/api/generate-content).
+It requests 16:9 for paintings and 4:5 for portraits without running a pack
+export. OpenAI uses the [Images API](https://developers.openai.com/api/reference/resources/images/methods/generate)
+with one medium-quality PNG at 1536×864 or 1024×1280. Both paths validate
+one inline image before it appears in the gallery. They never follow image
+URLs or switch providers on failure. Offline fixtures exercise both APIs.
 
 Each request belongs to the original image even if you switch pins. Reopen
 the gallery to see completed work. The candidate stores the model, estimate,

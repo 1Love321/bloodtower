@@ -34,6 +34,7 @@ export {
   type StudioPack,
   saveStudioPack,
 } from "./pack.ts";
+export { AI_SIZES } from "./picture-profile.ts";
 export { type QaIssue, type QaReport, qaPack } from "./qa.ts";
 export { type RedoResult, recordRedo } from "./redo.ts";
 export {

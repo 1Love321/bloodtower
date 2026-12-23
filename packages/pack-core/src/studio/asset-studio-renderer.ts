@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { imageSize } from "../compiler/image-size.ts";
+import { AI_SIZES } from "./picture-profile.ts";
 import type { RenderRequest } from "./render.ts";
 
 /** asset-studio's built CLI, under its folder. */
@@ -20,12 +21,6 @@ const CLI = "packages/cli/dist/bin/main.js";
 const SIBLING = fileURLToPath(new URL("../../../../../asset-studio", import.meta.url));
 
 const SOUND_KINDS = new Set(["sfx", "ambient", "music"]);
-
-/** The size asked of a model, by kind. A master keeps its own size. */
-const AI_SIZES: Record<string, { width: number; height: number }> = {
-  image: { width: 1920, height: 1080 },
-  portrait: { width: 720, height: 900 },
-};
 
 /** A failure with an asset-studio code, which `commandRenderer` passes on. */
 class Refused extends Error {
@@ -137,7 +132,7 @@ async function picturePlan(request: RenderRequest, ai: boolean): Promise<Plan> {
     }
     return picture({ source }, await sizeOf(source));
   }
-  const size = AI_SIZES[item.kind];
+  const size = item.kind === "image" || item.kind === "portrait" ? AI_SIZES[item.kind] : undefined;
   if (size === undefined) {
     throw new Refused("AS-RENDER-3", `${item.id}: asset-studio paints no ${item.kind}.`);
   }

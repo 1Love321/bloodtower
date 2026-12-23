@@ -308,7 +308,9 @@ export function Workbench({
           <h3>
             {quote.report.tool} · {quote.report.model}
           </h3>
+          <p>{quote.state.pictureKind === "portrait" ? "Portrait · 4:5" : "Landscape · 16:9"}</p>
           <p>{quote.report.cost}</p>
+          <p>Only the saved brief and framing will be sent to {quote.report.tool}.</p>
           <details>
             <summary>Saved brief</summary>
             <p style={{ whiteSpace: "pre-wrap" }}>{quote.state.brief}</p>
@@ -354,6 +356,7 @@ export function Workbench({
                     confirm: true,
                     id: state.id,
                     pinId: state.pinId,
+                    pictureKind: state.pictureKind,
                     brief: state.brief,
                     revision: state.revision,
                     acknowledge: ack ? state.previous?.id : null,

@@ -222,7 +222,11 @@ describe("asset-studio renderer", () => {
   it("finds asset-studio beside its checkout, the setup:machine layout", async () => {
     // A copy of the adapter in a throwaway checkout: its sibling is this test's stub.
     const src = join(packs.root, "bloodtower/packages/pack-core/src");
-    for (const file of ["studio/asset-studio-renderer.ts", "compiler/image-size.ts"]) {
+    for (const file of [
+      "studio/asset-studio-renderer.ts",
+      "studio/picture-profile.ts",
+      "compiler/image-size.ts",
+    ]) {
       mkdirSync(dirname(join(src, file)), { recursive: true });
       cpSync(fileURLToPath(new URL(`../${file}`, import.meta.url)), join(src, file));
     }

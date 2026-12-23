@@ -1,10 +1,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { getSharp } from "next/experimental/image-optimizer-transform.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { candidates } from "./candidates.ts";
 import { scope } from "./context.ts";
 import { generate, generationState, type Renderer } from "./generation.ts";
 import { connection, createLink, pinAsset } from "./pair.ts";
+import { capability, type Tool } from "./providers.ts";
 import { makeTestPacks, type TestPacks } from "./test-packs.ts";
 
 const target = { pack: "ruined-keep", row: "assets:keep-bg" };
@@ -28,6 +30,8 @@ beforeEach(async () => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   ws.cleanup();
 });
 const image = Buffer.from(
@@ -112,3 +116,145 @@ it("preserves prior work and requires a new acknowledged request after a timeout
   await run({ ...next, ...model, confirm: true, acknowledge: failed.id }, async () => image);
   expect(await candidates(ws.root, target)).toHaveLength(2);
 });
+
+const models = { Gemini: "gemini-3.1-flash-image", OpenAI: "gpt-image-2.5-flare" };
+function offline(tool: Tool, reply: () => Response) {
+  const name = models[tool];
+  vi.stubEnv(`${tool.toUpperCase()}_API_KEY`, "secret-fixture");
+  vi.stubEnv(`ARTDESIGN_${tool.toUpperCase()}_MODEL`, name);
+  vi.stubEnv(`ARTDESIGN_${tool.toUpperCase()}_PRICE`, "0.24");
+  vi.stubEnv(`ARTDESIGN_${tool.toUpperCase()}_CURRENCY`, "USD");
+  const calls = vi.fn(async (_url: string, init: RequestInit) => {
+    if (init.method === "GET")
+      return Response.json(
+        tool === "Gemini"
+          ? { name: `models/${name}`, supportedGenerationMethods: ["generateContent"] }
+          : { id: name },
+      );
+    return reply();
+  });
+  vi.stubGlobal("fetch", calls);
+  return calls;
+}
+const submit = async (tool: Tool) =>
+  generate(ws.root, ws.config, target, thread, {
+    ...(await state()),
+    tool,
+    model: models[tool],
+    cost: "Estimate per image · 0.24 USD",
+    confirm: true,
+  });
+for (const tool of ["Gemini", "OpenAI"] as const) {
+  const gemini = tool === "Gemini";
+  const response = (data: string) =>
+    gemini
+      ? {
+          candidates: [
+            {
+              finishReason: "STOP",
+              content: { parts: [{ inlineData: { mimeType: "image/png", data } }] },
+            },
+          ],
+        }
+      : { data: [{ b64_json: data }] };
+  it(`${tool} sends one isolated 16:9 request and returns a validated gallery image`, async () => {
+    const original = readFileSync(path);
+    const png = await getSharp(
+      undefined,
+      undefined,
+    )(image)
+      .resize(1536, 864, { fit: "fill" })
+      .png()
+      .toBuffer();
+    const calls = offline(tool, () => Response.json(response(png.toString("base64"))));
+    const item = await submit(tool);
+    expect(calls).toHaveBeenCalledTimes(2);
+    const sent = calls.mock.calls[1];
+    if (!sent) throw new Error("Expected generation POST");
+    const [url, init] = sent;
+    expect(url).toBe(
+      gemini
+        ? `https://generativelanguage.googleapis.com/v1beta/models/${models[tool]}:generateContent`
+        : "https://api.openai.com/v1/images/generations",
+    );
+    expect(init).toMatchObject({ method: "POST", redirect: "error", cache: "no-store" });
+    expect(new Headers(init.headers).get(gemini ? "x-goog-api-key" : "authorization")).toBe(
+      gemini ? "secret-fixture" : "Bearer secret-fixture",
+    );
+    expect(JSON.parse(String(init.body))).toEqual(
+      gemini
+        ? {
+            contents: [
+              { parts: [{ text: "Paint a picture, 1920x1080 pixels.\nSubject: Original" }] },
+            ],
+            generationConfig: {
+              candidateCount: 1,
+              responseModalities: ["IMAGE"],
+              imageConfig: { aspectRatio: "16:9" },
+            },
+          }
+        : {
+            model: models[tool],
+            prompt: "Original",
+            size: "1536x864",
+            n: 1,
+            quality: "medium",
+            output_format: "png",
+          },
+    );
+    const items = await candidates(ws.root, target);
+    expect(items).toMatchObject([
+      {
+        id: item.id,
+        width: 1536,
+        height: 864,
+        missing: false,
+        generation: { tool, model: models[tool] },
+      },
+    ]);
+    expect(JSON.stringify(items)).not.toContain("secret-fixture");
+    expect(readFileSync(path)).toEqual(original);
+  });
+  it(`${tool} refuses missing credentials and unsupported models without network activity`, async () => {
+    const calls = offline(tool, () => {
+      throw new Error("unexpected fetch");
+    });
+    vi.stubEnv(`${tool.toUpperCase()}_API_KEY`, "");
+    expect((await capability(tool, true)).note).toMatch(/Missing API key/);
+    await expect(submit(tool)).rejects.toThrow(/Verify/);
+    vi.stubEnv(`${tool.toUpperCase()}_API_KEY`, "secret-fixture");
+    vi.stubEnv(`ARTDESIGN_${tool.toUpperCase()}_MODEL`, "chat-only");
+    expect((await capability(tool, true)).note).toMatch(/Unsupported/);
+    await expect(submit(tool)).rejects.toThrow(/Verify/);
+    expect(calls).not.toHaveBeenCalled();
+  });
+  it.each([
+    [403, /access/],
+    [429, /quota/],
+    [400, /rejected/],
+    [500, /unavailable/],
+    [200, /Expected one/],
+  ] as const)(
+    `${tool} handles HTTP %i without leaking provider details or retrying`,
+    async (status, pattern) => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const calls = offline(tool, () => Response.json({ error: "secret-fixture" }, { status }));
+      const result = submit(tool);
+      await expect(result).rejects.toThrow(pattern);
+      await expect(result).rejects.not.toThrow(/secret-fixture/);
+      expect(JSON.stringify(log.mock.calls)).not.toContain("secret-fixture");
+      expect(calls).toHaveBeenCalledTimes(2);
+      expect((await state()).status).toBe("uncertain");
+      expect(await candidates(ws.root, target)).toEqual([]);
+    },
+  );
+  it.each(["!", image.toString("base64"), "bm90IGFuIGltYWdl"])(
+    `${tool} refuses malformed or wrong-shaped content, case %#`,
+    async (data) => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      offline(tool, () => Response.json(response(data)));
+      await expect(submit(tool)).rejects.toThrow(/Expected one/);
+      expect(await candidates(ws.root, target)).toEqual([]);
+    },
+  );
+}

@@ -6,12 +6,14 @@ import { addCandidate } from "./candidates.ts";
 import type { Config } from "./config.ts";
 import { creativeContext, scope } from "./context.ts";
 import { digest, type Pin } from "./pair.ts";
+import { PictureError, renderPicture } from "./picture.ts";
 import { capability, requireVerified, type Tool } from "./providers.ts";
 import { serialize } from "./serialize.ts";
 
 type Snapshot = Pin & {
   id: string;
   pinId: string;
+  pictureKind: "image" | "portrait";
   brief: string;
   revision: string;
   tool: Tool;
@@ -19,8 +21,10 @@ type Snapshot = Pin & {
   cost: string;
 };
 export type Renderer = (input: Readonly<Snapshot>) => Promise<Buffer>;
-// Enabled separately when the provider's one-image adapter is connected.
-export const renderers: Partial<Record<Tool, Renderer>> = {};
+export const renderers: Partial<Record<Tool, Renderer>> = {
+  Gemini: renderPicture,
+  OpenAI: renderPicture,
+};
 type Attempt = Snapshot & { status: "pending" | "uncertain" | "saved"; candidate?: string };
 const running = new Set<string>();
 const invalid = (message: string) => new GfError("GF_NOT_EDITABLE", message);
@@ -74,6 +78,7 @@ export async function generationState(root: string, config: Config, target: Pin,
   return {
     id,
     pinId: context.pinId,
+    pictureKind: context.pictureKind,
     revision: context.briefRevision,
     brief: context.prompt,
     status,
@@ -111,6 +116,7 @@ export async function generate(
     if (
       state.id !== body.id ||
       state.pinId !== body.pinId ||
+      state.pictureKind !== body.pictureKind ||
       state.revision !== body.revision ||
       state.brief !== body.brief ||
       !state.brief?.trim()
@@ -126,6 +132,7 @@ export async function generate(
       row: target.row,
       id: state.id,
       pinId: state.pinId,
+      pictureKind: state.pictureKind,
       brief: state.brief,
       revision: state.revision,
       tool,
@@ -166,7 +173,12 @@ export async function generate(
     });
     throw new GfError(
       "GF_AI_RESPONSE",
-      "Could not confirm the result. Charges may apply. Check the gallery and provider before trying again.",
+      (error instanceof PictureError
+        ? error.message
+        : error instanceof GfError && error.code === "GF_DROP_INVALID"
+          ? "The provider returned an invalid or oversized image."
+          : "Could not confirm the result.") +
+        " Charges may apply. Check the gallery and provider before trying again.",
     );
   } finally {
     running.delete(join(dir, snapshot.id));

@@ -86,6 +86,7 @@ export async function creativeContext(root: string, thread: string, config: Conf
     pinId,
     briefRevision: briefRevision(row, own(ws.active.authoring.history, row.id)),
     readOnly: row.readOnly,
+    pictureKind: row.detail === "portrait" ? ("portrait" as const) : ("image" as const),
     prompt,
     lore: (row.value as { lore?: string }).lore,
     artDirection: ws.active.authoring.artDirection,

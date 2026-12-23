@@ -83,21 +83,21 @@ it("keeps zero, estimate and unknown distinct", () => {
   expect(cost("1", undefined)).toContain("unknown");
 });
 it("only checks explicit models and never substitutes or returns credentials", async () => {
-  const request = vi.fn(async () => Response.json({ name: "models/study" }));
-  const env = { GEMINI_API_KEY: "private-value", ARTDESIGN_GEMINI_MODEL: "study" };
+  const request = vi.fn(async () => Response.json({ name: "models/gemini-3.1-flash-image" }));
+  const env = { GEMINI_API_KEY: "private-value", ARTDESIGN_GEMINI_MODEL: "gemini-3.1-flash-image" };
   const absent = await capability("Gemini", true, {}, request);
   expect(absent.state).toBe("unavailable");
-  expect(() => requireVerified(absent, "Gemini", "study")).toThrow();
+  expect(() => requireVerified(absent, "Gemini", "gemini-3.1-flash-image")).toThrow();
   expect((await capability("Gemini", false, env, request)).state).toBe("configured");
   expect(request).not.toHaveBeenCalled();
   const verified = await capability("Gemini", true, env, request);
   expect(verified.state).toBe("verified");
   expect(JSON.stringify(verified)).not.toContain("private-value");
   expect(request).toHaveBeenCalledWith(
-    expect.stringContaining("/models/study"),
+    expect.stringContaining("/models/gemini-3.1-flash-image"),
     expect.objectContaining({ method: "GET" }),
   );
-  expect(() => requireVerified(verified, "OpenAI", "study")).toThrow();
+  expect(() => requireVerified(verified, "OpenAI", "gemini-3.1-flash-image")).toThrow();
   expect(() => requireVerified(verified, "Gemini", "other")).toThrow();
   request.mockRejectedValueOnce(new Error("timeout private-value"));
   const result = await capability("Gemini", true, env, request);
@@ -133,7 +133,7 @@ it("reads persisted records in a fresh process and isolates corrupt metadata", a
   ]);
 });
 it("distinguishes timeouts from other connection errors", async () => {
-  const env = { GEMINI_API_KEY: "test", ARTDESIGN_GEMINI_MODEL: "study" };
+  const env = { GEMINI_API_KEY: "test", ARTDESIGN_GEMINI_MODEL: "gemini-3.1-flash-image" };
   const report = await capability("Gemini", true, env, async () => {
     throw new DOMException("timeout", "TimeoutError");
   });
@@ -164,7 +164,7 @@ it("reports null metadata separately from network failures", async () => {
   const report = await capability(
     "Gemini",
     true,
-    { GEMINI_API_KEY: "test", ARTDESIGN_GEMINI_MODEL: "study" },
+    { GEMINI_API_KEY: "test", ARTDESIGN_GEMINI_MODEL: "gemini-3.1-flash-image" },
     async () => Response.json(null),
   );
   expect(report.note).toContain("unreadable");
