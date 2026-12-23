@@ -14,6 +14,7 @@ import { MediaPreview } from "../MediaPreview.tsx";
 import { type Opened, useFollow } from "../opened.ts";
 import type { StudioContext } from "../studio-context.ts";
 import { Compare } from "./compare/Compare.tsx";
+import { Opinion } from "./critique/Opinion.tsx";
 import { Develop } from "./develop/Develop.tsx";
 import { useBrief } from "./develop/useBrief.ts";
 import { Explore } from "./explore/Explore.tsx";
@@ -60,6 +61,7 @@ export function Easel(props: {
   settled: () => void;
   /** The T3 session, when it is paired with this piece. */
   session: string | undefined;
+  direction: string;
   /** The T3 conversation, when one is paired. */
   conversation: ReactNode;
   onWall: () => void;
@@ -79,6 +81,8 @@ export function Easel(props: {
   const marks = useMarks(ctx.packId, row.key);
   const [chosen, setChosen] = useState<ViewName | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
+  /** A second opinion stands beside the picture only when asked for. */
+  const [asking, setAsking] = useState(false);
   const [seen, setSeen] = useState("");
   const root = useRef<HTMLElement>(null);
 
@@ -236,6 +240,7 @@ export function Easel(props: {
     brief,
     board,
     history: own(props.authoring.history, row.id) ?? [],
+    direction: props.direction,
     session: props.session,
     slot,
     go: setChosen,
@@ -292,6 +297,12 @@ export function Easel(props: {
         <Part {...shared} />
       )}
 
+      {view === "Review" && asking && (
+        <aside className="easel-side" aria-label="Beside the piece">
+          <Opinion view={shared} />
+        </aside>
+      )}
+
       <footer className="easel-tray">
         {isPicture(row) && takes.length > 0 && (
           <ul aria-label="Takes">
@@ -345,6 +356,16 @@ export function Easel(props: {
           <p role="alert">
             {unreadable === 1 ? "1 added take" : `${unreadable} added takes`} cannot be read.
           </p>
+        )}
+        {view === "Review" && (
+          <button
+            type="button"
+            className="easel-opinion"
+            aria-pressed={asking}
+            onClick={() => setAsking(!asking)}
+          >
+            Second opinion
+          </button>
         )}
         <span className="easel-t3">{props.conversation}</span>
       </footer>

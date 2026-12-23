@@ -252,6 +252,13 @@
 .easel-tray > p[role="alert"] {
   color: var(--error);
 }
+.easel-opinion {
+  margin-left: auto;
+  color: #a3a3a0;
+}
+.easel-opinion + .easel-t3 {
+  margin-left: 0;
+}
 .easel-t3 {
   display: flex;
   align-items: center;

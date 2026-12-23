@@ -28,6 +28,8 @@ export type EaselView = {
   go: (view: ViewName) => void;
   /** The brief, with what is typed but not saved. */
   brief: BriefDraft;
+  /** The pack's art direction, or the base's when it has none. */
+  direction: string;
   /** Every brief saved for it, oldest first. */
   history: readonly HistoryEntry[];
   /** The T3 session, when it is paired with this piece. */

@@ -1,0 +1,30 @@
+.opinion {
+  display: grid;
+  gap: 12px;
+}
+.opinion article {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 8px;
+  background: #1a1a1c;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.opinion article[data-stale] > :not(.opinion-stale) {
+  opacity: 0.6;
+}
+.opinion .opinion-stale {
+  color: #ffb867;
+}
+.opinion time,
+.opinion h3 {
+  margin: 0;
+  color: #a3a3a0;
+  font-size: 13px;
+  font-weight: 500;
+}
+.opinion ul {
+  margin: 0;
+  padding-left: 18px;
+}

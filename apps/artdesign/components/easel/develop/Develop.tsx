@@ -11,6 +11,7 @@ import type { Concept as Idea } from "../../../lib/server/gamefoundry/contract.t
 import { asNotice, call } from "../../api.ts";
 import { Recovery } from "../../editors/Recovery.tsx";
 import { Concept } from "../concept/Concept.tsx";
+import { Opinion } from "../critique/Opinion.tsx";
 import { Toward } from "../explore/Explore.tsx";
 import { isPicture } from "../takes.ts";
 import type { EaselPart, EaselView } from "../view.ts";
@@ -191,6 +192,7 @@ export const Develop: EaselPart = (view) => {
                 Talk it through
               </button>
             )}
+            <Opinion view={view} />
           </>
         )}
         {view.session && editable && !t3.item && (

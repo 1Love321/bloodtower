@@ -638,6 +638,7 @@ export function Foundry(props: Props) {
             conversation={conversation}
             authoringOp={authoringOp}
             settled={settled}
+            direction={props.authoring.artDirection ?? props.baseAuthoring.artDirection ?? ""}
             session={
               tab?.pin?.pack === props.packId && tab.pin.row === subject.key
                 ? tab.session
