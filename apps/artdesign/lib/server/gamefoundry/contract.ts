@@ -3,7 +3,7 @@
 import { extname } from "node:path";
 import { GfError } from "../../errors.ts";
 import { Fields } from "./fields.ts";
-import { getFile, getJson, type Source } from "./request.ts";
+import { getFile, getJson, postJson, type Source } from "./request.ts";
 
 export type Page<T> = { total: number; more: boolean; items: T[] };
 
@@ -173,6 +173,15 @@ function whole(id: number): string {
 
 export const artItem = async (id: number, source: Source = {}): Promise<Art> =>
   art(new Fields(await getJson(source, ["api", "art", "assets", whole(id)]), "art item"));
+
+/** GameFoundry downloads a piece's files from the catalog's site here. */
+const DOWNLOAD_MS = 120_000;
+
+/** Have GameFoundry download one piece's files. Only on the author's request. */
+export async function downloadArt(id: number, source: Source = {}): Promise<Art> {
+  await postJson(source, ["api", "art", "assets", whole(id), "cache"], {}, DOWNLOAD_MS);
+  return artItem(id, source);
+}
 
 export async function referenceCollections(source: Source = {}): Promise<Collection[]> {
   const body = await getJson(source, ["api", "references", "collections"]);

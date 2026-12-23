@@ -3,6 +3,8 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/p
 import { join } from "node:path";
 import { getSharp } from "next/experimental/image-optimizer-transform.js";
 import { GfError } from "../errors.ts";
+import type { Credit } from "./gamefoundry/contract.ts";
+import { refuseLookOnly } from "./look-only.ts";
 import { resolveInside } from "./packs.ts";
 import { digest } from "./pair.ts";
 
@@ -17,6 +19,8 @@ export type Candidate = Target & {
   created: string;
   size: number;
   sha256?: string;
+  /** Whose work it is, when it came from the open art catalog. It stays with the file. */
+  credit?: Credit;
   generation?: { id: string; tool: string; model: string; cost: string; revision: string };
 };
 const directory = (root: string, { pack, row }: Target) =>
@@ -34,6 +38,7 @@ export async function addCandidate(
   bytes: Buffer,
   brief: string | null = null,
   generation?: Candidate["generation"],
+  credit?: Credit,
 ) {
   if (
     !bytes.length ||
@@ -60,6 +65,7 @@ export async function addCandidate(
     .catch(() => {
       throw invalidCandidate();
     });
+  await refuseLookOnly(root, bytes);
   const id = randomUUID();
   const record: Candidate = {
     ...target,
@@ -73,6 +79,7 @@ export async function addCandidate(
     size: bytes.length,
     sha256: createHash("sha256").update(bytes).digest("hex"),
     ...(generation ? { generation } : {}),
+    ...(credit ? { credit } : {}),
   };
   const dir = directory(root, target);
   const stage = join(dir, `.${id}`);

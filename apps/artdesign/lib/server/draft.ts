@@ -14,7 +14,9 @@ import { errorText, GfError } from "../errors.ts";
 import { assetOf, editableRow, writeAuthoring } from "./authoring.ts";
 import type { Config } from "./config.ts";
 import { rawOf, setIn, writePack } from "./edit.ts";
+import { refuseLookOnly } from "./look-only.ts";
 import { openWorkspace } from "./packs.ts";
+import { workRoot } from "./pair.ts";
 
 /** The largest file a drop may add, in bytes. */
 export const DROP_MAX_BYTES = 50 * 1024 * 1024;
@@ -88,6 +90,7 @@ export async function addDraftAsset(
   input: DraftInput,
 ): Promise<{ id: string; file?: string | undefined }> {
   const { ext } = checkDraft(input);
+  if (input.file !== undefined) await refuseLookOnly(workRoot(), input.file.bytes);
   const ws = await openWorkspace(config, packId);
   if (ws.rows.some((row) => row.section === "assets" && row.id === input.id)) {
     throw new GfError("GF_ASSET_EXISTS", `${ws.active.id} already has an asset "${input.id}".`);

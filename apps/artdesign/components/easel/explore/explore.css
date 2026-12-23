@@ -1,0 +1,208 @@
+.explore {
+  overflow: auto;
+  place-items: start stretch;
+}
+.board {
+  width: 100%;
+  columns: 3 240px;
+  column-gap: 8px;
+}
+.board figure {
+  position: relative;
+  margin: 0 0 12px;
+  break-inside: avoid;
+}
+.board .board-open {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border-radius: 4px;
+  cursor: zoom-in;
+}
+.board img {
+  display: block;
+  width: 100%;
+  border-radius: 4px;
+}
+.board blockquote,
+.toward blockquote {
+  margin: 0;
+  padding: 18px;
+  border-radius: 4px;
+  background: #1a1a1c;
+  font-size: 17px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.board audio {
+  width: 100%;
+  margin-top: 6px;
+}
+.board figcaption {
+  display: grid;
+  justify-items: start;
+  padding: 5px 2px;
+  color: #a3a3a0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.board figcaption a {
+  color: inherit;
+}
+.board figcaption button {
+  min-height: 32px;
+  margin-left: -8px;
+  padding: 2px 8px;
+  color: var(--text);
+  text-decoration: underline;
+}
+.board figcaption [role="alert"] {
+  color: var(--error);
+}
+.board .board-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-height: 34px;
+  padding: 4px 12px;
+  background: #000000b8;
+  font-size: 13px;
+  opacity: 0;
+}
+.board figure:hover .board-remove,
+.board figure:focus-within .board-remove {
+  opacity: 1;
+}
+@media (hover: none) {
+  .board .board-remove {
+    opacity: 1;
+  }
+}
+.board-gone {
+  display: grid;
+  min-height: 84px;
+  padding: 10px;
+  place-items: center;
+  background: #1a1a1c;
+  color: #a3a3a0;
+  font-size: 13px;
+}
+.board-empty {
+  align-self: center;
+  justify-self: center;
+  color: #a3a3a0;
+  font-size: 18px;
+  text-align: center;
+}
+.board-large {
+  max-width: 96vw;
+  max-height: 96vh;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.board-large::backdrop {
+  background: #000000d9;
+}
+.board-large button {
+  min-height: 0;
+  padding: 0;
+  cursor: zoom-out;
+}
+.board-large img {
+  display: block;
+  max-width: 96vw;
+  max-height: 94vh;
+}
+.find {
+  display: grid;
+  gap: 12px;
+}
+.find input {
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 12px;
+  border: 1px solid #2b2b2e;
+  border-radius: 8px;
+  background: #1a1a1c;
+  font-size: 16px;
+}
+.finds,
+.toward {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.finds li {
+  min-width: 0;
+}
+.finds li button {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 84px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #1a1a1c;
+}
+.finds li img,
+.toward img {
+  width: 100%;
+  height: 84px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.finds audio {
+  width: 100%;
+  height: 34px;
+}
+.find-words {
+  display: block;
+  height: 100%;
+  padding: 8px 10px;
+  overflow: hidden;
+  color: #a3a3a0;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: left;
+}
+.find-words b {
+  display: block;
+  color: var(--text);
+  font-weight: 500;
+}
+.find-pinned {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #fff;
+  color: #111;
+  font-size: 13px;
+}
+.find-note {
+  color: #a3a3a0;
+  font-size: 14px;
+}
+.find-note button {
+  min-height: 32px;
+  padding: 2px 4px;
+  color: var(--text);
+  text-decoration: underline;
+}
+.toward {
+  margin-top: 10px;
+}
+.toward blockquote {
+  height: 84px;
+  padding: 8px 10px;
+  overflow: hidden;
+  font-size: 13px;
+}

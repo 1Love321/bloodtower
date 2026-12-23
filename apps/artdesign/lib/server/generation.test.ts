@@ -2,8 +2,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getSharp } from "next/experimental/image-optimizer-transform.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { pin as pinToBoard } from "./board.ts";
 import { candidates } from "./candidates.ts";
-import { scope } from "./context.ts";
+import { creativeContext, scope } from "./context.ts";
+import { simulated } from "./gamefoundry/simulated.ts";
 import { generate, generationState, type Renderer } from "./generation.ts";
 import { connection, createLink, pinAsset } from "./pair.ts";
 import { capability, type Tool } from "./providers.ts";
@@ -258,3 +260,34 @@ for (const tool of ["Gemini", "OpenAI"] as const) {
     },
   );
 }
+
+it("sends a provider the brief alone: nothing from the board goes with it", async () => {
+  const sim = simulated();
+  const source = {
+    url: "http://gamefoundry.test",
+    fetch: (input: unknown, init?: RequestInit) => sim.handle(new Request(String(input), init)),
+  };
+  for (const ref of [
+    { from: "library", id: 1 },
+    { from: "library", id: 2 },
+  ] as const)
+    await pinToBoard(ws.root, ws.config, target, ref, false, (job) => job(), source);
+  const render = vi.fn<Renderer>(async () => image);
+  await run(await request(), render);
+  const [sent] = render.mock.calls[0] ?? [];
+  expect(Object.keys(sent ?? {}).sort()).toEqual([
+    "brief",
+    "cost",
+    "id",
+    "model",
+    "pack",
+    "pictureKind",
+    "pinId",
+    "revision",
+    "row",
+    "tool",
+  ]);
+  expect(sent?.brief).toBe("Original");
+  // Nor does what T3 is told about the piece.
+  expect(JSON.stringify(await creativeContext(ws.root, thread, ws.config))).not.toMatch(/library/i);
+});

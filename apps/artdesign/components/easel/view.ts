@@ -4,6 +4,7 @@ import type { HistoryEntry } from "../../lib/authoring.ts";
 import type { Row } from "../../lib/rows.ts";
 import type { StudioContext } from "../studio-context.ts";
 import type { BriefDraft } from "./develop/useBrief.ts";
+import type { Board } from "./explore/useBoard.ts";
 import type { TakeMarks } from "./marks.ts";
 import type { Take } from "./takes.ts";
 
@@ -33,8 +34,8 @@ export type EaselView = {
   session: string | undefined;
   /** Where a view puts its one main action. */
   slot: HTMLElement | null;
-  /** What the board and the concept put beside the brief. */
-  aside?: ReactNode;
+  /** The references pinned to it. */
+  board: Board;
   /** Read the added pictures again. */
   reload: () => Promise<void>;
 };

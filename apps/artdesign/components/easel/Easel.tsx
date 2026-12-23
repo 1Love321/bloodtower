@@ -16,6 +16,8 @@ import type { StudioContext } from "../studio-context.ts";
 import { Compare } from "./compare/Compare.tsx";
 import { Develop } from "./develop/Develop.tsx";
 import { useBrief } from "./develop/useBrief.ts";
+import { Explore } from "./explore/Explore.tsx";
+import { useBoard } from "./explore/useBoard.ts";
 import { useMarks } from "./marks.ts";
 import { TakePicture } from "./TakePicture.tsx";
 import { isPicture, type Take, useTakes } from "./takes.ts";
@@ -42,8 +44,8 @@ const Stage: EaselPart = (view) => (
   </div>
 );
 
-const PICTURE: Partial<Record<ViewName, EaselPart>> = { Develop, Compare };
-const SOUND: Partial<Record<ViewName, EaselPart>> = { Develop };
+const PICTURE: Partial<Record<ViewName, EaselPart>> = { Explore, Develop, Compare };
+const SOUND: Partial<Record<ViewName, EaselPart>> = { Explore, Develop };
 
 export function Easel(props: {
   ctx: StudioContext;
@@ -65,6 +67,7 @@ export function Easel(props: {
   saveEntry: (row: Row, next: unknown, touched: readonly string[]) => Promise<boolean>;
 }) {
   const { ctx, row, title } = props;
+  const board = useBoard(ctx.packId, row.key);
   const brief = useBrief(ctx.packId, row, props.authoringOp);
   useFollow(props.opened, !brief.dirty, ctx.rows, props.authoring);
   const { settled } = props;
@@ -231,6 +234,7 @@ export function Easel(props: {
     pick: setPicked,
     marks,
     brief,
+    board,
     history: own(props.authoring.history, row.id) ?? [],
     session: props.session,
     slot,
@@ -325,6 +329,7 @@ export function Easel(props: {
                 ? `${take.name} · In use`
                 : take.name
               : ""}
+          {take?.candidate?.credit?.line && ` · ${take.candidate.credit.line}`}
           {row.readOnly &&
             ` Shared from ${ctx.mode === "story" ? "the base pack" : "another pack"}.`}
         </p>

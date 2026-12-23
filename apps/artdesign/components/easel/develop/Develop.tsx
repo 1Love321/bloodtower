@@ -9,6 +9,7 @@ import type { WriteResult } from "../../../lib/compile-report.ts";
 import type { reviewBrief } from "../../../lib/server/brief.ts";
 import { asNotice, call } from "../../api.ts";
 import { Recovery } from "../../editors/Recovery.tsx";
+import { Toward } from "../explore/Explore.tsx";
 import type { EaselPart, EaselView } from "../view.ts";
 import { Suggestion } from "./Suggestion.tsx";
 import "./develop.css";
@@ -156,7 +157,7 @@ export const Develop: EaselPart = (view) => {
             </button>
           </p>
         )}
-        {view.aside}
+        <Toward view={view} />
         {view.session && editable && !t3.item && (
           <section>
             <button
