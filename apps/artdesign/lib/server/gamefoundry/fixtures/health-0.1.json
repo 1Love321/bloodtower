@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "service": "gamefoundry",
+  "gameart": {
+    "ready": true,
+    "dbPath": "/data/oga.db",
+    "assetsCount": 33914
+  },
+  "modelHost": {
+    "available": false,
+    "url": "http://models.example/v1",
+    "reason": "The model host did not answer."
+  }
+}

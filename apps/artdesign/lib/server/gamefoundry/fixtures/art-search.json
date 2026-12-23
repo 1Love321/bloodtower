@@ -1,0 +1,84 @@
+{
+  "query": "tower",
+  "total": 212,
+  "limit": 2,
+  "offset": 0,
+  "hasMore": true,
+  "byModality": {
+    "image": 212
+  },
+  "items": [
+    {
+      "id": 1,
+      "title": "Piece 1",
+      "artType": "2D Art",
+      "modality": "image",
+      "author": "A. Maker",
+      "description": "A short description.",
+      "url": "https://art.example/piece-1",
+      "sourceRepo": "example/catalog",
+      "tags": ["stone", "hall"],
+      "licenses": ["CC-BY 3.0"],
+      "attribution": {
+        "required": true,
+        "creditLine": "\"Piece 1\" by A. Maker (CC-BY 3.0)",
+        "licenses": ["CC-BY 3.0"],
+        "author": "A. Maker",
+        "sourceUrl": "https://art.example/piece-1",
+        "notice": "Credit note."
+      },
+      "previewUrls": ["https://art.example/preview-1.png"],
+      "files": [
+        {
+          "name": "piece-1.png",
+          "url": "https://art.example/piece-1.png",
+          "size": "4.6 Kb",
+          "mediaType": "image/png",
+          "cached": false,
+          "streamUrl": "/api/art/assets/1/files/piece-1.png"
+        }
+      ],
+      "cacheStatus": {
+        "cachedFilesCount": 0,
+        "totalFilesCount": 1,
+        "fullyCached": false
+      }
+    },
+    {
+      "id": 2,
+      "title": "Piece 2",
+      "artType": "2D Art",
+      "modality": "image",
+      "author": "A. Maker",
+      "description": "A short description.",
+      "url": "https://art.example/piece-2",
+      "sourceRepo": "example/catalog",
+      "tags": ["stone", "hall"],
+      "licenses": ["GPL 3.0", "GPL 2.0"],
+      "attribution": {
+        "required": true,
+        "creditLine": "\"Piece 2\" by A. Maker (GPL 3.0, GPL 2.0)",
+        "licenses": ["GPL 3.0", "GPL 2.0"],
+        "author": "A. Maker",
+        "sourceUrl": "https://art.example/piece-2",
+        "notice": "Credit note."
+      },
+      "previewUrls": ["https://art.example/preview-2.png"],
+      "files": [
+        {
+          "name": "piece-2.png",
+          "url": "https://art.example/piece-2.png",
+          "size": "11.1 Kb",
+          "mediaType": "image/png",
+          "cached": false,
+          "streamUrl": "/api/art/assets/2/files/piece-2.png"
+        }
+      ],
+      "cacheStatus": {
+        "cachedFilesCount": 0,
+        "totalFilesCount": 1,
+        "fullyCached": false
+      }
+    }
+  ]
+}
