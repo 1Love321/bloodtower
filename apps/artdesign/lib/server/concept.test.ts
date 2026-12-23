@@ -42,9 +42,9 @@ it("starts, goes on after a restart and says when only keywords were used", asyn
 it("tells a slow language model from none", async () => {
   expect((await tell("A burnt mill.")).concept?.tooSlow).toBe(false);
   sim.model = true;
-  sim.slow = true;
+  sim.fails = "slow";
   expect((await tell("Colder.")).concept).toMatchObject({ byModel: false, tooSlow: true });
-  sim.slow = false;
+  sim.fails = null;
   expect((await tell("Darker.")).concept).toMatchObject({ byModel: true, tooSlow: false });
 });
 

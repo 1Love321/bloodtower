@@ -38,13 +38,13 @@ test("a conversation survives a lost answer and a restart, and lands as a brief"
       expect(sim.sessions.size).toBe(1);
 
       sim.model = true;
-      sim.slow = true;
+      sim.fails = "slow";
       await talk.getByRole("textbox", { name: "Say more" }).fill("at dusk");
       await talk.getByRole("button", { name: "Send", exact: true }).click();
       await expect(
         talk.getByText(/^Sorted by keyword\. The language model took too long/),
       ).toBeVisible();
-      sim.slow = false;
+      sim.fails = null;
       await talk.getByRole("textbox", { name: "Say more" }).fill("one lantern still lit");
       await talk.getByRole("button", { name: "Send", exact: true }).click();
       await expect(said).toHaveCount(3);
