@@ -56,7 +56,7 @@ Cutover: Y
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-11, EV-21 … EV-24 and EV-25 … EV-29 all pass (verifier table on PR).
+- [ ] EV-01 … EV-11, EV-21 … EV-24 and EV-25 … EV-29 all pass (named tests in eval.md, recorded in the PR eval table).
 - Copy text: the Copy table below (step 45); EV-09 and EV-10 check it.
 - Not required: the P-008 tuning run (parked, 1.1).
 

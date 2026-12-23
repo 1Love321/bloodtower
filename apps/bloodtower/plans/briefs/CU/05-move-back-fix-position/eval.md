@@ -133,7 +133,7 @@ Unit tests sit beside `apps/bloodtower/src/engine/loops/group-turn/loop.ts` (or 
 - Fails if: Continue clears the undo log or the group's space.
 
 ### EV-22 — A played trigger is not replayed or undone after Continue
-- Deferred 2026-11-16 (Bob, chat: "I accept server level for CU/05 EV-21 and defer EV-22 until arrival scenes exist"): `main` has no arrival scene to play, so this has no test until arrival scenes exist. The verifier lists it as deferred, not failed.
+- Deferred 2026-11-16 (Bob, chat: "I accept server level for CU/05 EV-21 and defer EV-22 until arrival scenes exist"): `main` has no arrival scene to play, so this has no test until arrival scenes exist. The PR eval table lists it as deferred, not failed.
 - Requirement: no Back after a trigger, also after Continue.
 - Method: playwright
 - How: tap the trigger space, play it, quit, Continue.

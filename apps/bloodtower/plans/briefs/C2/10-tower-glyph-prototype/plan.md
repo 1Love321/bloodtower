@@ -27,8 +27,8 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-06 and EV-11 all pass (verifier table on PR) with the mock tower.
-- [ ] After the merge, Bob runs the page on the real tower and the findings note answers the questions in "What the run must answer". This is Bob's hardware run, not a verifier check. **Still parked** (tower run + findings note not today; Bob 2026-11-05).
+- [ ] EV-01 … EV-06 and EV-11 all pass (named tests in eval.md, recorded in the PR eval table) with the mock tower.
+- [ ] After the merge, Bob runs the page on the real tower and the findings note answers the questions in "What the run must answer". This is Bob's hardware run, not a named-test eval. **Still parked** (tower run + findings note not today; Bob 2026-11-05).
 - Not required: Bloodtower screens. Any automatic step: every tower action is a press.
 
 ## What the run must answer

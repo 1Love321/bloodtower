@@ -48,8 +48,8 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-06 all pass (verifier table on PR).
-- [ ] C3/11's blocked evals, unmodified, go live and pass: EV-01 (its seeded groups), EV-03, EV-04, EV-05, EV-06 (its effects-panel shots), EV-09, EV-11 and EV-13 (their Regroup stops), EV-14, EV-17, EV-18. The verifier table lists each.
+- [ ] EV-01 … EV-06 all pass (named tests in eval.md, recorded in the PR eval table).
+- [ ] C3/11's blocked evals, unmodified, go live and pass: EV-01 (its seeded groups), EV-03, EV-04, EV-05, EV-06 (its effects-panel shots), EV-09, EV-11 and EV-13 (their Regroup stops), EV-14, EV-17, EV-18. The PR eval table lists each.
 - Not required: corruption names (C3-08), the use-item flow (CU/07), anything C4 or C5.
 
 ## AREA / DEC checklist

@@ -19,7 +19,7 @@ Keep this a checklist; do not write a second design doc.
 - Requirement: rulings 1, 4 and 5. The blocked contract is already written and approved; this step makes it pass.
 - Method: playwright
 - How: each eval keeps its own method (playwright or unit). Unblock C3/11's set in `c3-day.spec.ts`: EV-01 (its seeded virtue and corruption groups), EV-03, EV-04, EV-05, EV-06 (its effects-panel shots), EV-09, EV-11 and EV-13 (their day-start stops), EV-14, EV-17, EV-18. No eval text changes.
-- Pass evidence: each passes with the fake clock and the seed hook; the verifier table lists each by ID.
+- Pass evidence: each passes with the fake clock and the seed hook; the PR eval table lists each by ID.
 - Fails if: any stays blocked, is edited to pass, or passes only through a change to C3-11's screens.
 
 ### EV-03 — The seed hook sets skulls per building and the next kingdom

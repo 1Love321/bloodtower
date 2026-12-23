@@ -45,7 +45,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-08, EV-09, EV-10, EV-11, EV-13 (amount), EV-14, EV-15 and the chance part of EV-12 pass (verifier table on PR).
+- [ ] EV-08, EV-09, EV-10, EV-11, EV-13 (amount), EV-14, EV-15 and the chance part of EV-12 pass (named tests in eval.md, recorded in the PR eval table).
 - Not required: the items panel (54a, CU/13); the virtue panel (54b, CU/14); a general test seed hook (queue step 12, #441).
 
 ## AREA / DEC checklist

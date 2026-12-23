@@ -34,7 +34,7 @@ Cutover: Y
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-20 all pass (verifier table on PR).
+- [ ] EV-01 … EV-20 all pass (named tests in eval.md, recorded in the PR eval table).
 - Not required: MEC-039 .13 to .19 (glyphs and facing). They wait for feature 10 and Bob's ruling; feature 12 adds them between calibrate and volume. Pick Game stays until feature 06.
 
 ## AREA / DEC checklist

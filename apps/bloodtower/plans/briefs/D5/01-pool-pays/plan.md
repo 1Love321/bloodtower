@@ -71,7 +71,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 to EV-11 pass (verifier table on PR).
+- [ ] EV-01 to EV-11 pass (named tests in eval.md, recorded in the PR eval table).
 - [ ] EV-12 (e2e, Playwright) passes.
 - [ ] EV-13 (survival) passes.
 - [ ] Anvil's report lists changed files, test commands and results, and any drift found.

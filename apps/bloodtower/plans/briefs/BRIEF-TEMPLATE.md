@@ -26,7 +26,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-NN all pass (verifier table on PR).
+- [ ] EV-01 … EV-NN all pass (named tests in eval.md, recorded in the PR eval table).
 - Not required: <edge cases deliberately left out>
 
 ## AREA / DEC checklist

@@ -48,7 +48,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-10 all pass (verifier table on PR).
+- [ ] EV-01 … EV-10 all pass (named tests in eval.md, recorded in the PR eval table).
 - Not required: the Fight/Retreat warning line and the foe-panel mark (C4-09); any scene at a third corruption (C3-10).
 
 ## AREA / DEC checklist

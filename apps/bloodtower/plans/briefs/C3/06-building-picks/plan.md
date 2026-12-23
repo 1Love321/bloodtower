@@ -46,7 +46,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-13 all pass (verifier table on PR).
+- [ ] EV-01 … EV-13 all pass (named tests in eval.md, recorded in the PR eval table).
 - Not required: anything this feature's OPEN questions leave unruled; battle, the Tomb and the Tower (C4, C5).
 
 ## AREA / DEC checklist

@@ -44,7 +44,7 @@ Mapping to the adopted evals: **Eval 1** (old save resumes same day, full clock,
 - [ ] EV19-C4 durable once/control sequence: legacy Continue -> verify one notice episode on each surface and durable clock+consumed marker -> stop/recreate host against the same store -> Continue again -> no notice, same day/clock/RNG/positions/quests -> advance to the next drop. Compare to a control run branched from the just-upgraded checkpoint with no intervening restart. Next kingdom/building/result, RNG cursor, supply delta, skull counts and drop/event counts match; each new drop applies exactly once. With a valid new save run the same sequence against an uninterrupted seeded control. Cover a 3–4 hero two-drop night and an already-recorded first drop: only the remaining drop is pending.
 - [ ] EV19-C5 repeat/failed persistence: repeated Continue does not freshen the clock twice or append repeated notice episodes. Inject upgrade persistence failure: stable error, original checkpoint intact; retry recovers once after persistence works. Ordinary view refresh does not dismiss one audience before the other has its notice episode.
 - [ ] Original EV-20 remains green (gear closed/unpaused/toolbar restored). Other #384 fixmes stay held, with their current meanings; do not remove or weaken them to pass this slice.
-- [ ] Verifier records base/head, exact tests and results, board 1920×1080 + iPad 768×1024 notice/error/recovery evidence, PR URL and full checks. No claim that fresh docs checks satisfy these implementation evals.
+- [ ] The builder records base/head, exact tests and results, board 1920×1080 + iPad 768×1024 notice/error/recovery evidence, PR URL and full checks. No claim that fresh docs checks satisfy these implementation evals.
 
 ## AREA / DEC checklist
 

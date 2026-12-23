@@ -93,7 +93,7 @@ Cutover: Y
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] PR 1: EV-01 to EV-07 pass (verifier table on PR).
+- [ ] PR 1: EV-01 to EV-07 pass (named tests in eval.md, recorded in the PR eval table).
 - [ ] PR A: EV-08 passes: the five specs at `--repeat-each=10` on their projects, 0 failures, results in the PR body. EV-12 passes for every file the PR lists (no local copy, no `waitForTimeout(`, no read after a press, every `EV-` title kept), the two under-load timeouts are gone, and the full e2e suite is green in CI.
 - [ ] PR B: EV-09 to EV-11 pass, with the allowlist at 0 for every active spec.
 - [ ] Each PR: `pnpm check` passes; the PR body names the step (CU/17 PR n).
