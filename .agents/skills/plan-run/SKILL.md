@@ -6,6 +6,14 @@ argument-hint: "[--milestone TITLE] [--max-running N]"
 
 # plan-run
 
+For an enabled T3 `session-build` project, use the consumer's issue workflow
+and ownership rules in AGENTS.md. Keep implementation, fixes and checks in
+the selected thread. Only independent reviews may use delegation. Use native
+worktree handoff, issue links, PR tools and watches first. Keep plan validation,
+overlap checks, preflight, owner merge rules and review gates. Use a verified
+per-job selection for schedules. Skip the legacy coordinator dispatch defaults
+below when the consumer provides this workflow.
+
 Read AGENTS.md and [PLAN-FORMAT.md](PLAN-FORMAT.md) before the first pass.
 Apply the repository policy and milestone rulings. The Foundry references describe one deployment. Use those procedures only for an enabled integration and matching
 policy. Keep stricter consumer gates, including Bloodtower Review A and B.

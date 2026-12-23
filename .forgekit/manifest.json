@@ -5,10 +5,10 @@
   "schemaVersion": 1,
   "sha256": {
     ".agents/roles/reviewer.md": "bede2ef9b1c56049a6c85d3e942714c7eb8e1a28da8c6d2edb33738784b43c7a",
-    ".agents/skills/build/SKILL.md": "36221987ca0383ea7f0c31818cf4b96ac6bd946eadd79edddd505cbdc2b7efce",
+    ".agents/skills/build/SKILL.md": "18cfe03c4a52e9cccceb22cebca105a666ee3ba68570db6088feabea9e1e6072",
     ".agents/skills/doctor/SKILL.md": "936c4b97d675d7f8e30e0f4edec894f3f423791c1709f3d276d87d7c0b2ebe3b",
     ".agents/skills/plan-run/PLAN-FORMAT.md": "064c8dc902832ecc86cfa1b23d62b442e2a2a4367235718f6100ed31b9439663",
-    ".agents/skills/plan-run/SKILL.md": "0b4a3f5dc4b8361e61691c9f7bd338e5ce511feb589cf1dc4371d6b613fdcc81",
+    ".agents/skills/plan-run/SKILL.md": "e21daa2ef07c2279dc78e97266f8cd466cb7620e01d584204c4afede01084d9a",
     ".agents/skills/plan-run/cleanup.md": "6deb2c4178371b2f7e9a68b1ca51e79cd2bfd89296458d41e145eca67ee98e53",
     ".agents/skills/plan-run/dispatch.md": "2aa836e85527ed5570e99607c89adb10da7aab157ec87fa8f03c01ae76c78dc2",
     ".agents/skills/plan-run/engineering/deep-modules.md": "f2123700bf953db1740625686c75bdd145efd486357c47c6818c869fee657a32",
@@ -33,5 +33,5 @@
     "AGENTS.md": "06b2407d545e7e56919b7b297a81e646e68142add6670d897af0033223c2d5f5",
     "CLAUDE.md": "95244e0e6a594ac69e5f9a08f00c7b206605a5206b035962af111e3789e2bc30"
   },
-  "version": "0.4.0"
+  "version": "0.5.0"
 }

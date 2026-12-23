@@ -6,6 +6,14 @@ argument-hint: "[N | #id …] [--milestone TITLE] [--max N] [--until-done] | --r
 
 # Build a batch
 
+For an enabled T3 `session-build` project, use the consumer's issue workflow
+and ownership rules in AGENTS.md. Keep implementation, fixes and checks in
+the selected thread. Only independent reviews may use delegation. Use native
+worktree handoff, issue links, PR tools and watches first. Keep plan validation,
+overlap checks, preflight, owner merge rules and review gates. Use a verified
+per-job selection for schedules. Skip the legacy coordinator dispatch defaults
+below when the consumer provides this workflow.
+
 Follow [plan-run](../plan-run/SKILL.md) for validation, claims, isolation,
 reviews and closeout. Start locally with the interactive provider. Read only
 the references needed for the current operation.
