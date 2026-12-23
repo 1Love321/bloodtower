@@ -3,6 +3,7 @@
 // reloaded the pack underneath, and discarding really does load the newer version.
 import { type SourceBasePack, sourceBasePackSchema } from "@dark-tower/pack-core";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { type Authoring, emptyAuthoring } from "../lib/authoring.ts";
 import { basePackJson } from "../lib/fixtures.ts";
@@ -85,6 +86,16 @@ const page = (rows = packRows(), artDirection = "old") => {
   );
 };
 
+/** The page as the router keeps it: a refresh brings `next`, or nothing when it fails. */
+function Live({ next }: { next: () => ReturnType<typeof page> | undefined }) {
+  const [shown, setShown] = useState(() => page());
+  router.refresh.mockImplementation(() => {
+    const found = next();
+    if (found) setShown(found);
+  });
+  return shown;
+}
+
 const click = async (name: string | RegExp) => {
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name }));
@@ -112,11 +123,10 @@ it("says what the edit started from, not what the page shows by now", async () =
 
 it("drops the edit of a related piece when the author discards it", async () => {
   replies = [refused(chain("fire"))];
-  const { rerender } = render(page());
+  render(<Live next={() => page(packRows("fire"))} />);
   pickBed("rain");
   await click("Save");
   await click(DISCARD);
-  rerender(page(packRows("fire")));
   await waitFor(() => expect(bed().value).toBe("fire"));
   expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
 
@@ -128,19 +138,20 @@ it("drops the edit of a related piece when the author discards it", async () => 
 
 it("treats the art direction the same way, and leaves the open editor's edits alone", async () => {
   replies = [refused("theirs")];
-  const { rerender } = render(page());
+  let theirs = "theirs";
+  render(<Live next={() => page(packRows(), theirs)} />);
   pickBed("rain");
   await click(/^Missing/);
   typeArt("mine");
   await click("Save art direction");
   expect(sent[0]?.body).toMatchObject({ op: "art", text: "mine", opened: "old" });
   await click(DISCARD);
-  rerender(page(packRows(), "theirs"));
   await waitFor(() => expect(art().value).toBe("theirs"));
   expect(bed().value).toBe("rain");
 
   typeArt("mine again");
-  rerender(page(packRows(), "theirs, later"));
+  theirs = "theirs, later";
+  await act(async () => router.refresh());
   expect(art().value).toBe("mine again");
   await click("Save art direction");
   expect(sent[1]?.body).toMatchObject({ text: "mine again", opened: "theirs" });
@@ -172,4 +183,53 @@ it("sends the version the author chose to replace, once", async () => {
   await click("Save");
   expect(sent[2]?.body).toMatchObject({ opened: chain("rain"), value: chain("fire") });
   expect(sent[2]?.body).not.toHaveProperty("over");
+});
+
+it("takes the refusal away with the edit it was about", async () => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  replies = [refused(chain("fire"))];
+  render(page());
+  pickBed("rain");
+  await click("Save");
+  expect(screen.getByRole("button", { name: DISCARD })).toBeTruthy();
+  // Leaving drops the edit. A choice about it must not reach the next piece.
+  fireEvent.click(screen.getByRole("tab", { name: "All Assets" }));
+  await act(async () => {
+    fireEvent.click(screen.getByText("hall-voice", { selector: "td .mono" }));
+  });
+  expect(screen.getByRole("complementary", { name: "Editor: hall-voice" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: DISCARD })).toBeNull();
+});
+
+it("keeps the edit when the newer version does not arrive, and at the next reload", async () => {
+  replies = [refused(chain("fire"))];
+  let next: ReturnType<typeof page> | undefined;
+  render(<Live next={() => next} />);
+  pickBed("rain");
+  await click("Save");
+  await click(DISCARD);
+  expect(bed().value).toBe("rain");
+  next = page(packRows("fire"));
+  await act(async () => router.refresh());
+  expect(bed().value).toBe("rain");
+});
+
+it("shows the whole newer version when all of it changed", async () => {
+  replies = [
+    () =>
+      Response.json(
+        {
+          error: {
+            code: "GF_EDIT_CONFLICT",
+            message: "changed",
+            conflict: { fields: ["entry"], stored: { op: "replace", value: chain("fire") } },
+          },
+        },
+        { status: 409 },
+      ),
+  ];
+  const { container } = render(page());
+  pickBed("rain");
+  await click("Save");
+  expect(container.querySelector(".newer")?.textContent).toContain('"ambient": "fire"');
 });

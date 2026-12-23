@@ -88,6 +88,7 @@ function setup(mode: Mode, key: string, opts: Options = {}) {
     authoring,
     baseAuthoring,
     opened: openedAt(rows, authoring),
+    settled: vi.fn(),
     save: vi.fn(async () => true),
     saveStored: vi.fn(async () => true),
     authoringOp: vi.fn(async () => true),

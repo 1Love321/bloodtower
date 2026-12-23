@@ -23,6 +23,8 @@ export type EditorContext = {
   baseAuthoring: Authoring;
   /** What the edits on screen started from. */
   opened: Opened;
+  /** Nothing is unsaved here any more, so a refused save has nothing left to settle. */
+  settled: () => void;
   /** Save an edited entry; `touched` names the top-level fields changed (for extend overrides). */
   save: (next: unknown, touched?: readonly string[]) => Promise<boolean>;
   /** Save the raw value stored at the row's `editPath` (an override as it is written). */

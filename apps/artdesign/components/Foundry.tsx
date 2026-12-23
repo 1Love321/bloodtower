@@ -190,6 +190,16 @@ export function Foundry(props: Props) {
     setDiscard(null);
     setFresh({ ...fresh, [part]: fresh[part] + 1 });
   }
+  // A refresh that failed brought nothing newer, so it drops nothing: not now, and not at a later reload.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when a reload ends.
+  useEffect(() => {
+    if (!reloading) setDiscard(null);
+  }, [reloading]);
+  /** The edits a refusal was about are gone: saved, dropped, or left behind for another piece. */
+  const settled = useCallback(() => {
+    setDiscard((now) => (now?.art === false ? null : now));
+    setNotice((now) => (now?.conflict && now.conflict.target !== ART_TARGET ? null : now));
+  }, []);
   const missingButton = useRef<HTMLButtonElement>(null);
 
   const kinds = useMemo(() => kindsOf(props.rows), [props.rows]);
@@ -849,6 +859,7 @@ export function Foundry(props: Props) {
                   editable: !row.readOnly && row.editPath !== undefined,
                   authoring: props.authoring,
                   opened,
+                  settled,
                   baseAuthoring: props.baseAuthoring,
                   save: (next, touched) => saveEntry(row, next, touched),
                   saveStored: (stored) => saveStored(row, stored),
@@ -997,7 +1008,8 @@ function newerText(stored: unknown, fields: readonly string[]): string {
   const show = (value: unknown) =>
     typeof value === "string" ? value : JSON.stringify(value ?? null, null, 2);
   const inner = isObject(stored) && "op" in stored ? stored.value : stored;
-  if (!isObject(inner) || fields.length === 0) return show(inner) || "(empty)";
+  if (!isObject(inner) || fields.length === 0 || fields.includes("entry"))
+    return show(inner) || "(empty)";
   return fields
     .map((name) => {
       const found = (FIELDS_OF[name] ?? [name]).filter((key) => key in inner);

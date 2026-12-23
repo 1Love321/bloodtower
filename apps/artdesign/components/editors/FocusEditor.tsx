@@ -204,7 +204,12 @@ export function FocusEditor(props: {
   const [tab, setTab] = useState<string | undefined>(undefined);
   const [dirty, setDirty] = useState(false);
   const [waiting, setWaiting] = useState(false);
-  useFollow(ctx.opened, !dirty && !waiting, ctx.rows, ctx.authoring);
+  const clean = !dirty && !waiting;
+  useFollow(ctx.opened, clean, ctx.rows, ctx.authoring);
+  const { settled } = ctx;
+  useLayoutEffect(() => {
+    if (clean) settled();
+  }, [clean, settled]);
   const [nestedKey, setNestedKey] = useState(() => recall<string | null>(owner, "nested", null));
   const openRow = (key: string) => {
     if (nestedKey && dirty && !window.confirm("Discard unsaved changes and leave this editor?"))
