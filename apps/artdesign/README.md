@@ -8,7 +8,27 @@ pnpm --dir apps/artdesign build && pnpm --dir apps/artdesign start
 pnpm --dir apps/artdesign test
 ```
 
-## Solo workspace
+## The workspace
+
+A pack opens as **the wall**: its artwork and voices in story order, under plain names. Only a piece that needs you carries a mark, and the next one leads. `/` finds a piece, the arrow keys walk the wall, and the full list is one step away.
+
+A piece opens on **the easel**, which has five views. Open them in any order, by name or with the keys 1 to 5. Left and Right change the take, and Escape goes back to the wall.
+
+| View | What it is for |
+| --- | --- |
+| **Explore** | A board of references for this piece, from your packs, the reference library and open art. A pinned item keeps its own copy, so the board works with GameFoundry stopped. Library items are for looking only: ArtDesign refuses one that comes back as a take, by its look for a picture and by its exact bytes for a sound |
+| **Develop** | The brief as readable sections. The pack still holds one prompt, and a section you did not touch is saved exactly as it was. **Talk it through** is a concept conversation that belongs to the piece. T3's proposals and the conversation's appear as changes you take or leave |
+| **Create** | The one place to add a take: drop, paste or choose files, or ask for one painting from the brief. It needs no T3 pairing and no GameFoundry |
+| **Compare** | Two pictures in one frame, sliding or side by side. For a sound, changing the take keeps the moment and turns louder takes down to the quietest. Favourites and notes are kept on this computer |
+| **Review** | The take as it is, a sound at its own level. **Second opinion** comments on the words and says first that it has not seen the picture |
+
+**Use as draft** and **Approve as final** are the only two actions that change the pack's picture or recording, apart from **Make a draft with asset-studio** in Create, and each asks first. Only the author approves (DEC-384). A save among the artwork says in one line how the pack stands; **See the report** opens the compile report.
+
+**Details** holds everything else: the focus editors, IDs, inheritance, glow masks, the image gallery with **Preview on TV**, and raw JSON.
+
+What stays on this computer lives in `.artdesign`: `candidates` (takes), `boards`, `concepts`, `opinions`, `marks`, `generation` (paid requests) and `look-only`. None of it is in a pack or in git.
+
+## Lists, reviews and repairs
 
 Open a pack to see **Needs review**, **Browse all assets** and, after the first selection, **Resume**. The browser remembers one row per pack. A link with `?pack=base&row=assets:board.lantern` opens that item directly. Search stays visible. Open **Filters** for grouping, origin and status.
 
@@ -29,7 +49,7 @@ Open a draft group or a draft blocker to review one take at a time. Inherited dr
 
 **Details** has the code, the address and the browser's own message. A thumbnail in a list or a picker shows only a short mark; open the piece for the action. The live preview still reports its own failures as `GF_STAGE`.
 
-Gamefoundry stays idle during local work. Choose **Gamefoundry: Connect** for assistance and Concept Lab, or **Browse GameArt** then **Search** for references. If the catalog is offline, restart the local service and choose **Retry**. Importing a reference is a separate draft action.
+Gamefoundry stays idle during local work. Choose **Gamefoundry: Connect** for the AI helper, or **Browse GameArt** then **Search** for references. If the catalog is offline, restart the local service and choose **Retry**. Importing a reference is a separate draft action.
 
 ## Modes
 
@@ -91,7 +111,7 @@ In story mode the studio writes only the story pack: redoing, approving or addin
 
 The row's Studio section (also reached from a beat's bound asset with **Open**) has:
 
-- **Render new take**: one asset through `PACK_STUDIO_RENDERER`. A picture offers **asset-studio** or **AI image (--ai)** mode. A provider render can cost money, so it asks first, and the server refuses without `confirm: "paid"`. The take is a **draft**, the earlier file moves to `rejects`, and a failure shows the renderer's own `AS-*` / `A1-*` code. A final asset needs **Render over a final asset** ticked.
+- **Render new take** (in Create under **Make a draft with asset-studio**; for a mouth set, in Details): one asset through `PACK_STUDIO_RENDERER`. A picture offers **asset-studio** or **AI image (--ai)** mode. A provider render can cost money, so it asks first, and the server refuses without `confirm: "paid"`. The take is a **draft**, the earlier file moves to `rejects`, and a failure shows the renderer's own `AS-*` / `A1-*` code. A final asset needs **Render over a final asset** ticked.
 - **Glow mask** (picture and portrait rows): the mask `masters/glow.<entry>.png` (a PNG of the picture's size), listed as the draft image asset `glow.<entry>`. Attach your own, or render one in AI mode. asset-studio mode only takes a hand-placed mask and says so when there is none (`AS-GLOW-2`).
 
 The renderer program gets `--ai` after the request file path in AI mode; a glow request carries `glow: { painting, file }`.
@@ -114,11 +134,9 @@ The browser only talks to Artdesign: previews go through `/api/gameart/media`, a
 
 ## AI helper (optional)
 
-Artdesign asks the Gamefoundry Docker service's OpenAI-compatible `/v1` model host (`GAMEFOUNDRY_URL`, default `http://127.0.0.1:8000`); any other OpenAI-compatible server (Ollama, an MLX server, llama.cpp) works through `ARTDESIGN_AI_URL`. When none is running (Gamefoundry stopped) the helper is off: the Studio bar says so, its buttons stay hidden, and only a debug line is logged, never an error. It only suggests, except for the concept import below; the author saves what they keep, as a prompt or as draft assets.
+Artdesign asks the Gamefoundry Docker service's OpenAI-compatible `/v1` model host (`GAMEFOUNDRY_URL`, default `http://127.0.0.1:8000`); any other OpenAI-compatible server (Ollama, an MLX server, llama.cpp) works through `ARTDESIGN_AI_URL`. When none is running (Gamefoundry stopped) the helper is off: the Studio bar says so, its buttons stay hidden, and only a debug line is logged, never an error. It only suggests; the author saves what they keep, as a prompt or as draft assets.
 
 With Gamefoundry's game-art presets listed, text tasks (prompt drafts, variant ideas, drop-in names) use `gameart-prompt` and a dropped picture goes to `gameart-vision`. The author's model pick, or `ARTDESIGN_AI_MODEL`, always wins.
-
-- **Pull concept sample as draft** (atomic picture or sound rows you can edit): paste a Concept Lab session id. Artdesign reads `GET /api/concepts/<id>/sample`, downloads the first pinned reference of a fitting type (or the one named by `reference` in the API) and saves it as a new **draft** take, moving an earlier draft file to `rejects`. A final asset is refused (redo it first), the base pack stays read-only in story mode (`GF_BASE_READONLY`), and nothing is ever approved for you (DEC-384).
 
 - **Draft prompt** (atomic picture or sound rows): combines the character's profile and voice, the pack's art direction (Studio panel), the `when` of every beat that can play the asset, and the target mood into an image prompt, TTS delivery style or sound prompt. **Use as prompt** saves it through the prompt history.
 - **Drop-in identification**: suggests id, kind, character, mood, tags and caption for a dropped file (small images go to the model as a data URL for vision models).
@@ -241,14 +259,13 @@ recovery, reopen the image before saving again. The original pin retains your
 edited proposal for comparison. A separate local copy of the interrupted save
 stays in the connections folder. Use one ArtDesign server for a given pack.
 
-### Generate one candidate
+### Paint one from the brief
 
-Pin an editable image with a saved brief. Open **Image candidates**, check a
-tool connection and choose the verified model. Review the saved text and cost.
-Only **Generate one candidate** submits a paid image request. The selected
-provider receives the saved text and framing. References, local paths, pack
-data and the T3 conversation stay on this computer. To use reference images,
-create the result separately and choose **Import image**.
+In **Create**, choose **Review a request to** Gemini or OpenAI. ArtDesign checks
+that the model answers, which costs nothing, then shows the painter, the shape,
+the cost and what is sent. Only **Paint one picture** submits a paid request, for
+one image. The provider receives the saved brief and the shape. The board,
+references, local paths, pack data and the T3 conversation stay on this computer.
 
 | Provider | Server model setting | Supported model IDs |
 | --- | --- | --- |
@@ -265,15 +282,15 @@ Gemini adapts asset-studio’s single-picture prompt and size profile to one
 It requests 16:9 for paintings and 4:5 for portraits without running a pack
 export. OpenAI uses the [Images API](https://developers.openai.com/api/reference/resources/images/methods/generate)
 with one medium-quality PNG at 1536×864 or 1024×1280. Both paths validate
-one inline image before it appears in the gallery. They never follow image
+one inline image before it joins the takes. They never follow image
 URLs or switch providers on failure. Offline fixtures exercise both APIs.
 
-Each request belongs to the original image even if you switch pins. Reopen
-the gallery to see completed work. The candidate stores the model, estimate,
+Each request belongs to its piece. You can leave while it is painted, and it
+joins the takes when it is done. The take stores the model, estimate,
 request ID, saved text and revision. It stays separate from the active take.
 
-After an interruption check the provider and gallery before confirming a new
-request. A missing response can still mean a charge. ArtDesign never retries
+After an unclear answer the next request stays blocked until you check the
+provider and the takes and say so. A missing response can still mean a charge. ArtDesign never retries
 automatically. Keep the local `generation` folder alongside `candidates` under
 `.artdesign` so the server can recognize previously submitted requests.
 
@@ -301,8 +318,8 @@ candidate remains in the gallery.
 
 ### Compare images
 
-**Image candidates** opens each new import large. Select a previous import
-to reopen it. **Compare** shows two equal frames. Pick **Left** or **Right**
+This is the gallery in Details, which also has the TV preview. **Add a take** goes
+to Create. Select a take in **Image candidates** to open it large. **Compare** shows two equal frames. Pick **Left** or **Right**
 then a thumbnail to replace that side, or use the arrow keys. **Latest** returns
 to the newest available image. Escape closes the gallery without saving edits.
 A candidate keeps the saved prompt at import. If that prompt changes, both

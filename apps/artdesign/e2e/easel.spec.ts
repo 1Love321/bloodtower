@@ -38,7 +38,9 @@ test("a take goes from the tray to draft to final, and the pack changes only the
     const scale = Math.min((box?.width ?? 0) / 1600, (box?.height ?? 0) / 900);
     expect((1600 * 900 * scale ** 2) / (1440 * 900)).toBeGreaterThanOrEqual(0.55);
     const controls = easel(page).locator("button,input,select,textarea,summary,a,audio");
-    expect(await controls.filter({ visible: true }).count()).toBeLessThanOrEqual(15);
+    // Not counting the takes themselves: other specs add some to this piece.
+    const shown = await controls.filter({ visible: true }).count();
+    expect(shown - (await takes.count())).toBeLessThanOrEqual(12);
     expect(readFileSync(file)).toEqual(before);
 
     const use = page.getByRole("button", { name: "Use as draft" });

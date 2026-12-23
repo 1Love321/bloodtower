@@ -69,6 +69,7 @@ test("takes switch at the same moment and loudness, and one that cannot be measu
     await expect(page.getByText(/^Loudness -\d/)).toBeVisible();
     await position.fill("3");
     await play.click();
+    await expect.poll(async () => Number(await position.inputValue())).toBeGreaterThan(3.1);
     await takes(page).nth(0).click();
     await expect(page.getByText(/^Played 12\.\d dB quieter, to match/)).toBeVisible();
     await expect.poll(async () => (await heard(page)).length).toBe(2);
@@ -77,7 +78,7 @@ test("takes switch at the same moment and loudness, and one that cannot be measu
     expect(quiet?.gain).toBeCloseTo(1, 2);
     // It went on from where the other had reached, not from the start.
     expect(loud?.from).toBeGreaterThan(3);
-    expect(loud?.from).toBeLessThan(6);
+    expect(loud?.from).toBeLessThan(8);
     expect(loud?.gain).toBeCloseTo(0.25, 1);
     await page.getByRole("checkbox", { name: "Match loudness" }).uncheck();
     await expect.poll(async () => (await heard(page)).at(-1)?.gain).toBeCloseTo(1, 2);

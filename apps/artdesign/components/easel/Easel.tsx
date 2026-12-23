@@ -74,6 +74,7 @@ export function Easel(props: {
   conversation: ReactNode;
   /** The view to open in; null follows what the piece needs. */
   start: ViewName | null;
+  onView: (view: ViewName) => void;
   onWall: () => void;
   onDetails: () => void;
   saveEntry: (row: Row, next: unknown, touched: readonly string[]) => Promise<boolean>;
@@ -89,7 +90,8 @@ export function Easel(props: {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const { takes, loading, error, unreadable, reload } = useTakes(ctx.packId, row);
   const marks = useMarks(ctx.packId, row.key);
-  const [chosen, setChosen] = useState<ViewName | null>(props.start);
+  const chosen = props.start;
+  const setChosen = props.onView;
   const [picked, setPicked] = useState<string | null>(null);
   /** A second opinion stands beside the picture only when asked for. */
   const [asking, setAsking] = useState(false);

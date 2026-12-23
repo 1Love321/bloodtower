@@ -459,6 +459,22 @@ button.ghost {
   border: 1px solid var(--ok);
 }
 
+.report-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 14px;
+  background: #1a1a1c;
+  color: var(--text);
+  font-size: 14px;
+}
+.report-line button {
+  border: 0;
+  background: none;
+  text-decoration: underline;
+}
 .report.failed {
   border-color: var(--error);
 }

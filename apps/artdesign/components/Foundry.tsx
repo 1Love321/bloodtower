@@ -91,6 +91,8 @@ const notCompiled = (pack: string): Compiled => ({
 });
 
 /** What a save or the Compile button last did, for the quiet top-bar pill. */
+const count = (things: number) => (things === 1 ? "1 thing" : `${things} things`);
+
 function compileStatus({ report, last, thrown }: Compiled, autoCompile: boolean): string {
   if (thrown) return `Compile: did not run (${thrown})`;
   if (report) return report.ok ? "Preview updated" : "Compile: failed";
@@ -155,8 +157,8 @@ export function Foundry(props: Props) {
   const [tab, setTab] = useState<Tab | null>(null);
   const [selected, setSelected] = useState<string | null>(props.initialRow);
   const [details, setDetails] = useState(props.detailed === true);
-  /** The easel's view, when a piece is opened to do one thing. */
-  const [start, setStart] = useState<ViewName | null>(null);
+  /** The view chosen for a piece. It outlives the easel, which opens anew after a conflict. */
+  const [start, setStart] = useState<{ key: string; view: ViewName | null } | null>(null);
   /** What shows when no piece is open. */
   const [home, setHome] = useState<"wall" | "list">(props.listed ? "list" : "wall");
   /** The beat a bound asset was opened from, so "Back to beat" returns to it. */
@@ -169,6 +171,8 @@ export function Foundry(props: Props) {
   const [stored, setCompiled] = useState<Compiled>(() => notCompiled(props.packId));
   const compiled = stored.pack === props.packId ? stored : notCompiled(props.packId);
   const { report, last: lastCompile } = compiled;
+  /** The compile report the author asked to read in full. */
+  const [whole, setWhole] = useState<CompileReport | null>(null);
   const [ai, setAi] = useState<AiStatus | null>(null);
   const [aiModel, setAiModel] = useState("");
   const [studioOpen, setStudioOpen] = useState(false);
@@ -236,7 +240,7 @@ export function Foundry(props: Props) {
   }, []);
   const select = (key: string, inDetails = false, view: ViewName | null = null) => {
     if (!mayLeave()) return;
-    setStart(view);
+    setStart({ key, view });
     setSelected(key);
     setDetails(inDetails);
     setReturnTo(null);
@@ -441,6 +445,14 @@ export function Foundry(props: Props) {
   // What stands on the easel. A beat, a pool or a cue has nothing to look at: it opens in Details.
   const subject = row && subjectOf(row, props.rows);
   const surface = !row ? home : subject && !details ? "easel" : "piece";
+  // A save made among the artwork says how the pack stands in one line; the report is one step away.
+  const brief =
+    report !== null &&
+    (surface === "wall" || surface === "easel") &&
+    whole !== report &&
+    lastCompile !== null &&
+    "report" in lastCompile &&
+    lastCompile.report === report;
   const piece = useMemo(
     () => props.wall.flatMap((group) => group.pieces).find((item) => item.key === selected),
     [props.wall, selected],
@@ -587,7 +599,21 @@ export function Foundry(props: Props) {
           </div>
         )}
 
-        {report && (
+        {brief && report && (
+          <p className="report-line" role="status">
+            {report.ok
+              ? `Saved. ${count(report.warnings.length)} to check before release.`
+              : `Saved. The game keeps its last playable version until ${count(report.errors.length)} ${report.errors.length === 1 ? "is" : "are"} finished.`}{" "}
+            <button type="button" onClick={() => setWhole(report)}>
+              See the report
+            </button>
+            <button type="button" onClick={() => setCompiled({ ...compiled, report: null })}>
+              Dismiss
+            </button>
+          </p>
+        )}
+
+        {report && !brief && (
           <section className={`report ${report.ok ? "ok" : "failed"}`} aria-label="Compile report">
             <p>
               {report.ok ? (
@@ -648,7 +674,8 @@ export function Foundry(props: Props) {
                 ? tab.session
                 : undefined
             }
-            start={start}
+            start={start?.key === row.key ? start.view : null}
+            onView={(view) => setStart({ key: row.key, view })}
             onWall={() => goHome(home)}
             onDetails={() => select(row.key, true)}
             saveEntry={saveEntry}
