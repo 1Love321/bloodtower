@@ -18,7 +18,16 @@ Open a pack to see **Needs review**, **Browse all assets** and, after the first 
 
 Open a draft group or a draft blocker to review one take at a time. Inherited drafts open in the owning pack. Use Left and Right to flip between takes, change the background to inspect transparent edges, and press Escape to return. **Approve to final** confirms one take. If the file changes, reload and review it again. No review action publishes a pack.
 
-For an audition failure, **Reveal details** shows the file and browser diagnostic. **Retry** reloads that take without touching the editor. A successful start clears the audition notice.
+**A picture or recording that will not open** says why in one sentence with one action (issue #1241), and opens again after the repair with no page reload:
+
+| Cause | Action |
+|---|---|
+| The file is missing | **Look again** |
+| git-lfs never downloaded it | **Download it** runs `git lfs pull` for that one file, only on your click |
+| The file is damaged, empty or a picture cut short | **Check again** |
+| ArtDesign itself has stopped | **Reconnect** |
+
+**Details** has the code, the address and the browser's own message. A thumbnail in a list or a picker shows only a short mark; open the piece for the action. The live preview still reports its own failures as `GF_STAGE`.
 
 Gamefoundry stays idle during local work. Choose **Gamefoundry: Connect** for assistance and Concept Lab, or **Browse GameArt** then **Search** for references. If the catalog is offline, restart the local service and choose **Retry**. Importing a reference is a separate draft action.
 
@@ -38,6 +47,8 @@ Beats come from the Engine Beat Registry in `@dark-tower/pack-core`. A beat row 
 ## Focus editors
 
 Clicking a row opens its focus editor (issue #953). Every editor saves through the server, which validates the whole pack against the pack-v3 Source schema before an atomic write, and keeps the base read-only in story mode (`GF_BASE_READONLY`). Each editor has a live `<StagePlayer />` preview with a **Cycle variant / Test mood** bar, playing the unsaved draft. **Raw JSON** stays available for every pack row.
+
+**Unsaved work** (issue #1240) is kept in this browser while you type, so a reload, a crash or a closed tab does not lose it. Open the piece again and it offers **Restore** or **Discard this copy**. If the piece was saved again since, **See what changed** shows both versions first. Saving or discarding removes the copy, and work open in another tab is not offered until that tab closes. **Raw JSON** and the art direction field are not kept.
 
 **Two tabs, or a file changed on disk** (issue #1239): every save says what it was opened with. If the stored piece changed since, edits to different fields are merged. An edit to the same field is refused (`GF_EDIT_CONFLICT`): your words stay in the editor, and you choose between **Keep mine** and loading the newer version. A take and its status count as one field, as do a pool's variants and weights. Briefs, mouth anchors, art direction and bindings are single values, so any newer one is a conflict. An editor remembers what its unsaved edits started from, so a page reload under it does not hide a newer version.
 

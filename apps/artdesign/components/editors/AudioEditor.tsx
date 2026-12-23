@@ -12,6 +12,13 @@ import type { Row } from "../../lib/rows.ts";
 import { ownerOf, PREVIEW_ID, packMediaUrl, stageLibraryOf } from "../../lib/stage.ts";
 import type { Notice } from "../api.ts";
 import { MediaPreview } from "../MediaPreview.tsx";
+import {
+  freshUrl,
+  MediaProblem,
+  type MediaTrouble,
+  refusal,
+  useMediaProblem,
+} from "../MediaProblem.tsx";
 import { poolsWith } from "./GameArtModal.tsx";
 import {
   assetWrites,
@@ -45,7 +52,6 @@ const MEDIA_ERRORS: Record<number, string> = {
 type Analysis =
   | { state: "loading" }
   | { state: "unavailable"; reason: string }
-  | { state: "error"; code: string; message: string }
   | { state: "ready"; peaks: number[]; lufs: number | undefined; seconds: number };
 
 type AudioContextClass = new () => {
@@ -59,10 +65,14 @@ type AudioContextClass = new () => {
 };
 
 /** Fetch and decode a file for its waveform and loudness. Failures carry their error code. */
-function useAnalysis(url: string, onError: (notice: Notice) => void): Analysis {
+function useAnalysis(
+  url: string,
+  onError: (notice: Notice) => void,
+): { analysis: Analysis; trouble: MediaTrouble } {
   const [analysis, setAnalysis] = useState<Analysis>({ state: "loading" });
-  const report = useRef(onError);
-  report.current = onError;
+  const trouble = useMediaProblem(url, onError);
+  const { fail: report, tries } = trouble;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new try reads the file again.
   useEffect(() => {
     let live = true;
     const Ctx = (globalThis as { AudioContext?: AudioContextClass }).AudioContext;
@@ -70,31 +80,22 @@ function useAnalysis(url: string, onError: (notice: Notice) => void): Analysis {
       setAnalysis({ state: "unavailable", reason: "this browser has no Web Audio" });
       return;
     }
-    const fail = (code: string, message: string) => {
-      if (!live) {
-        console.error(`[${code}] ${message}`);
-        return;
-      }
-      setAnalysis({ state: "error", code, message });
-      report.current({ code, message, inline: true });
+    setAnalysis({ state: "loading" });
+    const fail: MediaTrouble["fail"] = (code, detail, known) => {
+      if (live) report(code, detail, known);
+      else console.error(`[${code}] ${detail} (${url})`);
     };
     (async () => {
       let data: ArrayBuffer;
       try {
         const response = await fetch(url);
         if (!response.ok) {
-          const reason =
-            response.status === 404
-              ? "Recording not found. Check the source pack."
-              : response.status >= 500
-                ? "Media service unavailable. Check the local server."
-                : "Cannot load this recording.";
-          fail("GF_MEDIA_LOAD", `${reason} HTTP ${response.status} · ${url}`);
+          fail("GF_MEDIA_LOAD", "cannot load recording", await refusal(response));
           return;
         }
         data = await response.arrayBuffer();
       } catch (error) {
-        fail("GF_MEDIA_LOAD", `cannot load ${url}: ${String(error)}`);
+        fail("GF_MEDIA_LOAD", "cannot load recording", { cause: "stopped", detail: String(error) });
         return;
       }
       const ctx = new Ctx();
@@ -112,18 +113,23 @@ function useAnalysis(url: string, onError: (notice: Notice) => void): Analysis {
           });
         }
       } catch (error) {
-        fail("GF_MEDIA_DECODE", `cannot decode ${url}: ${String(error)}`);
+        fail("GF_MEDIA_DECODE", "cannot decode recording", {
+          cause: "damaged",
+          detail: String(error),
+        });
       } finally {
         await ctx.close().catch((error: unknown) => {
           console.error(`[GF_MEDIA_DECODE] cannot close the audio context: ${String(error)}`);
         });
       }
-    })().catch((error: unknown) => fail("GF_INTERNAL", `audio analysis: ${String(error)}`));
+    })().catch((error: unknown) =>
+      fail("GF_INTERNAL", "audio analysis", { cause: "unknown", detail: String(error) }),
+    );
     return () => {
       live = false;
     };
-  }, [url]);
-  return analysis;
+  }, [url, tries, report]);
+  return { analysis, trouble };
 }
 
 function Waveform({ analysis }: { analysis: Analysis }) {
@@ -132,12 +138,6 @@ function Waveform({ analysis }: { analysis: Analysis }) {
       return <p className="muted small">Measuring…</p>;
     case "unavailable":
       return <p className="muted small">Waveform and LUFS unavailable: {analysis.reason}.</p>;
-    case "error":
-      return (
-        <p className="media-error" role="alert">
-          <span className="code">{analysis.code}</span> {analysis.message}
-        </p>
-      );
     case "ready": {
       const w = analysis.peaks.length;
       return (
@@ -163,7 +163,9 @@ function Waveform({ analysis }: { analysis: Analysis }) {
 }
 
 export function AnalysisView({ url, onError }: { url: string; onError: (notice: Notice) => void }) {
-  return <Waveform analysis={useAnalysis(url, onError)} />;
+  const { analysis, trouble } = useAnalysis(url, onError);
+  if (trouble.problem) return <MediaProblem trouble={trouble} what="recording" />;
+  return <Waveform analysis={analysis} />;
 }
 
 /** An inline audition player. Load and play failures are reported with their codes. */
@@ -174,41 +176,33 @@ export function Audition(props: { src: string; label: string; onError: (notice: 
 function TakePlayer(props: { src: string; label: string; onError: (notice: Notice) => void }) {
   const audio = useRef<HTMLAudioElement>(null);
   const attempt = useRef(0);
-  const reported = useRef<Notice | null>(null);
-  const [failed, setFailed] = useState<Notice>();
+  /** What this play has reported: a bad file both errors and refuses to play. */
+  const reported = useRef<"load" | "play" | null>(null);
+  const trouble = useMediaProblem(props.src, props.onError);
+  const { problem, tries } = trouble;
   const report = (el: HTMLAudioElement, rejection?: unknown) => {
     if (el !== audio.current) return;
     const code = el.error?.code;
-    const media = code === undefined ? "unknown" : (MEDIA_ERRORS[code] ?? String(code));
-    const problem = {
-      code: code !== undefined || !rejection ? "GF_MEDIA_LOAD" : "GF_MEDIA_PLAY",
-      message:
-        props.label +
-        " · " +
-        media +
-        (el.error?.message ? ` · ${el.error.message}` : "") +
-        (rejection ? ` · ${String(rejection)}` : ""),
-      inline: true,
-    };
-    if (reported.current) {
-      const first = reported.current;
-      if (first.code === "GF_MEDIA_PLAY" && problem.code === "GF_MEDIA_LOAD") {
-        console.error(`[${problem.code}] ${problem.message}`);
-        reported.current = problem;
-        setFailed({ ...problem, message: `${problem.message} · ${first.message}` });
-      }
-      return;
-    }
-    reported.current = problem;
-    setFailed(problem);
-    props.onError(problem);
+    const kind = code === undefined && rejection ? "play" : "load";
+    if (reported.current === "load" || reported.current === kind) return;
+    reported.current = kind;
+    const detail = [
+      props.label,
+      code === undefined ? "" : (MEDIA_ERRORS[code] ?? String(code)),
+      el.error?.message ?? "",
+      rejection ? String(rejection) : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    if (kind === "load") trouble.fail("GF_MEDIA_LOAD", detail);
+    else trouble.fail("GF_MEDIA_PLAY", detail, { cause: "blocked", detail: "play was refused" });
   };
   const play = () => {
     const el = audio.current;
     if (!el) return;
     const token = ++attempt.current;
     reported.current = null;
-    if (failed) el.load();
+    if (el.error) el.load();
     el.currentTime = 0;
     el.play().catch((error: unknown) => {
       if (token === attempt.current) report(el, error);
@@ -216,41 +210,27 @@ function TakePlayer(props: { src: string; label: string; onError: (notice: Notic
   };
   return (
     <span className="audition">
-      <button type="button" onClick={play}>
-        {failed ? "Retry" : "Audition"}
-      </button>
+      {!problem && (
+        <button type="button" onClick={play}>
+          Audition
+        </button>
+      )}
       {/* biome-ignore lint/a11y/useMediaCaption: raw audio take */}
       <audio
         ref={audio}
         controls
         preload="none"
-        src={props.src}
+        src={freshUrl(props.src, tries)}
         onPlay={() => {
           reported.current = null;
         }}
         onPlaying={() => {
           reported.current = null;
-          setFailed(undefined);
+          trouble.clear();
         }}
         onError={(e) => report(e.currentTarget)}
       />
-      {failed && (
-        <span className="audition-error" role="alert">
-          {failed.message.includes("MEDIA_ERR_DECODE")
-            ? "This browser couldn’t decode the recording. Try again or check the source file."
-            : failed.message.includes("MEDIA_ERR_NETWORK")
-              ? "The connection was interrupted. Check the local server."
-              : failed.message.includes("MEDIA_ERR_SRC_NOT_SUPPORTED")
-                ? "Check the file and its audio format."
-                : "This take couldn’t play. Check the file and try again."}
-          <details>
-            <summary>Reveal details</summary>
-            <code>
-              {failed.code} · {failed.message}
-            </code>
-          </details>
-        </span>
-      )}
+      <MediaProblem trouble={trouble} what="recording" onRetry={play} />
     </span>
   );
 }

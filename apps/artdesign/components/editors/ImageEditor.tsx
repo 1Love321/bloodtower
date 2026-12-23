@@ -10,6 +10,7 @@ import { bucketOf } from "../../lib/entities.ts";
 import type { Row } from "../../lib/rows.ts";
 import { ownerOf, packMediaUrl } from "../../lib/stage.ts";
 import { MediaPreview } from "../MediaPreview.tsx";
+import { MediaCanvas } from "../MediaProblem.tsx";
 import { RelatedAudio } from "./AudioEditor.tsx";
 import { poolsWith } from "./GameArtModal.tsx";
 import {
@@ -168,11 +169,6 @@ export function ImageEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic 
     setCaptions({});
   };
 
-  const loadError = () => {
-    const message = `cannot load image ${owner}/${draft.file}; the server log has the GF_MEDIA_READ or GF_MEDIA_PATH reason.`;
-    console.error(`[GF_MEDIA_LOAD] ${message}`);
-    ctx.notify({ code: "GF_MEDIA_LOAD", message });
-  };
   const thumb = (file: string) => (
     <MediaPreview
       key={file}
@@ -302,16 +298,19 @@ export function ImageEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic 
           </p>
         ) : anchored ? (
           <>
-            <MouthAnchorCanvas
-              key={file}
-              src={packMediaUrl(owner, file)}
-              alt={ctx.row.name}
-              anchor={point ?? own(ctx.authoring.anchors, ctx.row.id)}
-              show={showAnchor}
-              editable={ctx.editable}
-              onChange={setPoint}
-              onLoadError={loadError}
-            />
+            <MediaCanvas key={file} url={packMediaUrl(owner, file)} onError={ctx.notify}>
+              {(src, onLoadError) => (
+                <MouthAnchorCanvas
+                  src={src}
+                  alt={ctx.row.name}
+                  anchor={point ?? own(ctx.authoring.anchors, ctx.row.id)}
+                  show={showAnchor}
+                  editable={ctx.editable}
+                  onChange={setPoint}
+                  onLoadError={onLoadError}
+                />
+              )}
+            </MediaCanvas>
             <div className="transport" role="toolbar" aria-label="Portrait controls">
               <button
                 type="button"
@@ -323,15 +322,14 @@ export function ImageEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic 
             </div>
           </>
         ) : (
-          <div className="art-preview">
-            {/* biome-ignore lint/performance/noImgElement: local pack media, served raw by /api/media. */}
-            <img
-              key={file}
-              src={packMediaUrl(owner, file)}
-              alt={ctx.row.name}
-              onError={loadError}
-            />
-          </div>
+          <MediaCanvas key={file} url={packMediaUrl(owner, file)} onError={ctx.notify}>
+            {(src, onLoadError) => (
+              <div className="art-preview">
+                {/* biome-ignore lint/performance/noImgElement: local pack media, served raw by /api/media. */}
+                <img src={src} alt={ctx.row.name} onError={onLoadError} />
+              </div>
+            )}
+          </MediaCanvas>
         )}
       </StageCanvas>
       <InspectorTabs tabs={tabs} />

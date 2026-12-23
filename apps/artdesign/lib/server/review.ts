@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { compilePack } from "@dark-tower/pack-core/compiler";
 import { errorText, GfError } from "../errors.ts";
+import { isPointer } from "./media-file.ts";
 import { resolveInside, type Workspace } from "./packs.ts";
 
 export function revision(file: string, data: Buffer) {
@@ -15,10 +16,7 @@ export function revision(file: string, data: Buffer) {
 export async function takeRevision(ws: Workspace, file: string) {
   const path = await resolveInside(ws.active, file);
   const data = await readFile(path);
-  if (
-    !data.length ||
-    data.subarray(0, 42).toString().startsWith("version https://git-lfs.github.com/spec/")
-  )
+  if (!data.length || isPointer(data))
     throw new GfError("GF_MEDIA_READ", `Missing media bytes for ${file}`);
   return revision(file, data);
 }

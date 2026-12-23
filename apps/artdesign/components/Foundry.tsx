@@ -447,7 +447,6 @@ export function Foundry(props: Props) {
     mode: props.mode,
     selected,
     onSelect: select,
-    onMediaError: setNotice,
   };
 
   return (
@@ -754,11 +753,7 @@ export function Foundry(props: Props) {
               {row.name !== row.id && <p className="muted">{row.name}</p>}
               {row.media && (
                 <div className="stage-media">
-                  <MediaPreview
-                    key={`${row.media.pack}/${row.media.file}`}
-                    media={row.media}
-                    onError={setNotice}
-                  />
+                  <MediaPreview key={`${row.media.pack}/${row.media.file}`} media={row.media} />
                 </div>
               )}
               <p className="muted small">{factsOf(row)}</p>
@@ -790,7 +785,7 @@ export function Foundry(props: Props) {
                       .filter((item) => item.media?.type === "image")
                       .slice(0, 3)
                       .map((item) => (
-                        <MediaPreview key={item.key} media={item.media} />
+                        <MediaPreview key={item.key} media={item.media} brief />
                       ))}
                   </span>
                   <span>
@@ -1048,7 +1043,6 @@ function ItemTable(props: {
   mode: Mode;
   selected: string | null;
   onSelect: (key: string) => void;
-  onMediaError: (error: Notice) => void;
 }) {
   return (
     <table className="list" aria-label={props.label}>
@@ -1086,7 +1080,7 @@ function ItemTable(props: {
                   <MediaPreview
                     key={item.media ? `${item.media.pack}/${item.media.file}` : "none"}
                     media={item.media}
-                    onError={props.onMediaError}
+                    brief
                   />
                 )}
               </td>

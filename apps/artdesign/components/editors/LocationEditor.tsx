@@ -17,6 +17,7 @@ import { asAsset, asCharacter, editableEntry } from "../../lib/edit-target.ts";
 import type { Row } from "../../lib/rows.ts";
 import { ownerOf, packMediaUrl, stageLibraryOf } from "../../lib/stage.ts";
 import { MediaPreview } from "../MediaPreview.tsx";
+import { MediaCanvas } from "../MediaProblem.tsx";
 import { RelatedAudio } from "./AudioEditor.tsx";
 import { CameraCanvas } from "./CameraCanvas.tsx";
 import { MoodsPanel } from "./CharacterEditor.tsx";
@@ -344,11 +345,6 @@ export function LocationEditor(props: {
     setRevision((n) => n + 1);
   };
 
-  const loadError = () => {
-    const message = `cannot load image ${owner}/${draft.file}; the server log has the GF_MEDIA_READ or GF_MEDIA_PATH reason.`;
-    console.error(`[GF_MEDIA_LOAD] ${message}`);
-    ctx.notify({ code: "GF_MEDIA_LOAD", message });
-  };
   const setMove = (camera: CameraMove | undefined) => {
     const next = { ...draft };
     if (camera === undefined) delete next.camera;
@@ -487,30 +483,32 @@ export function LocationEditor(props: {
         {draft.file === undefined ? (
           <p className="card muted">No file yet (missing). Add a take to see it here.</p>
         ) : painting ? (
-          <CameraCanvas
-            key={draft.file}
-            src={packMediaUrl(owner, draft.file)}
-            alt={ctx.row.name}
-            packId={ctx.packId}
-            id={ctx.row.id}
-            move={draft.camera}
-            playable={playable}
-            editable={ctx.editable}
-            library={library}
-            onChange={setMove}
-            onLoadError={loadError}
-            onError={ctx.notify}
-          />
+          <MediaCanvas key={draft.file} url={packMediaUrl(owner, draft.file)} onError={ctx.notify}>
+            {(src, onLoadError) => (
+              <CameraCanvas
+                src={src}
+                alt={ctx.row.name}
+                packId={ctx.packId}
+                id={ctx.row.id}
+                move={draft.camera}
+                playable={playable}
+                editable={ctx.editable}
+                library={library}
+                onChange={setMove}
+                onLoadError={onLoadError}
+                onError={ctx.notify}
+              />
+            )}
+          </MediaCanvas>
         ) : (
-          <div className="art-preview">
-            {/* biome-ignore lint/performance/noImgElement: local pack media, served raw by /api/media. */}
-            <img
-              key={draft.file}
-              src={packMediaUrl(owner, draft.file)}
-              alt={ctx.row.name}
-              onError={loadError}
-            />
-          </div>
+          <MediaCanvas key={draft.file} url={packMediaUrl(owner, draft.file)} onError={ctx.notify}>
+            {(src, onLoadError) => (
+              <div className="art-preview">
+                {/* biome-ignore lint/performance/noImgElement: local pack media, served raw by /api/media. */}
+                <img src={src} alt={ctx.row.name} onError={onLoadError} />
+              </div>
+            )}
+          </MediaCanvas>
         )}
       </StageCanvas>
       <InspectorTabs tabs={tabs} />
