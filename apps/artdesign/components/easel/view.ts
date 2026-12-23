@@ -1,7 +1,9 @@
 // What every view of the easel is given. A view draws the stage and, when it needs one, a side.
 import type { ReactNode } from "react";
+import type { HistoryEntry } from "../../lib/authoring.ts";
 import type { Row } from "../../lib/rows.ts";
 import type { StudioContext } from "../studio-context.ts";
+import type { BriefDraft } from "./develop/useBrief.ts";
 import type { TakeMarks } from "./marks.ts";
 import type { Take } from "./takes.ts";
 
@@ -23,6 +25,16 @@ export type EaselView = {
   /** Favourites and notes on the takes. */
   marks: TakeMarks;
   go: (view: ViewName) => void;
+  /** The brief, with what is typed but not saved. */
+  brief: BriefDraft;
+  /** Every brief saved for it, oldest first. */
+  history: readonly HistoryEntry[];
+  /** The T3 session, when it is paired with this piece. */
+  session: string | undefined;
+  /** Where a view puts its one main action. */
+  slot: HTMLElement | null;
+  /** What the board and the concept put beside the brief. */
+  aside?: ReactNode;
   /** Read the added pictures again. */
   reload: () => Promise<void>;
 };

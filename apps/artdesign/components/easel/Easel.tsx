@@ -3,8 +3,8 @@
 // One piece on the easel (issue #1245, DESIGN.md "The easel"): the artwork fills the window, its takes
 // lie in a tray under it, and there is one main action. Everything the editors can do is one step
 // away, in Details.
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { Authoring } from "../../lib/authoring.ts";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type Authoring, type AuthoringOp, own } from "../../lib/authoring.ts";
 import type { AutoCompile } from "../../lib/compile-report.ts";
 import { NEED_WORDS, needOf } from "../../lib/names.ts";
 import type { Row } from "../../lib/rows.ts";
@@ -14,6 +14,8 @@ import { MediaPreview } from "../MediaPreview.tsx";
 import { type Opened, useFollow } from "../opened.ts";
 import type { StudioContext } from "../studio-context.ts";
 import { Compare } from "./compare/Compare.tsx";
+import { Develop } from "./develop/Develop.tsx";
+import { useBrief } from "./develop/useBrief.ts";
 import { useMarks } from "./marks.ts";
 import { TakePicture } from "./TakePicture.tsx";
 import { isPicture, type Take, useTakes } from "./takes.ts";
@@ -40,7 +42,8 @@ const Stage: EaselPart = (view) => (
   </div>
 );
 
-const PARTS: Partial<Record<ViewName, EaselPart>> = { Compare };
+const PICTURE: Partial<Record<ViewName, EaselPart>> = { Develop, Compare };
+const SOUND: Partial<Record<ViewName, EaselPart>> = { Develop };
 
 export function Easel(props: {
   ctx: StudioContext;
@@ -50,6 +53,11 @@ export function Easel(props: {
   words: string | undefined;
   authoring: Authoring;
   opened: Opened;
+  authoringOp: (op: AuthoringOp) => Promise<boolean>;
+  /** Nothing typed here is unsaved any more. */
+  settled: () => void;
+  /** The T3 session, when it is paired with this piece. */
+  session: string | undefined;
   /** The T3 conversation, when one is paired. */
   conversation: ReactNode;
   onWall: () => void;
@@ -57,8 +65,13 @@ export function Easel(props: {
   saveEntry: (row: Row, next: unknown, touched: readonly string[]) => Promise<boolean>;
 }) {
   const { ctx, row, title } = props;
-  // Nothing typed here is unsaved, so a save starts from what the page shows.
-  useFollow(props.opened, true, ctx.rows, props.authoring);
+  const brief = useBrief(ctx.packId, row, props.authoringOp);
+  useFollow(props.opened, !brief.dirty, ctx.rows, props.authoring);
+  const { settled } = props;
+  useLayoutEffect(() => {
+    if (!brief.dirty) settled();
+  }, [brief.dirty, settled]);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const { takes, loading, error, unreadable, reload } = useTakes(ctx.packId, row);
   const marks = useMarks(ctx.packId, row.key);
   const [chosen, setChosen] = useState<ViewName | null>(null);
@@ -217,13 +230,17 @@ export function Easel(props: {
     take,
     pick: setPicked,
     marks,
+    brief,
+    history: own(props.authoring.history, row.id) ?? [],
+    session: props.session,
+    slot,
     go: setChosen,
     reload,
   };
-  const Part = (isPicture(row) && PARTS[view]) || Stage;
+  const Part = (isPicture(row) ? PICTURE : SOUND)[view] ?? Stage;
 
   return (
-    <main className="easel" aria-label="Easel" ref={root} tabIndex={-1}>
+    <main className="easel" aria-label="Easel" ref={root} tabIndex={-1} data-dirty={brief.dirty}>
       <header className="easel-bar">
         <div className="easel-name">
           <button type="button" onClick={props.onWall} aria-label="Back to the wall">
@@ -250,6 +267,7 @@ export function Easel(props: {
           <button type="button" onClick={props.onDetails}>
             Details
           </button>
+          <span className="easel-slot" ref={setSlot} />
           {action}
         </div>
       </header>

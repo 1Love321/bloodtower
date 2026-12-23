@@ -146,7 +146,7 @@ const show = (piece: string | null, home: "wall" | "list", details = false) => {
 
 const dirty = () =>
   !!document.querySelector(
-    '.focus-editor[data-dirty="true"],.focus-editor[data-waiting="true"],.easel [data-dirty="true"]',
+    '.focus-editor[data-dirty="true"],.focus-editor[data-waiting="true"],.easel[data-dirty="true"],.easel [data-dirty="true"]',
   );
 
 export function Foundry(props: Props) {
@@ -628,7 +628,7 @@ export function Foundry(props: Props) {
       {surface === "easel" && row && subject && (
         <div className="easel-layer" inert={studioOpen}>
           <Easel
-            key={row.key}
+            key={`${fresh.editor}:${row.key}`}
             ctx={studio}
             row={subject}
             title={piece?.title ?? row.name}
@@ -636,6 +636,13 @@ export function Foundry(props: Props) {
             authoring={props.authoring}
             opened={opened}
             conversation={conversation}
+            authoringOp={authoringOp}
+            settled={settled}
+            session={
+              tab?.pin?.pack === props.packId && tab.pin.row === subject.key
+                ? tab.session
+                : undefined
+            }
             onWall={() => goHome(home)}
             onDetails={() => select(row.key, true)}
             saveEntry={saveEntry}

@@ -1,5 +1,5 @@
 // Takes for the easel's specs: pictures made here and added the way the app adds them.
-import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { getSharp } from "next/experimental/image-optimizer-transform.js";
@@ -53,7 +53,8 @@ export async function onStory(job: () => Promise<void>): Promise<void> {
   };
   const media = join(storyDir, "media");
   const before = files.map(read);
-  const kept = new Set(readdirSync(media));
+  const list = () => (existsSync(media) ? readdirSync(media) : []);
+  const kept = new Set(list());
   try {
     await job();
   } finally {
@@ -62,7 +63,7 @@ export async function onStory(job: () => Promise<void>): Promise<void> {
       if (bytes) writeFileSync(file, bytes);
       else rmSync(file, { force: true });
     });
-    for (const name of readdirSync(media)) {
+    for (const name of list()) {
       if (name.startsWith("take-") && !kept.has(name))
         rmSync(join(media, name), { recursive: true });
     }
