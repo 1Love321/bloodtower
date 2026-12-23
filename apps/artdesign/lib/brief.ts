@@ -154,9 +154,31 @@ function steps(a: readonly string[], b: readonly string[]): Change[] {
   return found;
 }
 
-/** Where a suggested brief differs from the saved one, sentence by sentence. */
-export const briefChanges = (was: string, now: string): Change[] =>
-  steps(passages(was), passages(now));
+/** Sentences and the space after each, apart: a new paragraph is not a change to the sentence before it. */
+const pieces = (text: string): string[] =>
+  passages(text).flatMap((passage) => {
+    const body = passage.trimEnd();
+    return [body, passage.slice(body.length)].filter((part) => part !== "");
+  });
+
+/** Where a suggested brief differs from the saved one, sentence by sentence. Each new sentence is its own. */
+export function briefChanges(was: string, now: string): Change[] {
+  return steps(pieces(was), pieces(now)).flatMap((item) => {
+    if (!("was" in item) || item.was !== "") return [item];
+    const added: Change[] = [];
+    let space = "";
+    for (const part of pieces(item.now)) {
+      if (part.trim() === "") space += part;
+      else {
+        added.push({ was: "", now: space + part });
+        space = "";
+      }
+    }
+    const last = added.at(-1);
+    if (last && "now" in last) last.now += space;
+    return added.length > 0 ? added : [item];
+  });
+}
 
 /** The words that differ inside one change, to mark. Null when the two have too little in common. */
 export function wordChanges({ was, now }: { was: string; now: string }): Change[] | null {
@@ -173,3 +195,39 @@ export const takeChanges = (changes: readonly Change[], taken: (at: number) => b
   changes
     .map((item, at) => ("same" in item ? item.same : taken(at) ? item.now : item.was))
     .join("");
+
+type Idea = {
+  subject: string;
+  traits: string[];
+  mood: string[];
+  palette: string[];
+  sound: string[];
+  style: string[];
+  avoid: string[];
+};
+
+/** The brief with what a conversation settled added under its own labels. Nothing saved is dropped. */
+export function withIdea(saved: string, idea: Idea, picture: boolean): string {
+  const have = saved.toLowerCase();
+  const fresh = (words: readonly string[]) => [
+    ...new Set(
+      words
+        .map((word) => word.trim().replace(/[.;,\s]+$/, ""))
+        .filter((word) => word !== "" && !have.includes(word.toLowerCase())),
+    ),
+  ];
+  const blocks: [string, string[]][] = [
+    [picture ? HEADINGS[0] : SOUND_HEADINGS[0], [idea.subject, ...idea.traits]],
+    picture
+      ? ["Light and paint", [...idea.mood, ...idea.palette, ...idea.style]]
+      : ["Must be there", [...idea.mood, ...idea.sound]],
+    ["Keep out", idea.avoid],
+  ];
+  const added = blocks.flatMap(([heading, words]) => {
+    const list = fresh(words);
+    if (list.length === 0) return [];
+    const text = `${list.join("; ")}.`;
+    return [saved === "" && heading === blocks[0]?.[0] ? text : `${heading}: ${text}`];
+  });
+  return [saved, ...added].filter((part) => part !== "").join("\n\n");
+}

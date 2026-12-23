@@ -40,7 +40,7 @@ export function Suggestion(props: {
   takeLabel: string;
   onTake: (text: string) => void;
   onDiscard: () => void;
-  onClose: () => void;
+  onClose?: () => void;
 }) {
   const changes = useMemo(() => briefChanges(props.saved, props.text), [props.saved, props.text]);
   const [left, setLeft] = useState<ReadonlySet<number>>(new Set());
@@ -85,9 +85,11 @@ export function Suggestion(props: {
         <button type="button" disabled={props.busy} onClick={props.onDiscard}>
           Discard the suggestion
         </button>
-        <button type="button" disabled={props.busy} onClick={props.onClose}>
-          Decide later
-        </button>
+        {props.onClose && (
+          <button type="button" disabled={props.busy} onClick={props.onClose}>
+            Decide later
+          </button>
+        )}
         <button
           type="button"
           className="main"

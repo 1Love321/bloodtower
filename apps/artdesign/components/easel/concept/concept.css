@@ -1,0 +1,46 @@
+.talk {
+  display: grid;
+  gap: 14px;
+}
+.talk header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.talk h3 {
+  margin: 0 0 6px;
+  color: #a3a3a0;
+  font-size: 14px;
+  font-weight: 500;
+}
+.talk ol {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.talk ol li {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #ffffff14;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.talk dl {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+}
+.talk dt {
+  color: #a3a3a0;
+  font-size: 13px;
+}
+.talk dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.talk form {
+  display: grid;
+  gap: 8px;
+}

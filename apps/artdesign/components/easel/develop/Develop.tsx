@@ -4,12 +4,15 @@
 // prompt, and a section nobody touched is saved exactly as it was.
 import { type KeyboardEvent, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { withBody, withSection } from "../../../lib/brief.ts";
+import { withBody, withIdea, withSection } from "../../../lib/brief.ts";
 import type { WriteResult } from "../../../lib/compile-report.ts";
 import type { reviewBrief } from "../../../lib/server/brief.ts";
+import type { Concept as Idea } from "../../../lib/server/gamefoundry/contract.ts";
 import { asNotice, call } from "../../api.ts";
 import { Recovery } from "../../editors/Recovery.tsx";
+import { Concept } from "../concept/Concept.tsx";
 import { Toward } from "../explore/Explore.tsx";
+import { isPicture } from "../takes.ts";
 import type { EaselPart, EaselView } from "../view.ts";
 import { Suggestion } from "./Suggestion.tsx";
 import "./develop.css";
@@ -66,6 +69,8 @@ function useT3({ ctx, row, session, brief }: EaselView) {
 export const Develop: EaselPart = (view) => {
   const { ctx, row, brief } = view;
   const t3 = useT3(view);
+  const [talking, setTalking] = useState(false);
+  const [idea, setIdea] = useState<Idea | null>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const editable = !row.readOnly && row.editPath !== undefined && !row.suppressed;
   const busy = ctx.busy || t3.working;
@@ -105,6 +110,25 @@ export const Develop: EaselPart = (view) => {
             onTake={(text) => void t3.ask("accept", t3.item?.interrupted ? t3.item.text : text)}
             onDiscard={() => void t3.ask("discard")}
             onClose={t3.close}
+          />
+        ) : idea ? (
+          <Suggestion
+            key={JSON.stringify(idea.brief)}
+            from="The conversation"
+            saved={brief.text}
+            text={withIdea(brief.text, idea.brief, isPicture(row))}
+            busy={busy}
+            note={
+              idea.byModel
+                ? undefined
+                : "Sorted by keyword from what you said. No language model was running."
+            }
+            takeLabel="Put this in the brief"
+            onTake={(text) => {
+              brief.write(text);
+              setIdea(null);
+            }}
+            onDiscard={() => setIdea(null)}
           />
         ) : (
           // biome-ignore lint/a11y/noStaticElementInteractions: Save by keyboard from any section
@@ -157,7 +181,18 @@ export const Develop: EaselPart = (view) => {
             </button>
           </p>
         )}
-        <Toward view={view} />
+        {talking ? (
+          <Concept view={view} onSuggest={setIdea} onClose={() => setTalking(false)} />
+        ) : (
+          <>
+            <Toward view={view} />
+            {editable && (
+              <button type="button" className="quiet" onClick={() => setTalking(true)}>
+                Talk it through
+              </button>
+            )}
+          </>
+        )}
         {view.session && editable && !t3.item && (
           <section>
             <button
@@ -193,6 +228,7 @@ export const Develop: EaselPart = (view) => {
       {view.slot &&
         editable &&
         !t3.item &&
+        !idea &&
         createPortal(
           <button
             type="button"

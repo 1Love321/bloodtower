@@ -7,6 +7,7 @@ import {
   takeChanges,
   tidy,
   withBody,
+  withIdea,
   withSection,
   wordChanges,
 } from "./brief.ts";
@@ -92,4 +93,27 @@ it("takes a suggestion whole, in part or not at all", () => {
     { was: "dusk:", now: "dawn:" },
   ]);
   expect(briefChanges("", "New.")).toEqual([{ was: "", now: "New." }]);
+});
+
+it("adds what a conversation settled, each part to take or leave", () => {
+  const idea = {
+    subject: "a burnt mill",
+    traits: ["a burnt mill", "one lit window"],
+    mood: ["quiet dread"],
+    palette: ["soot"],
+    sound: [],
+    style: [],
+    avoid: ["lettering", "people"],
+  };
+  const next = withIdea(PLACE, idea, true);
+  expect(next).toBe(
+    `${PLACE}\n\nThe picture: a burnt mill; one lit window.\n\nLight and paint: quiet dread.\n\nKeep out: lettering.`,
+  );
+  const found = briefChanges(PLACE, next);
+  expect(found.filter((item) => "was" in item)).toHaveLength(3);
+  expect(takeChanges(found, (i) => i === found.length - 1)).toBe(
+    `${PLACE}\n\nKeep out: lettering.`,
+  );
+  expect(withIdea("", idea, true)).toMatch(/^a burnt mill; one lit window\.\n\nLight and paint: /);
+  expect(withIdea(next, idea, true)).toBe(next);
 });
