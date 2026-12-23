@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Channel } from "../../lib/audio/levels.ts";
 import { macPointer } from "../../lib/audio/macPointer.ts";
 import { useOpenBoard, useStoryAudio } from "../../lib/audio/storyAudio.tsx";
+import { reportPageLog } from "../../lib/pageLog.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { ScreenMarkBadge } from "../../lib/ScreenMarkBadge.tsx";
 import { WINDOW_GLOWS } from "../board/boardWindowMask.ts";
@@ -132,7 +133,13 @@ export function TitleScreen() {
     video.play().catch((error: unknown) => {
       // Skip leaves the page while the movie is still starting.
       if (error instanceof DOMException && error.name === "AbortError") return;
-      console.error("[BT-INTRO-PLAY] Intro movie playback failed", error);
+      void reportPageLog({
+        level: "error",
+        code: "intro-play",
+        message: `Intro movie playback failed. ${error instanceof Error ? error.message : String(error)}`,
+        source: "board",
+        screen: "title",
+      });
       setIntroState("error");
       setIntroError("Could not start the intro movie (BT-INTRO-PLAY).");
     });
@@ -321,10 +328,15 @@ export function TitleScreen() {
             }}
             onEnded={closeIntro}
             onError={(event) => {
-              console.error(
-                "[BT-INTRO-LOAD] Intro movie failed to load",
-                event.currentTarget.error,
-              );
+              void reportPageLog({
+                level: "error",
+                code: "intro-load",
+                message: `Intro movie failed to load. ${
+                  event.currentTarget.error?.message ?? "The media element reported no message."
+                }`,
+                source: "board",
+                screen: "title",
+              });
               setIntroState("error");
               setIntroError("Intro movie could not be loaded (BT-INTRO-LOAD).");
             }}

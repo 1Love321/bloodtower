@@ -5,6 +5,7 @@ import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
 import { loadConfig } from "../config.ts";
 import { joinHost } from "../lanUrls.ts";
+import type { ErrorReport } from "../log/errorReport.ts";
 import { lintPath } from "./packLint.ts";
 import { formatTimingReport, readRun } from "./timingReport.ts";
 
@@ -378,6 +379,7 @@ export interface Results {
   preflight: PreflightResult[];
   answers: Record<string, Answer>;
   timingReport?: string[];
+  errorReport?: ErrorReport | { failed: string };
 }
 
 export interface Args {
@@ -507,10 +509,18 @@ export const nextUnanswered = (checks: readonly Check[], answers: Results["answe
 const failuresOf = (checks: readonly Check[], results: Results) =>
   checks.filter((check) => results.answers[check.id]?.status === "fail");
 
-/** A paste-ready prompt for the failures, or null when nothing failed. */
+/** A paste-ready prompt for the failures and host errors, or null when nothing failed. */
 export const fixPrompt = (checks: readonly Check[], results: Results, file: string) => {
   const failures = failuresOf(checks, results);
-  if (failures.length === 0) return null;
+  const hostErrors =
+    results.errorReport && !("failed" in results.errorReport) ? results.errorReport : null;
+  if (
+    failures.length === 0 &&
+    (!hostErrors || hostErrors.count === 0) &&
+    !(results.errorReport && "failed" in results.errorReport)
+  ) {
+    return null;
+  }
   const lines = [
     `Fix the failures from the Bloodtower playtest ${file} (commit ${results.git.sha}, ${results.tower ? "real tower" : "mock tower"}).`,
     "",
@@ -518,11 +528,22 @@ export const fixPrompt = (checks: readonly Check[], results: Results, file: stri
     "",
     "Failures:",
   ];
+  if (failures.length === 0) lines.push("- none recorded as a failed check");
   for (const check of failures) {
     const answer = results.answers[check.id];
     lines.push(
       `- ${check.id} (${SECTIONS[check.section]}, ${check.who}). Did: ${check.do} Expected: ${check.expect} Happened: ${answer?.note ?? "no note"}`,
     );
+  }
+  if (results.errorReport && "failed" in results.errorReport) {
+    lines.push("", `Host error report: ${results.errorReport.failed}`);
+  } else if (hostErrors && hostErrors.count > 0) {
+    lines.push("", "Host errors:");
+    for (const group of hostErrors.groups) {
+      lines.push(
+        `- ${group.code} (${group.level} ×${group.count}) ${group.messages[0] ?? "no message"}`,
+      );
+    }
   }
   lines.push("", "Run pnpm check and the affected spec files, push, and open each PR.");
   return lines.join("\n");
@@ -574,6 +595,14 @@ export const renderMarkdown = (checks: readonly Check[], results: Results, file:
   lines.push("");
   const prompt = fixPrompt(checks, results, file);
   if (prompt) lines.push("## Fix prompt", "", "```text", prompt, "```", "");
+  if (results.errorReport) {
+    lines.push("## Host errors", "");
+    if ("failed" in results.errorReport) {
+      lines.push(`The host error report could not be read: ${results.errorReport.failed}`, "");
+    } else {
+      lines.push("```text", results.errorReport.triage.trimEnd(), "```", "");
+    }
+  }
   if (results.timingReport) {
     lines.push(
       "## Timing report (latest session)",
@@ -699,7 +728,11 @@ const main = async (args: Args) => {
       try {
         // Ending the playtest is a deliberate stop, so it ends the night as Ctrl-C does (#1195).
         process.kill(-child.pid, "SIGINT");
-      } catch {}
+      } catch (error) {
+        console.error(
+          `playtest: could not stop the host: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
     }
   };
   const running = await health(port);
@@ -835,6 +868,17 @@ const main = async (args: Args) => {
         `Timing report unavailable: ${error instanceof Error ? error.message : String(error)}`,
       ];
     }
+  }
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/errors`);
+    if (!response.ok) {
+      throw new Error(`GET /errors answered ${response.status}.`);
+    }
+    results.errorReport = (await response.json()) as ErrorReport;
+  } catch (error) {
+    results.errorReport = {
+      failed: error instanceof Error ? error.message : String(error),
+    };
   }
   save();
   stopServer();

@@ -10,6 +10,7 @@ import {
   startAcceptanceHost,
 } from "./support/acceptance.ts";
 import { act, untilScreen } from "./support/device.ts";
+import { watchHostErrors } from "./support/hostErrors.ts";
 import { e2ePacksDir } from "./support/packs.ts";
 
 const WEB_ROOT = resolve(import.meta.dirname, "../../web/out");
@@ -245,19 +246,23 @@ test(
 
       await session.host.close();
       const tower = createMockTower();
-      const restarted = await startSessionHost({
-        port,
-        host: "127.0.0.1",
-        webRoot: WEB_ROOT,
-        packsDir: e2ePacksDir(),
-        databasePath: session.databasePath,
-        tower: bloodtowerTowerFromMock(tower),
-        towerWatchMs: 50,
-        sleep: async () => undefined,
-        seed: "w2-survival",
-        graceMs: 100,
-        joinCode,
-      });
+      const restarted = watchHostErrors(
+        await startSessionHost({
+          port,
+          host: "127.0.0.1",
+          webRoot: WEB_ROOT,
+          packsDir: e2ePacksDir(),
+          databasePath: session.databasePath,
+          tower: bloodtowerTowerFromMock(tower),
+          towerWatchMs: 50,
+          sleep: async () => undefined,
+          seed: "w2-survival",
+          graceMs: 100,
+          joinCode,
+        }),
+        `w2-restart-${joinCode}`,
+        testInfo,
+      );
       try {
         await landing.goto("/");
         await landing.locator('[data-action="sound"]').click();
@@ -281,7 +286,7 @@ test(
       }
     } finally {
       await context.close().catch(() => undefined);
-      await session.host.close().catch(() => undefined);
+      await session.host.close();
     }
   },
 );

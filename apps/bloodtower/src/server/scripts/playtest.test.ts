@@ -213,4 +213,40 @@ describe("renderMarkdown", () => {
     expect(markdown).not.toContain("in progress");
     expect(markdown).not.toContain("## Fix prompt");
   });
+
+  it("lists host errors for triage even when every check passed", () => {
+    const checks = selectChecks(false, ["J"]);
+    const done = {
+      ...results({ J1: { status: "pass", at } }),
+      finishedAt: at,
+      errorReport: {
+        generatedAt: at,
+        session: "s1",
+        since: null,
+        errorCount: 1,
+        warnCount: 0,
+        count: 1,
+        groups: [
+          {
+            code: "window-error",
+            level: "error" as const,
+            count: 1,
+            sources: ["board"],
+            devices: [],
+            screens: ["board"],
+            first: at,
+            last: at,
+            messages: ["boom"],
+          },
+        ],
+        entries: [],
+        triage: "Bloodtower error report\nerrors: 1  warnings: 0  total: 1\n",
+      },
+    };
+    const markdown = renderMarkdown(checks, done, "x.md");
+    expect(markdown).toContain("## Host errors");
+    expect(markdown).toContain("window-error");
+    expect(markdown).toContain("## Fix prompt");
+    expect(fixPrompt(checks, done, "x.md")).toContain("window-error (error ×1) boom");
+  });
 });

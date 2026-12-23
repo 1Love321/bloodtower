@@ -192,6 +192,11 @@ describe("session hub (core)", () => {
       tower: "connection-and-sound",
       effects: "sound-only",
     });
+    const errors = await fetch(`http://127.0.0.1:${host.port}/errors`);
+    expect(errors.status).toBe(200);
+    const report = (await errors.json()) as { count: number; triage: string };
+    expect(report.count).toBeGreaterThanOrEqual(0);
+    expect(report.triage).toContain("Bloodtower error report");
     await expect(connect(host.port, "https://evil.example")).rejects.toThrow(/403/);
   });
 

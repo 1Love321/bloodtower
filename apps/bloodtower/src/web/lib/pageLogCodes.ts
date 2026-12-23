@@ -7,6 +7,12 @@ export const WINDOW_ERROR_CODE = "window-error";
 /** `unhandledrejection`. A promise nobody caught. */
 export const UNHANDLED_REJECTION_CODE = "unhandled-rejection";
 
+/** `console.error` that nothing else logged. */
+export const CONSOLE_ERROR_CODE = "console-error";
+
+/** `console.warn` that nothing else logged. */
+export const CONSOLE_WARN_CODE = "console-warn";
+
 /** The browser refused the screen wake lock (DEC-712). Shown on that iPad. */
 export const WAKE_LOCK_REFUSED = "wake-lock-refused";
 

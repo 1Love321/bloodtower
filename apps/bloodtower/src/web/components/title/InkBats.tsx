@@ -23,9 +23,8 @@ import {
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
-/** A bat failure goes to this console and to the host log (decision 0003). */
+/** A bat failure goes to the host log (decision 0003). The console hook records nothing extra. */
 const logBatError = (code: "bats-load" | "bats-art", message: string) => {
-  console.error(`${code}: ${message}`);
   void reportPageLog({ level: "error", code, message });
 };
 

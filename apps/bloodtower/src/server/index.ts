@@ -4,6 +4,7 @@ import { loadConfig } from "./config.ts";
 import { startSessionHost } from "./hub/host.ts";
 import { parseDevOrigins } from "./hub/origin.ts";
 import { joinHost, lanUrls } from "./lanUrls.ts";
+import { errorCaptureStartupNote } from "./log/errorReport.ts";
 import { createHostLogger, debugEnabledFromEnv } from "./log/hostLog.ts";
 import { createBloodtowerTower } from "./tower/host.ts";
 
@@ -94,6 +95,25 @@ console.log(`Packs folder ${config.packsDir}`);
 console.log(
   `${towerLine} It plays only the volume test's sound, after a press, and sends no lights.`,
 );
+for (const line of errorCaptureStartupNote(server.port, config.dataDir)) console.log(line);
+
+const crashDetail = (cause: unknown): string => {
+  if (cause instanceof Error) {
+    const message = cause.message.trim() === "" ? cause.name : cause.message;
+    return cause.stack ? `${message}\n${cause.stack}` : message;
+  }
+  const text = String(cause);
+  return text.trim() === "" ? "The host hit an error with no message." : text;
+};
+
+process.on("uncaughtException", (error) => {
+  log.error("uncaught-exception", crashDetail(error));
+  process.exit(1);
+});
+process.on("unhandledRejection", (reason) => {
+  log.error("unhandled-rejection", crashDetail(reason));
+  process.exit(1);
+});
 
 /** One Ctrl-C can arrive twice, from the terminal and from pnpm. A later one means "stop now". */
 const REPEAT_SIGNAL_MS = 2000;
