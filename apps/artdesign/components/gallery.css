@@ -117,6 +117,34 @@
   overflow: hidden;
   background: #09090a;
 }
+.gallery-tv-view {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.gallery-tv-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 12px;
+}
+.gallery-tv-bar p {
+  margin: 0;
+}
+.gallery-tv-bar [data-warning] {
+  color: #ffd58a;
+}
+.gallery-tv-frame {
+  position: relative;
+  overflow: hidden;
+}
+.gallery-tv-error {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
 .gallery-tv {
   border: 0;
   position: absolute;
