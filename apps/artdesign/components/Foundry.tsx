@@ -19,6 +19,7 @@ import {
 } from "../lib/entities.ts";
 import { ERROR_CODES, type ErrorCode } from "../lib/errors.ts";
 import { isObject } from "../lib/objects.ts";
+import { forgetAll } from "../lib/recovery.ts";
 import { BEAT_ORIGINS, type Mode, ORIGINS, type Row, STATUSES } from "../lib/rows.ts";
 import {
   ALL,
@@ -245,8 +246,13 @@ export function Foundry(props: Props) {
   const memory = `artdesign.resume.${props.packId}`;
   const resume = props.rows.find((r) => r.key === recent);
   const drafts = draftGroups(props.rows);
-  const mayLeave = () =>
-    !busy && (!dirty() || window.confirm("Discard unsaved changes and leave this editor?"));
+  const mayLeave = () => {
+    if (busy) return false;
+    if (!dirty()) return true;
+    if (!window.confirm("Discard unsaved changes and leave this editor?")) return false;
+    forgetAll();
+    return true;
+  };
   useEffect(() => {
     try {
       if (row) localStorage.setItem(memory, row.key);
@@ -537,6 +543,7 @@ export function Foundry(props: Props) {
             onNewer={() => {
               const art = notice.conflict?.target === ART_TARGET;
               setNotice(null);
+              if (!art) forgetAll();
               setDiscard({ rows: props.rows, art });
               startReload(() => router.refresh());
             }}

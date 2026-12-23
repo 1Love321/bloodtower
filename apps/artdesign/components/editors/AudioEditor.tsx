@@ -19,6 +19,7 @@ import {
   MediaTakesTab,
   PromptFields,
   promptDirty,
+  promptless,
   promptStart,
   SaveBar,
   StageCanvas,
@@ -28,6 +29,7 @@ import {
 } from "./MediaTakesTab.tsx";
 import { PoolEditor } from "./PoolEditor.tsx";
 import type { EditorContext } from "./parts.tsx";
+import { entryPart, type Parts, promptPart, valuesPart } from "./Recovery.tsx";
 import { LineTimingNote, StagePreview, useAnchors } from "./StagePreview.tsx";
 
 type Atomic = Extract<SourceAsset, { type: "atomic" }>;
@@ -335,6 +337,12 @@ export function AudioEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic 
   const url = (file: string) => packMediaUrl(ownerOf(ctx.rows, ctx.packId, file), file);
   const dirty =
     JSON.stringify(draft) !== JSON.stringify(asset) || promptDirty(prompt, asset.prompt);
+  const parts: Parts = {
+    entry: entryPart(promptless(asset), promptless(draft), (next) =>
+      setDraft(asset.prompt === undefined ? next : { ...next, prompt: asset.prompt }),
+    ),
+    prompt: promptPart(asset.prompt, prompt, setPrompt),
+  };
   return (
     <div className="editor audio-editor">
       <StageCanvas label="Audio stage">
@@ -430,6 +438,8 @@ export function AudioEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic 
         ]}
       />
       <SaveBar
+        ctx={ctx}
+        parts={parts}
         dirty={dirty}
         busy={ctx.busy}
         onSave={() => void saveAll(ctx, assetWrites(ctx.row, asset, draft, prompt))}
@@ -475,6 +485,10 @@ export function CueEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic })
         ]}
       />
       <SaveBar
+        ctx={ctx}
+        parts={{
+          entry: entryPart({ cue: asset.cue ?? "" }, { cue }, (next) => setCue(next.cue)),
+        }}
         dirty={dirty}
         busy={ctx.busy}
         problem={dirty && cue.trim() === "" ? "A tower cue needs a name." : undefined}
@@ -488,6 +502,7 @@ export function CueEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic })
 }
 
 type VariantOp = Extract<AuthoringOp, { op: "variant" }>;
+type PoolEdit = { pool: Pool; ops: readonly VariantOp[] };
 
 /** The server's variant rule, applied to the draft so it shows before it is saved. */
 export function applyVariant(
@@ -631,6 +646,29 @@ export function PoolStudio({ ctx, pool }: { ctx: EditorContext; pool: Pool }) {
         ]}
       />
       <SaveBar
+        ctx={ctx}
+        parts={{
+          variants: valuesPart<PoolEdit>(
+            dirty ? { variants: { pool: draft, ops } } : {},
+            () => ({ pool, off: stored }),
+            ({ variants }) => {
+              if (variants === undefined) return;
+              // The switches go over the pool as it is saved now, where they still apply.
+              let now = { pool, disabled: [...stored] };
+              const still = variants.ops.filter((op) => {
+                const applies = op.enabled
+                  ? now.disabled.includes(op.ref)
+                  : now.pool.refs.includes(op.ref);
+                if (applies) now = applyVariant(now.pool, now.disabled, op.ref, op.enabled);
+                return applies;
+              });
+              setDraft(variants.pool);
+              setBase(now.pool);
+              setOff(now.disabled);
+              setOps(still);
+            },
+          ),
+        }}
         dirty={dirty}
         busy={ctx.busy}
         onSave={save}

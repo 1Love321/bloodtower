@@ -28,6 +28,7 @@ import {
   MediaTakesTab,
   PromptFields,
   promptDirty,
+  promptless,
   promptStart,
   SaveBar,
   StageCanvas,
@@ -38,6 +39,7 @@ import {
   type Write,
 } from "./MediaTakesTab.tsx";
 import type { EditorContext } from "./parts.tsx";
+import { entriesPart, entryPart, type Parts, promptPart } from "./Recovery.tsx";
 
 type Atomic = Extract<SourceAsset, { type: "atomic" }>;
 type Chain = Extract<SourceAsset, { type: "chain" }>;
@@ -285,6 +287,25 @@ export function LocationEditor(props: {
     Object.keys(beds).length > 0 ||
     character !== undefined;
 
+  const parts: Parts = {
+    entry: entryPart(promptless(asset), promptless(draft), (next) =>
+      setDraft(asset.prompt === undefined ? next : { ...next, prompt: asset.prompt }),
+    ),
+    prompt: promptPart(asset.prompt, prompt, setPrompt),
+    beds: entriesPart(
+      beds,
+      (key) => chains.find(({ row }) => row.key === key)?.chain,
+      (next) => setBeds(next),
+    ),
+    character: {
+      ...entryPart(speaker?.character, character ?? speaker?.character, (next, fields) => {
+        setCharacter(next);
+        setTouched(new Set(fields));
+        setRevision((n) => n + 1);
+      }),
+      gone: () => speaker === undefined,
+    },
+  };
   const save = () => {
     const writes: Write[] = [];
     for (const { row } of chains) {
@@ -493,7 +514,15 @@ export function LocationEditor(props: {
         )}
       </StageCanvas>
       <InspectorTabs tabs={tabs} />
-      <SaveBar dirty={dirty} busy={ctx.busy} problem={problem} onSave={save} onDiscard={discard} />
+      <SaveBar
+        ctx={ctx}
+        parts={parts}
+        dirty={dirty}
+        busy={ctx.busy}
+        problem={problem}
+        onSave={save}
+        onDiscard={discard}
+      />
     </div>
   );
 }

@@ -38,6 +38,7 @@ import {
   type Write,
 } from "./MediaTakesTab.tsx";
 import { assetIds, type EditorContext } from "./parts.tsx";
+import { type Parts, valuesPart } from "./Recovery.tsx";
 import { effectiveAssets, TimelineView } from "./SequenceEditor.tsx";
 import { StagePreview, useAnchors } from "./StagePreview.tsx";
 
@@ -339,6 +340,37 @@ export function BeatEditor({
       });
     }
     void saveAll(ctx, writes);
+  };
+  const storedBinding = (id: string) => layers[writable].find((binding) => binding.id === id);
+  const rowAt = (key: string) => ctx.rows.find((row) => row.key === key);
+  const parts: Parts = {
+    lines: valuesPart(
+      lines,
+      (key) => {
+        const row = rowAt(key);
+        return row === undefined ? undefined : (storedLine(row)?.text ?? "");
+      },
+      setLines,
+      { gone: (key) => rowAt(key) === undefined, label: (key) => key.replace(/^assets:/, "") },
+    ),
+    deleted: valuesPart(
+      Object.fromEntries(deletes.map((id) => [id, "deleted"])),
+      storedBinding,
+      (next) => setDeletes(Object.keys(next)),
+      { gone: (id) => storedBinding(id) === undefined, label: (id) => `Binding ${id}` },
+    ),
+    binding: valuesPart(
+      formDirty ? { [draftBinding.id]: draftBinding } : {},
+      storedBinding,
+      (next) => {
+        const [mine] = Object.values(next);
+        if (mine === undefined) return;
+        const now = storedBinding(mine.id);
+        setBaseline(now === undefined ? emptyForm(beat, layers[writable]) : formOf(now));
+        setForm(formOf(mine));
+      },
+      { label: (id) => `Binding ${id}` },
+    ),
   };
   const discard = () => {
     setForm(baseline);
@@ -693,7 +725,15 @@ export function BeatEditor({
           },
         ]}
       />
-      <SaveBar dirty={dirty} busy={ctx.busy} problem={problem} onSave={save} onDiscard={discard} />
+      <SaveBar
+        ctx={ctx}
+        parts={parts}
+        dirty={dirty}
+        busy={ctx.busy}
+        problem={problem}
+        onSave={save}
+        onDiscard={discard}
+      />
     </div>
   );
 }

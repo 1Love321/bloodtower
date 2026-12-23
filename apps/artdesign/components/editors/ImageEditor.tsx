@@ -18,6 +18,7 @@ import {
   MediaTakesTab,
   PromptFields,
   promptDirty,
+  promptless,
   promptStart,
   SaveBar,
   StageCanvas,
@@ -29,6 +30,7 @@ import {
 } from "./MediaTakesTab.tsx";
 import { MouthAnchorCanvas } from "./MouthAnchorCanvas.tsx";
 import type { EditorContext } from "./parts.tsx";
+import { entryPart, type Parts, promptPart, valuesPart } from "./Recovery.tsx";
 
 type Atomic = Extract<SourceAsset, { type: "atomic" }>;
 
@@ -108,6 +110,29 @@ export function ImageEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic 
     point !== undefined ||
     Object.keys(captions).length > 0;
 
+  const parts: Parts = {
+    entry: entryPart(promptless(asset), promptless(draft), (next) =>
+      setDraft(asset.prompt === undefined ? next : { ...next, prompt: asset.prompt }),
+    ),
+    prompt: promptPart(asset.prompt, prompt, setPrompt),
+    anchor: valuesPart(
+      point === undefined ? {} : { "mouth anchor": point },
+      () => own(ctx.authoring.anchors, ctx.row.id),
+      (next) => setPoint(next["mouth anchor"]),
+    ),
+    captions: valuesPart(
+      captions,
+      (key) => {
+        const row = captionRows.find((item) => item.key === key);
+        return row === undefined ? undefined : (storedCaption(row)?.text ?? "");
+      },
+      setCaptions,
+      {
+        gone: (key) => !captionRows.some((row) => row.key === key),
+        label: (key) => `Caption ${key.replace(/^assets:/, "")}`,
+      },
+    ),
+  };
   const save = () => {
     const writes: Write[] = [];
     for (const row of captionRows) {
@@ -310,7 +335,15 @@ export function ImageEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic 
         )}
       </StageCanvas>
       <InspectorTabs tabs={tabs} />
-      <SaveBar dirty={dirty} busy={ctx.busy} problem={problem} onSave={save} onDiscard={discard} />
+      <SaveBar
+        ctx={ctx}
+        parts={parts}
+        dirty={dirty}
+        busy={ctx.busy}
+        problem={problem}
+        onSave={save}
+        onDiscard={discard}
+      />
     </div>
   );
 }

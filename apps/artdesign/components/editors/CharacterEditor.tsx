@@ -40,6 +40,7 @@ import {
 } from "./MediaTakesTab.tsx";
 import { MouthAnchorCanvas } from "./MouthAnchorCanvas.tsx";
 import { type EditorContext, TakeStrip } from "./parts.tsx";
+import { entriesPart, entryPart, type Parts, valuesPart } from "./Recovery.tsx";
 import { StagePreview, useAnchors } from "./StagePreview.tsx";
 import { TalkingAvatar } from "./TalkingAvatar.tsx";
 
@@ -610,6 +611,28 @@ export function CharacterEditor({ ctx }: { ctx: EditorContext }) {
     setPoints({});
     setRevision((n) => n + 1);
   };
+  const atomicAt = (key: string) => {
+    const row = spoken.find((item) => item.key === key);
+    return row === undefined ? undefined : atomicOf(row);
+  };
+  const sequenceAt = (key: string): Composite | undefined => {
+    const row = ctx.rows.find((item) => item.key === key);
+    const entry = row === undefined ? undefined : asAsset(editableEntry(row));
+    return entry?.type === "composite" ? entry : undefined;
+  };
+  const parts: Parts = {
+    entry: entryPart(start, draft, (next, fields) => {
+      setDraft(next);
+      setTouched(new Set(fields));
+      setRevision((n) => n + 1);
+    }),
+    lines: entriesPart(lines, atomicAt, setLines),
+    sequences: entriesPart(sequences, sequenceAt, setSequences),
+    anchors: valuesPart(points, (id) => own(ctx.authoring.anchors, id), setPoints, {
+      gone: (id) => !ctx.rows.some((row) => row.key === `assets:${id}`),
+      label: (id) => `Mouth anchor ${id}`,
+    }),
+  };
   const without =
     <T,>(key: string) =>
     (current: Record<string, T>) => {
@@ -971,7 +994,14 @@ export function CharacterEditor({ ctx }: { ctx: EditorContext }) {
           { id: "beats", label: "Used in Beats", content: <UsedInBeats ctx={ctx} /> },
         ]}
       />
-      <SaveBar dirty={dirty} busy={ctx.busy} onSave={save} onDiscard={discard} />
+      <SaveBar
+        ctx={ctx}
+        parts={parts}
+        dirty={dirty}
+        busy={ctx.busy}
+        onSave={save}
+        onDiscard={discard}
+      />
     </div>
   );
 }
