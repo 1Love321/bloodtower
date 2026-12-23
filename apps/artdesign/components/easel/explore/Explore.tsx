@@ -23,7 +23,15 @@ const NOTES: Record<Place, string> = {
 };
 
 /** A picture that says so when it does not load, instead of a broken frame. */
-function Shown({ url, title, className }: { url: string; title: string; className?: string }) {
+export function Shown({
+  url,
+  title,
+  className,
+}: {
+  url: string;
+  title: string;
+  className?: string;
+}) {
   const [failed, setFailed] = useState(false);
   if (failed) return <span className="board-gone">This picture did not load.</span>;
   return (
@@ -240,7 +248,7 @@ function Find({ view }: { view: EaselView }) {
           </button>
         </div>
       ) : (
-        <ul className="finds" aria-label="Found">
+        <ul className={`finds ${place}`} aria-label="Found">
           {found?.items.map((item) => (
             <Result key={refKey(item.ref)} view={view} item={item} />
           ))}
@@ -261,12 +269,12 @@ function Find({ view }: { view: EaselView }) {
             ? `Nothing found${asked ? ` for “${asked}”` : ""}.`
             : ""}
       </p>
-      {found?.more && (
+      {found?.next !== undefined && (
         <button
           type="button"
           className="quiet"
           disabled={state === "looking"}
-          onClick={() => void look(place, asked, found.items.length)}
+          onClick={() => void look(place, asked, found.next)}
         >
           More
         </button>

@@ -16,6 +16,7 @@ import { rememberLookOnly } from "./look-only.ts";
 import { readMedia } from "./media-file.ts";
 import { listPacks, openWorkspace } from "./packs.ts";
 import { type Piece, pieceKey, readPiece, writePiece } from "./piece-file.ts";
+import { markStandIns } from "./stand-in.ts";
 
 export const PLACES = ["packs", "library", "open"] as const;
 export type Place = (typeof PLACES)[number];
@@ -53,7 +54,8 @@ export type Pin = {
 
 export type Results = {
   items: Found[];
-  more: boolean;
+  /** Where the next page starts, when there is one. */
+  next?: number | undefined;
   /** Why nothing could be asked: GameFoundry is stopped, or has no such part. */
   off?: string | undefined;
 };
@@ -127,7 +129,7 @@ export async function search(
     if (!(error instanceof GfError && error.code === "GF_AI_OFFLINE")) throw error;
     // Expected while GameFoundry is stopped. The board and the packs go on without it.
     console.debug(`[board] ${error.message}`);
-    return { items: [], more: false, off: "GameFoundry isn’t answering." };
+    return { items: [], off: "GameFoundry isn’t answering." };
   }
 }
 
@@ -151,6 +153,8 @@ async function searchPacks(
       console.error(`[GF_PACK_READ] board search in ${summary.id}: ${errorText(error)}`);
       continue;
     }
+    // A flat stand-in shows nothing to paint toward.
+    ws = { ...ws, rows: (await markStandIns(ws)).rows };
     const groups = findPieces(
       wallOf({
         rows: ws.rows,
@@ -169,7 +173,10 @@ async function searchPacks(
       found.push(item);
     }
   }
-  return { items: found.slice(offset, offset + PAGE), more: found.length > offset + PAGE };
+  return {
+    items: found.slice(offset, offset + PAGE),
+    next: found.length > offset + PAGE ? offset + PAGE : undefined,
+  };
 }
 
 function inPack(
@@ -178,7 +185,7 @@ function inPack(
   sound: boolean,
 ): Found | null {
   const row = ws.rows.find((item) => item.key === piece.key);
-  if (!row || row.suppressed) return null;
+  if (!row || row.suppressed || row.standIn) return null;
   const ref: Ref = { from: "packs", pack: ws.active.id, row: row.key };
   const { title, words } = piece;
   if (row.media?.type === "image" && !sound)
@@ -194,23 +201,40 @@ const SOUND = /\.(ogg|mp3|wav|m4a)$/i;
 export const libraryUrl = (path: string) => `/api/board?${new URLSearchParams({ library: path })}`;
 
 async function searchLibrary(
-  { q, offset }: { q: string; offset: number },
+  { q, offset, sound }: { q: string; offset: number; sound: boolean },
   source: Source,
 ): Promise<Results> {
-  const page = await gamefoundry.searchReferences({ q, offset, limit: PAGE }, source);
+  // Pictures for a picture and sounds for a sound, then the few pages of text that fit best.
+  const [page, ...others] = await Promise.all([
+    gamefoundry.searchReferences(
+      { q, offset, limit: PAGE, kind: sound ? "audio" : "image" },
+      source,
+    ),
+    ...(offset > 0 ? [] : sound ? (["sfx", "document"] as const) : (["document"] as const)).map(
+      (kind) =>
+        gamefoundry.searchReferences({ q, limit: kind === "document" ? 6 : PAGE, kind }, source),
+    ),
+  ]);
   return {
-    more: page.more,
-    items: page.items.map((item) => {
-      const shared = { ref: { from: "library", id: item.id } as const, title: item.title };
-      const words = item.summary || undefined;
-      if (PICTURE.test(item.path))
-        return { ...shared, words, shows: "picture", url: libraryUrl(item.path) };
-      if (SOUND.test(item.path))
-        return { ...shared, words, shows: "sound", url: libraryUrl(item.path) };
-      if (item.kind === "document" || item.kind === "table")
-        return { ...shared, words: words ?? "Pin it to read how it starts.", shows: "words" };
-      return { ...shared, words, shows: "nothing", why: "This kind of file cannot be shown here." };
-    }),
+    next: page.more ? offset + PAGE : undefined,
+    items: [page, ...others]
+      .flatMap(({ items }) => items)
+      .map((item) => {
+        const shared = { ref: { from: "library", id: item.id } as const, title: item.title };
+        const words = item.summary || undefined;
+        if (PICTURE.test(item.path))
+          return { ...shared, words, shows: "picture", url: libraryUrl(item.path) };
+        if (SOUND.test(item.path))
+          return { ...shared, words, shows: "sound", url: libraryUrl(item.path) };
+        if (item.kind === "document" || item.kind === "table")
+          return { ...shared, words: words ?? "Pin it to read how it starts.", shows: "words" };
+        return {
+          ...shared,
+          words,
+          shows: "nothing",
+          why: "This kind of file cannot be shown here.",
+        };
+      }),
   };
 }
 
@@ -223,7 +247,7 @@ async function searchOpen(
     source,
   );
   return {
-    more: page.more,
+    next: page.more ? offset + PAGE : undefined,
     items: page.items.map((item): Found => {
       const shared = {
         ref: { from: "open", id: item.id } as const,

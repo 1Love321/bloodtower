@@ -74,8 +74,8 @@ it("opens whole and still searches the packs with GameFoundry stopped", async ()
 
 it("says which results cannot be shown, and downloads nothing by searching", async () => {
   const library = await find("library");
-  expect(library.items.map(({ shows }) => shows)).toEqual(["picture", "words", "nothing"]);
-  expect(library.items[2]?.why).toMatch("cannot be shown");
+  expect(library.items.map(({ shows }) => shows)).toEqual(["picture", "nothing", "words"]);
+  expect(library.items[1]?.why).toMatch("cannot be shown");
   const open = await find("open");
   expect(open.items.map(({ shows }) => shows)).toEqual(["picture", "picture", "nothing"]);
   expect(open.items[2]?.why).toMatch("Not downloaded yet");

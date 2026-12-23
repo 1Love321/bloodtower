@@ -1,4 +1,4 @@
-.explore {
+.easel-stage.explore {
   overflow: auto;
   place-items: start stretch;
 }
@@ -161,6 +161,9 @@
 .finds audio {
   width: 100%;
   height: 34px;
+}
+.finds.open li img {
+  object-fit: contain;
 }
 .find-words {
   display: block;

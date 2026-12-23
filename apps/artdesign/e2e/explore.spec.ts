@@ -38,7 +38,7 @@ test("a board is filled from three places and opens whole with GameFoundry stopp
 
     await page.getByRole("button", { name: "Library", exact: true }).click();
     await expect(found).toHaveCount(3);
-    await expect(found.nth(2)).toContainText("This kind of file cannot be shown here.");
+    await expect(found.nth(1)).toContainText("This kind of file cannot be shown here.");
     await page.getByRole("button", { name: "Pin Library page 1" }).click();
     await expect(board.getByText("For looking only")).toBeVisible();
 

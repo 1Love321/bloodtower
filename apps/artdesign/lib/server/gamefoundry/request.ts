@@ -1,4 +1,4 @@
-// One way out to GameFoundry (#1242, its docs/INTEGRATION_CONTRACT.md 0.2.0). Reads are GET. The few POSTs
+// One way out to GameFoundry (#1242, its docs/INTEGRATION_CONTRACT.md 0.2.0). Reads are GET. The few others
 // are things an author presses a button for, and none is sent twice. Every request goes to the configured origin on a path built here, a redirect fails, and size and time are capped.
 // URLs inside an answer are never followed.
 import { errorText, GfError } from "../../errors.ts";
@@ -62,7 +62,7 @@ async function get(
   query: Query,
   limit: number,
   ms: number,
-  send?: unknown,
+  send?: { method: "POST" | "PUT"; body: Record<string, unknown> },
 ): Promise<{ bytes: Uint8Array; path: string }> {
   const url = address(source, parts, query);
   const path = url.pathname;
@@ -84,9 +84,9 @@ async function get(
       ...(send === undefined
         ? {}
         : {
-            method: "POST",
+            method: send.method,
             headers: { "content-type": "application/json" },
-            body: JSON.stringify(send),
+            body: JSON.stringify(send.body),
           }),
     });
   } catch (error) {
@@ -131,8 +131,9 @@ export async function postJson(
   parts: readonly string[],
   body: Record<string, unknown>,
   ms: number,
+  method: "POST" | "PUT" = "POST",
 ): Promise<unknown> {
-  return parsed(await get(source, parts, {}, JSON_BYTES, ms, body));
+  return parsed(await get(source, parts, {}, JSON_BYTES, ms, { method, body }));
 }
 
 function parsed({ bytes, path }: { bytes: Uint8Array; path: string }): unknown {

@@ -25,7 +25,7 @@ export type Simulated = {
   asked: string[];
   /** Whether a language model is installed. */
   model: boolean;
-  /** Fail the next request that changes something, after it arrived. */
+  /** Lose the answer to the next request that changes something, after it was carried out. */
   dropNext: boolean;
   sessions: Map<string, Json>;
 };
@@ -91,7 +91,7 @@ export function simulated(): Simulated {
     const missing = () => Response.json({ detail: "not found" }, { status: 404 });
     const png = async (bytes: Promise<Buffer>) =>
       new Response(new Uint8Array(await bytes), { headers: { "content-type": "image/png" } });
-    const body: Json = request.method === "POST" ? ((await request.json()) as Json) : {};
+    const body: Json = request.method === "GET" ? {} : ((await request.json()) as Json);
     if (path === "/health") {
       const health = recorded("health");
       health.modelHost = sim.model
@@ -101,7 +101,9 @@ export function simulated(): Simulated {
     }
     if (path === "/api/references/search") {
       const q = searchParams.get("q") ?? "";
-      return Response.json(page(q === "nothing" ? [] : [1, 2, 3].map(reference)));
+      const kind = searchParams.get("modality");
+      const found = [1, 2, 3].map(reference).filter(({ modality }) => !kind || modality === kind);
+      return Response.json(page(q === "nothing" ? [] : found));
     }
     if (path === "/api/art/search") return Response.json(page([1, 2, 3].map(art)));
     let match = path.match(/^\/api\/references\/items\/(\d+)$/);
@@ -120,20 +122,27 @@ export function simulated(): Simulated {
       return downloaded.has(id) ? png(drawn(id)) : missing();
     }
     if (path.startsWith("/api/concepts") || path.startsWith("/api/projects")) {
-      if (request.method === "POST" && sim.dropNext) {
-        sim.dropNext = false;
-        return Response.json({ detail: "interrupted" }, { status: 503 });
-      }
-      return path.startsWith("/api/concepts")
+      const answer = path.startsWith("/api/concepts")
         ? concepts(path, body, request.method)
         : project(path, body, request.method);
+      if (request.method === "GET" || !sim.dropNext) return answer;
+      sim.dropNext = false;
+      return Response.json({ detail: "interrupted" }, { status: 503 });
     }
     return missing();
   }
 
   function concepts(path: string, body: Json, method: string): Response {
     if (path === "/api/concepts") {
-      if (method === "GET") return Response.json({ items: [], total: 0 });
+      if (method === "GET") {
+        const items = [...sim.sessions.values()].reverse().map((session) => ({
+          id: session.id,
+          subject: session.brief.subject,
+          turnCount: session.turns.length,
+          updatedAt: session.updatedAt,
+        }));
+        return Response.json({ items, total: items.length });
+      }
       const session = structuredClone(recorded("concept"));
       session.id = `concept-${sim.sessions.size + 1}`;
       session.initialPrompt = body.prompt;
@@ -196,7 +205,7 @@ export async function serveSimulated(sim: Simulated, port: number): Promise<() =
       const answer = await sim.handle(
         new Request(`http://127.0.0.1:${port}${incoming.url}`, {
           method: incoming.method ?? "GET",
-          ...(incoming.method === "POST" ? { body: Buffer.concat(chunks) } : {}),
+          ...(incoming.method !== "GET" ? { body: Buffer.concat(chunks) } : {}),
         }),
       );
       outgoing.writeHead(answer.status, Object.fromEntries(answer.headers));
