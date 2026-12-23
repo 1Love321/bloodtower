@@ -4,6 +4,9 @@ Use the base branch's `node scripts/merge-policy.mjs --reviews NUMBER` for the
 head, risk and required headers. Recheck after every push. Critical work needs
 Bob. A single Review A covers design and correctness. Two reviews split design
 and breakage per REVIEW.md. Low review covers both at smaller scope.
+For a player-facing scene, Review A also asks whether the played TV and iPad
+result is clear and worth continuing. A brief mismatch can block. A weak
+experience that still matches the brief is a note for Bob, not a rewrite.
 Escalate architectural changes, races and persistence to risk:complex and
 security, Tower safety, protocols, migrations and gates to risk:critical even
 when filenames hide the risk. Apply the higher risk label on the linked issue
