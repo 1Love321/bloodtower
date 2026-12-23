@@ -8,6 +8,7 @@ import type { HostLogger } from "../../../server/log/hostLog.ts";
 import { createMockTower, type MockTower } from "../../../server/tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../../../server/tower/testAdapter.ts";
 import { act, actByAction, actOn, readStatus } from "./device.ts";
+import { watchHostErrors } from "./hostErrors.ts";
 import { e2ePacksDir } from "./packs.ts";
 import { turnTvOn } from "./tv.ts";
 
@@ -141,27 +142,31 @@ export const startAcceptanceHost = async (
       fire();
     }
   };
-  const host = await startSessionHost({
-    // TEST ONLY: this host is built for tests, so the live seed is allowed (C3/20).
-    allowTestSeed: true,
-    waitTimer,
-    port: 0,
-    host: "127.0.0.1",
-    webRoot: WEB_ROOT,
-    packsDir: options?.packsDir ?? e2ePacksDir(),
-    ...(options?.log ? { log: options.log } : {}),
-    databasePath,
-    tower: gated,
-    towerWatchMs: 50,
-    // The volume test waits about 4 s between sounds; the e2e run does not.
-    sleep: async () => undefined,
-    seed: options?.seatTogether
-      ? `${options.seed ?? "seat-together"}${TEST_SEAT_TOGETHER}`
-      : options?.seed,
-    graceMs: options?.graceMs ?? 100,
-    purseRevealMs: options?.purseRevealMs ?? 50,
-    lanHost: options?.lanHost,
-  });
+  const host = watchHostErrors(
+    await startSessionHost({
+      // TEST ONLY: this host is built for tests, so the live seed is allowed (C3/20).
+      allowTestSeed: true,
+      waitTimer,
+      port: 0,
+      host: "127.0.0.1",
+      webRoot: WEB_ROOT,
+      packsDir: options?.packsDir ?? e2ePacksDir(),
+      ...(options?.log ? { log: options.log } : {}),
+      databasePath,
+      tower: gated,
+      towerWatchMs: 50,
+      // The volume test waits about 4 s between sounds; the e2e run does not.
+      sleep: async () => undefined,
+      seed: options?.seatTogether
+        ? `${options.seed ?? "seat-together"}${TEST_SEAT_TOGETHER}`
+        : options?.seed,
+      graceMs: options?.graceMs ?? 100,
+      purseRevealMs: options?.purseRevealMs ?? 50,
+      lanHost: options?.lanHost,
+    }),
+    `${testInfo.project.name}-${testInfo.title}`,
+    testInfo,
+  );
   if (options?.tv !== false) await turnTvOn(host.port);
   const holdNextConnect = () => {
     let release = () => {};

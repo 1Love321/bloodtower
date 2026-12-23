@@ -13,6 +13,7 @@ import {
   startAcceptanceHost,
 } from "./support/acceptance.ts";
 import { act } from "./support/device.ts";
+import { watchHostErrors } from "./support/hostErrors.ts";
 import { e2ePacksDir } from "./support/packs.ts";
 
 declare global {
@@ -81,17 +82,20 @@ const restartHost = async (port: number): Promise<SessionHost> => {
   let lastError: unknown;
   for (let attempt = 0; attempt < 8; attempt += 1) {
     try {
-      return await startSessionHost({
-        port,
-        host: "127.0.0.1",
-        webRoot: WEB_ROOT,
-        packsDir: e2ePacksDir(),
-        databasePath,
-        tower: bloodtowerTowerFromMock(tower),
-        towerWatchMs: 50,
-        sleep: async () => undefined,
-        graceMs: 100,
-      });
+      return watchHostErrors(
+        await startSessionHost({
+          port,
+          host: "127.0.0.1",
+          webRoot: WEB_ROOT,
+          packsDir: e2ePacksDir(),
+          databasePath,
+          tower: bloodtowerTowerFromMock(tower),
+          towerWatchMs: 50,
+          sleep: async () => undefined,
+          graceMs: 100,
+        }),
+        `sound-unlock-restart-${port}`,
+      );
     } catch (error) {
       lastError = error;
       await new Promise((resolveDelay) => setTimeout(resolveDelay, 50));
@@ -427,7 +431,7 @@ test(
     } finally {
       await context.close().catch(() => undefined);
       if (restarted) await restarted.close();
-      else await host.close().catch(() => undefined);
+      else await host.close();
     }
   },
 );

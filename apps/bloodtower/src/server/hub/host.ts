@@ -28,6 +28,7 @@ import { createSessionStore, type StoredRun } from "../db/store.ts";
 import { storedRunFromEventLog } from "../events/rebuildRun.ts";
 import { AUTOSAVE_FORMAT, createEventStore } from "../events/store.ts";
 import { joinHost } from "../lanUrls.ts";
+import { handleErrorReport, isErrorReportPath } from "../log/errorReport.ts";
 import {
   createHostLogger,
   type HostLogger,
@@ -786,8 +787,15 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
     let json: unknown;
     try {
       json = JSON.parse(text);
-    } catch {
-      sendError(socket, "invalid-json", "Message is not valid JSON.");
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      log.error(
+        "invalid-json",
+        detail.trim() === ""
+          ? "Message is not valid JSON."
+          : `Message is not valid JSON: ${detail}`,
+      );
+      sendError(socket, "invalid-json", "Message is not valid JSON.", undefined, false);
       return;
     }
     const envelope = envelopeSchema.safeParse(json);
@@ -851,6 +859,10 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
         await handleLogIngest(req, res, log);
         return;
       }
+      if (isErrorReportPath(pathname)) {
+        handleErrorReport(req, res, log);
+        return;
+      }
       if (await tryServePackMedia(() => catalog.packs, req, res, log)) return;
       return serveStatic(options.webRoot, req, res);
     })().catch((error: unknown) => {
@@ -876,17 +888,26 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
       if (!current || closing || !current.deviceId) return;
       detachDevice(socket, current.deviceId);
     });
-    socket.on("error", () => socket.terminate());
+    socket.on("error", (error) => {
+      const detail = error instanceof Error ? error.message : String(error);
+      log.error("socket-error", detail.trim() === "" ? "A socket failed." : detail, {
+        device: clients.get(socket)?.deviceId ?? null,
+      });
+      socket.terminate();
+    });
     socket.on("message", (data) => {
       try {
         handle(socket, data);
       } catch (error: unknown) {
         const detail = error instanceof Error ? error.message : String(error);
         const shown = detail.trim() === "" ? "That message was not applied." : detail;
+        log.error("invalid-state", shown, { device: clients.get(socket)?.deviceId ?? null });
         sendError(
           socket,
           "invalid-state",
           shown.length > 300 ? `${shown.slice(0, 297)}...` : shown,
+          undefined,
+          false,
         );
       }
     });
@@ -894,7 +915,11 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
 
   http.on("upgrade", (req: IncomingMessage, socket, head) => {
     const fail = (status: string) => {
-      socket.on("error", () => socket.destroy());
+      socket.on("error", (error) => {
+        const detail = error instanceof Error ? error.message : String(error);
+        log.error("socket-error", detail.trim() === "" ? "An upgrade socket failed." : detail);
+        socket.destroy();
+      });
       socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`, () => socket.destroy());
     };
     if (requestPath(req.url) !== WS_PATH) {

@@ -12,6 +12,7 @@ import {
 } from "./support/acceptance.ts";
 import { actOn, deviceMain, holdsFor, readStatus, untilScreen } from "./support/device.ts";
 import { copyToE2eArtifacts } from "./support/e2e-artifacts.ts";
+import { watchHostErrors } from "./support/hostErrors.ts";
 import { e2ePacksDir } from "./support/packs.ts";
 
 const WEB_ROOT = resolve(import.meta.dirname, "../../web/out");
@@ -267,19 +268,22 @@ const restartHost = async (
 ) => {
   const port = Number(new URL(session.baseURL).port);
   await session.host.close();
-  return startSessionHost({
-    port,
-    host: "127.0.0.1",
-    webRoot: WEB_ROOT,
-    packsDir: e2ePacksDir(),
-    databasePath: session.databasePath,
-    tower: bloodtowerTowerFromMock(tower),
-    towerWatchMs: 50,
-    sleep: async () => undefined,
-    seed,
-    graceMs: 100,
-    joinCode: session.host.joinCode,
-  });
+  return watchHostErrors(
+    await startSessionHost({
+      port,
+      host: "127.0.0.1",
+      webRoot: WEB_ROOT,
+      packsDir: e2ePacksDir(),
+      databasePath: session.databasePath,
+      tower: bloodtowerTowerFromMock(tower),
+      towerWatchMs: 50,
+      sleep: async () => undefined,
+      seed,
+      graceMs: 100,
+      joinCode: session.host.joinCode,
+    }),
+    `c2-enter-restart-${seed}`,
+  );
 };
 
 /** A restart lost the tower the table chose: the iPad asks at once, and Reconnect is a press (#1195). */
@@ -348,8 +352,8 @@ for (const track of ["without", "connect"] as const) {
       expect(sentTypes(tower)).toEqual(track === "connect" ? ["connect", "calibrate"] : []);
     } finally {
       for (const context of contexts) await context.close().catch(() => undefined);
-      await restarted?.close().catch(() => undefined);
-      await session.host.close().catch(() => undefined);
+      await restarted?.close();
+      await session.host.close();
     }
   });
 }
@@ -380,8 +384,8 @@ test("a restart in the middle of the Enter starts again from the join and sends 
     await holdsFor(3000, () => expect(tower.sent()).toEqual([]));
   } finally {
     for (const context of contexts) await context.close().catch(() => undefined);
-    await restarted?.close().catch(() => undefined);
-    await session.host.close().catch(() => undefined);
+    await restarted?.close();
+    await session.host.close();
   }
 });
 
@@ -682,8 +686,8 @@ test("nothing physical without a press: join, Pick story, reload each iPad, rest
     await holdsFor(2000, () => expect(soundCommands(tower)).toHaveLength(1));
   } finally {
     for (const context of contexts) await context.close().catch(() => undefined);
-    await restarted?.close().catch(() => undefined);
-    await session.host.close().catch(() => undefined);
+    await restarted?.close();
+    await session.host.close();
   }
 });
 

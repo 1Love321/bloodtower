@@ -4,11 +4,18 @@ import {
   captureRejection,
   captureRenderError,
   captureWindowError,
+  installConsoleCapture,
   installPageCapture,
   isDuplicateRenderReport,
   noteBoundaryCatch,
 } from "./pageCapture.ts";
-import { PAGE_ERROR_CODE, UNHANDLED_REJECTION_CODE, WINDOW_ERROR_CODE } from "./pageLogCodes.ts";
+import {
+  CONSOLE_ERROR_CODE,
+  CONSOLE_WARN_CODE,
+  PAGE_ERROR_CODE,
+  UNHANDLED_REJECTION_CODE,
+  WINDOW_ERROR_CODE,
+} from "./pageLogCodes.ts";
 
 describe("page capture", () => {
   it("logs a render error, window.onerror and an unhandled rejection", () => {
@@ -63,5 +70,36 @@ describe("page capture", () => {
     expect(state.captured?.code).toBe(PAGE_ERROR_CODE);
     boundary.componentDidCatch(new Error("render broke"), { componentStack: "\nat Board" });
     expect(seen).toEqual([`${PAGE_ERROR_CODE}:render broke\nat Board`]);
+  });
+
+  it("ships console.error and console.warn, and skips the log-ship fallback", () => {
+    const seen: string[] = [];
+    const lines: string[] = [];
+    const fake = {
+      error: (...args: unknown[]) => {
+        lines.push(`error:${args.join(" ")}`);
+      },
+      warn: (...args: unknown[]) => {
+        lines.push(`warn:${args.join(" ")}`);
+      },
+    };
+    const stop = installConsoleCapture({ console: fake }, (captured) => {
+      seen.push(`${captured.level}:${captured.code}:${captured.message}`);
+    });
+    fake.error("third party broke");
+    fake.warn("slow paint");
+    fake.error("log-ship: The page log was not sent. (page-error)");
+    stop();
+    fake.error("after stop");
+    expect(lines).toEqual([
+      "error:third party broke",
+      "warn:slow paint",
+      "error:log-ship: The page log was not sent. (page-error)",
+      "error:after stop",
+    ]);
+    expect(seen).toEqual([
+      `error:${CONSOLE_ERROR_CODE}:third party broke`,
+      `warn:${CONSOLE_WARN_CODE}:slow paint`,
+    ]);
   });
 });
