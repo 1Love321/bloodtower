@@ -1,6 +1,13 @@
 import type { BoardView } from "bloodtower-protocols";
+import { useState } from "react";
 import { leadDistance, signOnTheRoad } from "../../lib/questLeads.ts";
-import { followedGroup, movesText, terrainOf, travelPainting } from "../../lib/travelScene.ts";
+import {
+  followedGroup,
+  movesText,
+  storyPainting,
+  terrainOf,
+  travelPainting,
+} from "../../lib/travelScene.ts";
 import { joinNames } from "./FoePanel.tsx";
 import { ScenePainting } from "./ScenePainting.tsx";
 
@@ -22,18 +29,23 @@ const capital = (word: string): string => word.charAt(0).toUpperCase() + word.sl
 /**
  * The road on the TV (#1187): the country the acting party stands in fills the frame, and while a
  * party travels a plate names the place and counts the moves left. Without the plate it is the
- * backdrop of the day's panels and of an event. Display only.
+ * backdrop of the day's panels and of an event. On a first arrival the story's own picture of the
+ * place wins over the place's (#1260). Display only.
  */
 export function TravelScene({
   table,
+  stage,
   plate,
   waiting,
 }: {
   table: Table;
+  /** The beat on stage, for the story's picture of a first arrival. */
+  stage: BoardView["stage"];
   plate: boolean;
   /** Say who the table waits for: on the plate, or along the foot under a day panel. */
   waiting: boolean;
 }) {
+  const [lost, setLost] = useState<readonly string[]>([]);
   const group = followedGroup(table);
   if (!group) {
     return waiting && table.waitingFor ? (
@@ -44,7 +56,9 @@ export function TravelScene({
       </div>
     ) : null;
   }
-  const { file, grade } = travelPainting(group, table.leads);
+  const story = storyPainting(stage, group);
+  const own = story !== null && !lost.includes(story.file);
+  const { file, grade } = own ? story : travelPainting(group, table.leads);
   const terrain = terrainOf(group.spaceId);
   const light = table.phase ? LIGHT[table.phase] : undefined;
   const moves = movesText(table.movesLeft);
@@ -67,8 +81,14 @@ export function TravelScene({
       data-terrain={terrain ?? "unavailable"}
       data-light={light}
       data-plate={plate ? "" : undefined}
+      data-story-painting={own ? "" : undefined}
     >
-      <ScenePainting file={file} code={TRAVEL_PAINTING} grade={grade} />
+      <ScenePainting
+        file={file}
+        code={TRAVEL_PAINTING}
+        grade={grade}
+        onLost={own ? (failed) => setLost((now) => [...now, failed]) : undefined}
+      />
       {/* @bt-visual-ignore: the quests on the Board are optional copy on the travelling look */}
       {leads.length + foes.length > 0 ? (
         <ul className="bt-list bt-travel-leads" data-travel-leads="" aria-label="On the Board">

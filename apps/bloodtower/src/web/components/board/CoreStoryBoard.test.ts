@@ -843,6 +843,32 @@ describe("Story board v4.1 shell (#1056)", () => {
     expect(staged("day.dawn")).toContain("data-travel=");
   });
 
+  it("paints a first arrival with the story's picture, and a later visit with the place's (#1260)", () => {
+    const file = "http://host/packs/story/assets/bd.arrival.webp";
+    const view = playView();
+    const space = view.table?.groups[0]?.spaceId;
+    const at = (first_visit: boolean) =>
+      html({
+        ...view,
+        stage: {
+          beat: "space.arrive",
+          layer: "story",
+          backdrop: file,
+          context: { space, first_visit },
+          stage: { captions: [] },
+        } as unknown as BoardView["stage"],
+      });
+    const first = at(true);
+    expect(first).toContain(`data-scene-painting="${file}"`);
+    expect(first).toContain(`src="${file}"`);
+    expect(first).toContain("data-story-painting");
+    expect(first).toContain("data-travel-plate");
+    const later = at(false);
+    expect(later).not.toContain(`data-scene-painting="${file}"`);
+    expect(later).not.toContain("data-story-painting");
+    expect(later).toContain("data-scene-painting=");
+  });
+
   it("says who the table waits for on the road, under a day panel and with no group known", () => {
     const waitingFor = "Brutal Warlord is choosing";
     for (const over of [{}, { phase: "roll" as const }, { groups: [] }]) {

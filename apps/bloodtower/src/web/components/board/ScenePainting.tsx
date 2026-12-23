@@ -7,7 +7,8 @@ import { reportPageLog } from "../../lib/pageLog.ts";
 /** The web build's own painting: it stands in when a pack's picture is missing. */
 export const FALLBACK_PAINTING = "/landing/hero.webp";
 
-const urlOf = (file: string): string => (file.startsWith("/") ? file : packStillImageUrl(file));
+const urlOf = (file: string): string =>
+  /^(\/|https?:|blob:)/.test(file) ? file : packStillImageUrl(file);
 
 /** The image to show for a painting, or null when it and the stand-in both failed. */
 export const paintingSrc = (failed: readonly string[], file: string): string | null => {
@@ -26,12 +27,15 @@ export const failPainting = (
   code: string,
   failed: readonly string[],
   file: string,
+  /** What shows in its place, when that is not the stand-in. */
+  instead?: string,
 ): readonly string[] => {
   const lost = failed.includes(file) ? FALLBACK_PAINTING : file;
   if (failed.includes(lost)) return failed;
   if (!reported.has(`${code} ${lost}`)) {
     reported.add(`${code} ${lost}`);
-    const then = lost === FALLBACK_PAINTING ? "No picture shows." : "A stand-in shows.";
+    const then =
+      lost === FALLBACK_PAINTING ? "No picture shows." : (instead ?? "A stand-in shows.");
     void reportPageLog({
       level: "error",
       code,
@@ -52,6 +56,7 @@ export function ScenePainting({
   code,
   grade,
   still = false,
+  onLost,
 }: {
   /** A file in the pack's `assets/`, or a path in the web build's `public/`. */
   file: string;
@@ -61,9 +66,13 @@ export function ScenePainting({
   grade?: string | undefined;
   /** No slow drift. */
   still?: boolean;
+  /** The scene has a better picture than the stand-in: it is told, and gives another `file`. */
+  onLost?: ((file: string) => void) | undefined;
 }) {
   const [stack, setStack] = useState<readonly string[]>([file]);
   const [failed, setFailed] = useState<readonly string[]>([]);
+  /** Handed back to the scene, which gives another file: no stand-in for these. */
+  const [gone, setGone] = useState<readonly string[]>([]);
   useEffect(() => {
     setStack((now) => (now.at(-1) === file ? now : [...now.slice(-1), file]));
   }, [file]);
@@ -76,7 +85,7 @@ export function ScenePainting({
       aria-hidden="true"
     >
       {stack.map((shown) => {
-        const src = paintingSrc(failed, shown);
+        const src = gone.includes(shown) ? null : paintingSrc(failed, shown);
         return src === null ? null : (
           // biome-ignore lint/performance/noImgElement: pack art is a static file on the session host
           <img
@@ -85,6 +94,12 @@ export function ScenePainting({
             alt=""
             data-stand-in={failed.includes(shown) ? "" : undefined}
             onError={() => {
+              if (onLost && shown === file) {
+                failPainting(code, [], shown, "The place's own picture shows.");
+                setGone((now) => [...now, shown]);
+                onLost(shown);
+                return;
+              }
               const lost = failPainting(code, failed, shown);
               setFailed((now) => [...new Set([...now, ...lost])]);
             }}

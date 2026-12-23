@@ -289,10 +289,8 @@ embeds Bloodtower’s 1920×1080 TV view at gallery size. Choose another thumbna
 to swap paintings. **Close TV preview** returns to the gallery.
 
 This is a muted first-arrival study with the saved caption and a sample Day 1
-party. **As players see it** shows what the TV shows in live play, where the
-village picture covers the candidate. **Painting alone** hides that picture to
-judge the art, and warns that players do not see it. The chosen view stays while
-you change candidates. If Bloodtower is stopped, or its build is older than
+party. It shows what the TV shows in live play: the painting the first time a
+party arrives, and the village picture on later visits (issue #1260). If Bloodtower is stopped, or its build is older than
 ArtDesign, the preview says so and offers **Try again**.
 
 The preview does not join a live game, play voice, drive the Tower or update the

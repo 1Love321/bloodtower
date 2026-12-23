@@ -43,7 +43,9 @@ const seen = (html: string) =>
 describe("the foes left standing", () => {
   it("are all on the road, past the second", () => {
     const road = seen(
-      renderToStaticMarkup(createElement(TravelScene, { table, plate: true, waiting: true })),
+      renderToStaticMarkup(
+        createElement(TravelScene, { table, stage: null, plate: true, waiting: true }),
+      ),
     );
     for (const foe of FOES)
       expect(road).toContain(`${foe.name} · level ${foe.level} · ${foe.spaceName}`);

@@ -5,32 +5,27 @@ import { createPortal } from "react-dom";
 import { CoreStoryBoard } from "../../components/board/CoreStoryBoard.tsx";
 import {
   ARRIVAL_READY,
-  type ArrivalView,
   arrivalLibrary,
   firstArrival,
-  isArrivalView,
   isolatePreviewLog,
   validArrival,
 } from "./arrival.ts";
-import "./preview.css";
 
 function Scene({
   url,
   caption,
-  view,
   fail,
 }: {
   url: string;
   caption: string;
-  view: ArrivalView;
   fail: (message: string, code: string) => void;
 }) {
   const [slot, setSlot] = useState<Element | null>(null);
   const library = useMemo(() => arrivalLibrary(url), [url]);
   useEffect(() => setSlot(document.querySelector("[data-board-art-stage]")), []);
   return (
-    <div className="arrival-preview" data-view={view}>
-      <CoreStoryBoard view={firstArrival(caption)} voiceVolume={0} />
+    <div className="arrival-preview">
+      <CoreStoryBoard view={firstArrival(caption, url)} voiceVolume={0} />
       {slot &&
         createPortal(
           <div
@@ -55,7 +50,6 @@ function Scene({
 
 export default function Preview() {
   const [scene, setScene] = useState<{ url: string; caption: string } | null>(null);
-  const [view, setView] = useState<ArrivalView>("players");
   const [error, setError] = useState("");
   useEffect(() => {
     if (
@@ -69,19 +63,11 @@ export default function Preview() {
     const origin = new URL(document.referrer).origin;
     let url: string | undefined;
     let timer: number;
-    function switchView(event: MessageEvent) {
-      if (
-        event.source === window.parent &&
-        event.origin === origin &&
-        event.data?.type === "bt-arrival-view" &&
-        isArrivalView(event.data.view)
-      )
-        setView(event.data.view);
-    }
     function clear() {
       window.removeEventListener("message", receive);
       window.clearTimeout(timer);
       if (url) URL.revokeObjectURL(url);
+      url = undefined;
     }
     function end() {
       clear();
@@ -102,17 +88,27 @@ export default function Preview() {
         return;
       }
       const { image, caption, expires } = event.data;
-      setView(event.data.view);
-      url = URL.createObjectURL(image);
-      setScene({ url, caption });
+      const shown = URL.createObjectURL(image);
+      url = shown;
+      // One that does not open would leave the village on screen, and the preview untrue.
+      const probe = new Image();
+      probe.src = shown;
+      probe.decode().then(
+        () => {
+          if (url === shown) setScene({ url: shown, caption });
+        },
+        (reason: unknown) => {
+          if (url !== shown) return;
+          console.error(`[GF_STAGE] The candidate does not open: ${String(reason)}`);
+          setError("Cannot display this candidate.");
+        },
+      );
       timer = window.setTimeout(end, expires - Date.now());
     }
     window.addEventListener("message", receive);
-    window.addEventListener("message", switchView);
     timer = window.setTimeout(end, 15000);
     window.parent.postMessage(ARRIVAL_READY, origin);
     return () => {
-      window.removeEventListener("message", switchView);
       clear();
       restoreLog();
     };
@@ -121,7 +117,6 @@ export default function Preview() {
   return scene ? (
     <Scene
       {...scene}
-      view={view}
       fail={(message, code) => {
         console.error(`[GF_STAGE] ${code}: ${message}`);
         setError("Cannot display this candidate.");

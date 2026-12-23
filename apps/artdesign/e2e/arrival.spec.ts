@@ -23,9 +23,9 @@ test("TV preview swaps only the selected painting and closes without writes", as
  let shown="";
  window.addEventListener("message",e=>{
   if(e.data.type==="bt-arrival")shown=e.data.caption+" "+e.data.image.size;
-  document.body.textContent=shown+" view:"+e.data.view;
+  document.body.textContent=shown;
  });
- parent.postMessage({type:"bt-arrival-ready",views:["players","painting"]},new URL(document.referrer).origin);
+ parent.postMessage({type:"bt-arrival-ready",shows:"story-painting"},new URL(document.referrer).origin);
  </script><body></body>`,
       });
     if (exported && (path === "/art-preview" || path.startsWith("/_next/")))
@@ -74,20 +74,11 @@ test("TV preview swaps only the selected painting and closes without writes", as
     }
   }
   await check(1, png.length);
-  // The view players get comes first, and says the painting is covered.
-  const warning = page.getByText(/Not what players see/);
-  const covered = page.getByText(/the village picture covers this painting/);
-  const stands = async (view: "players" | "painting") => {
-    await expect(page.getByRole("button", { name: "As players see it" })).toHaveAttribute(
-      "aria-pressed",
-      String(view === "players"),
-    );
-    await expect(warning).toBeVisible({ visible: view === "painting" });
-    await expect(covered).toBeVisible({ visible: view === "players" });
-    if (!exported) return expect(frame.locator("body")).toContainText(`view:${view}`);
-    const village = frame.locator('[data-scene-painting="place-village.jpg"]');
-    await expect(village).toBeVisible({ visible: view === "players" });
-    // What is really on top at the middle of the art frame.
+  await expect(page.getByText(/Players see this the first time they arrive/)).toBeVisible();
+  /** The painting is what is on top at the middle of the art frame, not the village (#1260). */
+  const onTop = async () => {
+    if (!exported) return;
+    await expect(frame.locator('[data-scene-painting="place-village.jpg"]')).toHaveCount(0);
     await expect
       .poll(() =>
         frame.locator("[data-board-art]").evaluate((art) => {
@@ -96,27 +87,23 @@ test("TV preview swaps only the selected painting and closes without writes", as
             (el as HTMLElement).style.pointerEvents = "auto";
           const top = document
             .elementsFromPoint(box.x + box.width / 2, box.y + box.height / 3)
-            .find((el) => el.tagName === "IMG" || el.matches(".bt-scene-painting"));
-          return top?.closest("[data-board-art-stage]") ? "painting" : "players";
+            .find((el) => el.tagName === "IMG");
+          return top?.getAttribute("src")?.slice(0, 5);
         }),
       )
-      .toBe(view);
+      .toBe("blob:");
   };
-  await stands("players");
-  await page.getByRole("button", { name: "Painting alone" }).click();
-  await stands("painting");
+  await onTop();
   const first = await page.locator("iframe.gallery-tv").elementHandle();
   await page.getByRole("button", { name: /View b.png/ }).click();
   expect(await first?.evaluate((el) => el.isConnected)).toBe(false);
   await check(16, second.length);
-  await stands("painting");
+  await onTop();
   await page.getByRole("button", { name: "Close TV preview" }).click();
   await expect(page.locator("iframe.gallery-tv")).toHaveCount(0);
   await page.getByRole("button", { name: "Preview on TV" }).click();
   await check(16, second.length);
-  await stands("painting");
-  await page.getByRole("button", { name: "As players see it" }).click();
-  await stands("players");
+  await onTop();
   await page.clock.fastForward(301000);
   await expect(page.getByText(/GF_STAGE · TV preview expired/)).toBeVisible();
   await expect(page.locator("iframe.gallery-tv")).toHaveCount(0);
@@ -130,14 +117,18 @@ test("TV preview swaps only the selected painting and closes without writes", as
 });
 
 test("a stopped or older Bloodtower is said, with one way forward", async ({ page }) => {
-  let bloodtower: "stopped" | "silent" | "older" | "ready" = "stopped";
+  let bloodtower: "stopped" | "silent" | "older" | "covers" | "ready" = "stopped";
   await page.route("http://127.0.0.1:4787/**", async (route) => {
     if (bloodtower === "stopped") return route.abort("connectionrefused");
     if (bloodtower === "silent") return; // Accepts the request and never answers.
     if (new URL(route.request().url()).pathname !== "/art-preview")
       return route.fulfill({ status: 200, body: "{}" });
     const ready =
-      bloodtower === "older" ? '"bt-arrival-ready"' : '{type:"bt-arrival-ready",views:[]}';
+      bloodtower === "older"
+        ? '"bt-arrival-ready"'
+        : bloodtower === "covers"
+          ? '{type:"bt-arrival-ready",views:["players","painting"]}'
+          : '{type:"bt-arrival-ready",shows:"story-painting"}';
     return route.fulfill({
       contentType: "text/html",
       body: `<script>parent.postMessage(${ready},new URL(document.referrer).origin)</script>TV`,
@@ -166,9 +157,16 @@ test("a stopped or older Bloodtower is said, with one way forward", async ({ pag
   await expect(stopped).toHaveCount(0);
   await expect(stopped).toBeVisible({ timeout: 2000 });
 
-  bloodtower = "older";
-  await again.click();
-  await expect(page.getByText(/GF_STAGE · This Bloodtower is older/)).toBeVisible();
+  // "covers" is the build before #1260, which drew the village over the painting.
+  const old = page.getByText(/GF_STAGE · This Bloodtower is older/);
+  for (const build of ["older", "covers"] as const) {
+    bloodtower = "stopped";
+    if (await old.count()) await again.click();
+    await expect(stopped).toBeVisible({ timeout: 2000 });
+    bloodtower = build;
+    await again.click();
+    await expect(old).toBeVisible();
+  }
 
   bloodtower = "ready";
   await again.click();
