@@ -39,6 +39,15 @@ it("starts, goes on after a restart and says when only keywords were used", asyn
   expect(await talk(root(), { ...piece, row: "assets:other" })).toMatchObject({ concept: null });
 });
 
+it("tells a slow language model from none", async () => {
+  expect((await tell("A burnt mill.")).concept?.tooSlow).toBe(false);
+  sim.model = true;
+  sim.slow = true;
+  expect((await tell("Colder.")).concept).toMatchObject({ byModel: false, tooSlow: true });
+  sim.slow = false;
+  expect((await tell("Darker.")).concept).toMatchObject({ byModel: true, tooSlow: false });
+});
+
 it("keeps the words of a lost answer, and never says them twice", async () => {
   for (const text of ["A burnt mill.", "Colder."]) {
     sim.dropNext = true;

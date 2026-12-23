@@ -108,7 +108,9 @@ export function Concept({
             <h3>Where it stands</h3>
             {!concept.byModel && (
               <p className="easel-note">
-                Sorted by keyword. No language model was running, so nothing here was thought about.
+                {concept.tooSlow
+                  ? "Sorted by keyword. The language model took too long, so nothing here was thought about. Say more to ask it again."
+                  : "Sorted by keyword. No language model was running, so nothing here was thought about."}
               </p>
             )}
             <dl>

@@ -107,7 +107,9 @@ export async function ask(
   if (!said.byModel)
     throw new GfError(
       "GF_AI_OFFLINE",
-      "The language model did not answer in a form that can be used. Nothing changed. Try again in a moment.",
+      said.tooSlow
+        ? "The language model took too long, so there is no opinion. Nothing changed. Try again, or give it less to read: a shorter brief or fewer pins."
+        : "The language model did not answer in a form that can be used. Nothing changed. Try again in a moment.",
     );
   const next: Opinion = {
     at: new Date().toISOString(),

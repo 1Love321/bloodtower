@@ -38,9 +38,16 @@ test("a conversation survives a lost answer and a restart, and lands as a brief"
       expect(sim.sessions.size).toBe(1);
 
       sim.model = true;
+      sim.slow = true;
+      await talk.getByRole("textbox", { name: "Say more" }).fill("at dusk");
+      await talk.getByRole("button", { name: "Send", exact: true }).click();
+      await expect(
+        talk.getByText(/^Sorted by keyword\. The language model took too long/),
+      ).toBeVisible();
+      sim.slow = false;
       await talk.getByRole("textbox", { name: "Say more" }).fill("one lantern still lit");
       await talk.getByRole("button", { name: "Send", exact: true }).click();
-      await expect(said).toHaveCount(2);
+      await expect(said).toHaveCount(3);
       await expect(talk.getByText(/^Sorted by keyword/)).toHaveCount(0);
       await expect(easel(page)).not.toContainText("concept-1");
       expect(readPack(storyDir)).toEqual(before);
@@ -53,7 +60,7 @@ test("a conversation survives a lost answer and a restart, and lands as a brief"
       await page.getByRole("button", { name: "Save brief" }).click();
       await expect
         .poll(() => readPack(storyDir).assets[id].prompt)
-        .toBe("A market lane at dusk; one lantern still lit.\n\nKeep out: lettering.");
+        .toBe("A market lane at dusk; at dusk; one lantern still lit.\n\nKeep out: lettering.");
 
       await talk.getByRole("button", { name: "Pin Open piece 1" }).click();
       await expect(talk.getByRole("button", { name: "Unpin Open piece 1" })).toBeVisible();
