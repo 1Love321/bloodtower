@@ -4,7 +4,7 @@ import { HINTS_SETTING_ID } from "../../engine/hints/copy.ts";
 import { holdBattleSilence, openBattleSilence } from "../../engine/loops/battle/play.ts";
 import { openChapterWait } from "../../engine/loops/chapter/chapters.ts";
 import type { PlayContent, PlayState } from "../../engine/loops/chapter/playState.ts";
-import { openDayWait } from "../../engine/loops/day/wait.ts";
+import { openDayWait, openPlaceWait } from "../../engine/loops/day/wait.ts";
 import {
   type GameLocal,
   isOnOutcome,
@@ -35,6 +35,7 @@ import {
 } from "../../engine/loops/session/pieceCheck.ts";
 import { pauseQuitPrompt } from "../../engine/loops/session/reconnect.ts";
 import { isChoosing } from "../../engine/loops/session/screens.ts";
+import { skullDropRefusal } from "../../engine/loops/session/skullDrops.ts";
 import {
   initialShellState,
   SHELL_ENGINE_VERSION,
@@ -179,6 +180,8 @@ export type CoreSession = {
   /** DEC-208: keep the autosave row visible for Continue without resuming play yet. */
   rememberAutosave: (row: { gameId: string; packId: string; day: number }) => void;
   syncTowerSnapshot: () => void;
+  /** The Tower sensed this many skulls. One that must not count now is refused before it is logged. */
+  skullsSensed: (count: number) => void;
   /** The Story board opened on the TV, or the last one closed. Only the join waits for it (#1195). */
   storyBoard: (open: boolean) => void;
   /**
@@ -650,6 +653,13 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       ack?.bump();
       if (deviceId) options.onDeviceAck?.(deviceId);
       return;
+    }
+    if (queued.kind === "skull-sensed") {
+      const refused = stopping ? "the game is being stopped" : skullDropRefusal(state);
+      if (refused) {
+        options.log.info("skull-not-counted", `The Tower sensed a skull while ${refused}.`);
+        return;
+      }
     }
     // The stop is for where the game stands now: the Tower can be lost while it waits its turn.
     const stopsNow = deviceId !== null && (stops.has(queued) || skips.has(queued));
@@ -1124,7 +1134,8 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       state.pause === null &&
       state.skullCount === null &&
       !state.gearPaused &&
-      (outcomeWait === null || state.hint === null);
+      // Nor does the table's time to put the night's skulls on the Board (DEC-1004).
+      ((outcomeWait === null && openPlaceWait(state.loops.stack) === null) || state.hint === null);
     const key = running && wait ? wait.id : null;
     if (key === waitTimerFor) return;
     waitCancel?.();
@@ -1759,6 +1770,9 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     },
     syncTowerSnapshot: () => {
       enqueue({ kind: "tower-snapshot", v: 1, tower: options.tower.snapshot() }, null);
+    },
+    skullsSensed: (count) => {
+      enqueue({ kind: "skull-sensed", v: 1, count }, null);
     },
     rememberAutosave: (row) => {
       const known = new Set(state.stories.map((story) => story.card.id));

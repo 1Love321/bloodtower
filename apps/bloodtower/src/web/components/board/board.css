@@ -2369,6 +2369,24 @@
   vertical-align: middle;
 }
 
+/* #1188: the Tower's line, in the threat bar's place, so it covers nothing a scene shows. */
+.bt-v4-art-content > .bt-skull-cue {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 4;
+  margin: 0;
+  padding: 0.25rem 1.25rem;
+  border-bottom: 2px solid var(--bt-accent);
+  background: rgb(11 8 6);
+  color: var(--bt-accent);
+  font-weight: 600;
+  font-size: var(--bt-v4-type, 1.75rem);
+  line-height: 1.25;
+  text-align: center;
+}
+
 .bt-threat-skulls {
   display: inline-flex;
   align-items: center;

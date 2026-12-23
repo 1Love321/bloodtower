@@ -20,7 +20,7 @@ import type { SkullCountState } from "./skullCount.ts";
 import type { TowerSnapshot } from "./tower.ts";
 import { TOWER_DISCONNECTED } from "./tower.ts";
 
-export const SHELL_ENGINE_VERSION = "0.0.0-skulls-counted";
+export const SHELL_ENGINE_VERSION = "0.0.0-skull-drops";
 
 /** Engines that rolled the day's moves (before #1220). A day in their log is replayed with its roll. */
 export const ROLLED_MOVES_VERSIONS: readonly string[] = ["0.0.0-c3-08"];
@@ -37,15 +37,21 @@ export const RECORDED_LANDINGS_VERSIONS: readonly string[] = [
   "0.0.0-enter-count",
 ];
 
+/** Engines from before #1188: every group had End turn, and the table pressed for the night's drop. */
+export const PRESSED_DROPS_VERSIONS: readonly string[] = [
+  ...RECORDED_LANDINGS_VERSIONS,
+  // From #1222: no count was entered at the end of a night, so Continue shows it as unavailable.
+  "0.0.0-skulls-placed",
+  "0.0.0-skulls-counted",
+];
+
 /**
  * Checkpoints written by these engines still load. C3-08 stores corruptions by ID, and a save with
  * only counts is refused, not migrated (DEC-895): every earlier version is gone from this list.
  */
 export const SUPPORTED_CHECKPOINT_VERSIONS: readonly string[] = [
   SHELL_ENGINE_VERSION,
-  // From #1222: no count was entered at the end of a night, so Continue shows it as unavailable.
-  "0.0.0-skulls-placed",
-  ...RECORDED_LANDINGS_VERSIONS,
+  ...PRESSED_DROPS_VERSIONS,
 ];
 
 export type PauseCause = "disconnect" | "tower-lost";

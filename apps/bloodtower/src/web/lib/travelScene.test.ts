@@ -11,7 +11,10 @@ import {
   travelPainting,
 } from "./travelScene.ts";
 
-const FIXTURE_ART = resolve(import.meta.dirname, "../../../../../packs/fixture/story/assets");
+/** A story's compiled pack holds the base pack's files too, so either folder will do. */
+const FIXTURE_ART = ["story", "base"].map((pack) =>
+  resolve(import.meta.dirname, "../../../../../packs/fixture", pack, "assets"),
+);
 const PUBLIC = resolve(import.meta.dirname, "../public");
 
 const group = (heroId: string, over: Partial<TravelGroup> = {}): TravelGroup => ({
@@ -33,9 +36,21 @@ describe("the road on the TV (#1187)", () => {
     for (const space of boardJson.spaces) {
       const building = "building" in space ? (space.building ?? null) : null;
       const { file } = travelPainting({ spaceId: space.id, building });
-      const path = file.startsWith("/") ? resolve(PUBLIC, `.${file}`) : resolve(FIXTURE_ART, file);
-      expect(existsSync(path), `${space.id}: ${file}`).toBe(true);
+      const paths = file.startsWith("/")
+        ? [resolve(PUBLIC, `.${file}`)]
+        : FIXTURE_ART.map((dir) => resolve(dir, file));
+      expect(paths.some(existsSync), `${space.id}: ${file}`).toBe(true);
     }
+  });
+
+  it("gives each terrain a painting of its own, with no regrade (#1193)", () => {
+    const spaces = new Map(boardJson.spaces.map((space) => [space.terrain, space.id]));
+    const shown = [...spaces].map(([terrain, spaceId]) => {
+      const painting = travelPainting({ spaceId, building: null });
+      expect(painting).toEqual({ file: `painting.terrain-${terrain}.webp` });
+      return painting.file;
+    });
+    expect(new Set(shown).size).toBe(6);
   });
 
   it("shows a space the Board does not have as open road, and a fallen building as fallen", () => {

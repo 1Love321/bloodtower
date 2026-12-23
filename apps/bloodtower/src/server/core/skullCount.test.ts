@@ -36,7 +36,7 @@ const press = async (session: CoreSession, seat: Seat, start: string) => {
 };
 const toNight = async (t: Table, session: CoreSession, seat: Seat) => {
   for (let guard = 0; guard < 80; guard += 1) {
-    if (phaseOf(session) === "skull-prompt" || phaseOf(session) === "skull-sim") return;
+    if (phaseOf(session) === "skull-sim") return;
     if (await t.endWait(session)) continue;
     const row = ["choose", "leave", "end-turn"]
       .map((id) => offers(session).find((found) => found.actionId === id))
@@ -51,9 +51,8 @@ const dropped = async (t: Table, nights: number) => {
   const session = await t.boot();
   const seat = await startDayOne(session, true);
   for (let night = 1; night <= nights; night += 1) {
-    await toNight(t, session, seat);
-    await press(session, seat, `skull-drop-day-${night}`);
-    if (night < nights) await press(session, seat, `skull-put-day-${night}`);
+    await t.dropTonight(session, seat);
+    if (night < nights) await t.endWait(session);
   }
   return { session, seat };
 };
@@ -215,7 +214,7 @@ describe("Stop for tonight counts the skulls (#1223)", () => {
     });
     const { session, seat } = await dropped(t, 1);
     const { pad: other } = await sit(session);
-    const late = offers(session).find((row) => row.promptId.startsWith("skull-put-day-1"));
+    const late = offers(session).find((row) => row.promptId.startsWith("skull-undo--"));
     await seat.act("skull-count", "open");
     const held = JSON.stringify(session.state().loops);
     const logged = t.store.listEvents(session.state().activeGameId ?? "", 0).length;
@@ -230,9 +229,13 @@ describe("Stop for tonight counts the skulls (#1223)", () => {
     // A replay sees no press that was refused.
     expect(t.store.listEvents(session.state().activeGameId ?? "", 0)).toHaveLength(logged);
 
-    // Back: the same press counts now. The next day's moves have a time on the TV.
+    // Back: the same press counts now, and the skull is due again. Then the night goes on.
     await seat.act("skull-count", "close");
     await seat.act(late?.promptId ?? "", late?.actionId ?? "");
+    expect(phaseOf(session)).toBe("skull-prompt");
+    await t.dropSkull(session);
+    await t.endWait(session);
+    // The next day's moves have a time on the TV.
     expect(phaseOf(session)).toBe("roll");
     await seat.act("skull-count", "open");
     expect(await t.endWait(session)).toBeUndefined();
@@ -272,7 +275,7 @@ describe("Stop for tonight counts the skulls (#1223)", () => {
   it("a timed step that ended as the count opened ends when the table goes back", async () => {
     const t = table({ allowTestSeed: true });
     const { session, seat } = await dropped(t, 1);
-    await press(session, seat, "skull-put-day-1");
+    await t.endWait(session);
     expect(phaseOf(session)).toBe("roll");
     // Both in the queue at once: the count opens first, then the time is up.
     session.act(seat.pad, "skull-count", "open", {});
@@ -286,7 +289,7 @@ describe("Stop for tonight counts the skulls (#1223)", () => {
   it("a press behind the save, or a late stop after Back, changes nothing", async () => {
     const t = table({ allowTestSeed: true });
     const { session, seat } = await dropped(t, 1);
-    const late = offers(session).find((row) => row.promptId.startsWith("skull-put-day-1"));
+    const late = offers(session).find((row) => row.promptId.startsWith("skull-undo--"));
     await seat.act("skull-count", "open");
     session.act(seat.pad, "skull-count", "close", {});
     session.act(seat.pad, "skull-count", "skip", {});

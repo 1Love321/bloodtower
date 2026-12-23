@@ -23,11 +23,13 @@ import { EventScene } from "./EventScene";
 import { GearBoardPanel } from "./GearBoardPanel.tsx";
 import { HintScroll } from "./HintScroll";
 import { OpeningMoment } from "./OpeningMoment";
+import { OpeningVoice } from "./OpeningVoice.tsx";
 import { OutcomeScene } from "./OutcomeScene";
 import { OutcomeVote } from "./OutcomeVote.tsx";
 import { QuestScene } from "./QuestScene";
 import { SealBreak } from "./SealBreak";
 import { SharedHelp } from "./SharedHelp.tsx";
+import { SkullCue } from "./SkullCue.tsx";
 import { StartupBoard } from "./StartupBoard";
 import { TombBoard } from "./TombBoard";
 import { TowerBoard } from "./TowerBoard.tsx";
@@ -365,6 +367,10 @@ export function CoreStoryBoard({
         ) : null}
         {/* @bt-visual-ignore: the threat bar is part of the "move" look, with the band */}
         {showMove && table && !ending ? <ThreatBar table={table} /> : null}
+        {/* @bt-visual-ignore: the Tower's line stands over whatever the turn shows (#1188) */}
+        {table?.skullCue && !ending && !beat && !paused && !holding ? (
+          <SkullCue cue={table.skullCue} />
+        ) : null}
         {lastChoice && !holding ? <OutcomeVote choice={lastChoice} /> : null}
         {outcome && !holding ? (
           <OutcomeScene outcome={outcome} volume={voiceVolume} onLineEnd={onNarrationEnd} />
@@ -496,6 +502,12 @@ export function CoreStoryBoard({
           lastChoice,
         })}
         hold={paused !== null || holding}
+        volume={voiceVolume ?? 1}
+      />
+      {/* #1196: the Keeper speaks an opening caption when the pack has his take of that line. */}
+      <OpeningVoice
+        moment={momentId && prologue ? { lineId: momentId, text: prologue } : null}
+        hold={paused !== null}
         volume={voiceVolume ?? 1}
       />
       {layer === "place" && place && !quest ? <AssetIdLabel assetId={place.stillId} /> : null}

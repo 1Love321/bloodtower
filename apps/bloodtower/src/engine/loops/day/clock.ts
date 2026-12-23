@@ -47,6 +47,8 @@ export type DayLogEvent =
   | { kind: "held" }
   /** A skull went into the real Tower. The Board has it; the app does not know where (DEC-1003). */
   | { kind: "tower-drop" }
+  /** One of those was no skull, or went back in the reserve (DEC-1006). */
+  | { kind: "tower-undo" }
   /** The table said a building took its 4th skull. */
   | { kind: "fallen"; spaceId: string }
   /** The table counted the Board before it was put away; the rest are inside the Tower (#1223). */
@@ -57,6 +59,29 @@ export type DayLoss =
   | { lost: false }
   /** `tower`: every present hero fell inside the Tower (DEC-956). */
   | { lost: true; reason: "skulls" | "buildings" | "corruption" | "tower" };
+
+/**
+ * Tonight's skulls with the Tower (DEC-1004 to DEC-1006): what the night asks for, what is in, and
+ * what the table still has to answer. `day/night.ts` reads and changes it.
+ */
+export type NightSkulls = {
+  /** Skulls the night asks for, set when the day closes. Null while its groups still play. */
+  due: number | null;
+  /** Of tonight's, the ones already in. Each left the reserve as it was counted. */
+  taken: number;
+  /** One of them went in once the last turn was over, or ended it: the table still has to place it. */
+  toPlace: boolean;
+  /** Skulls too many, and not yet answered for. They have not left the reserve. */
+  extra: number;
+  /** Counts undone after their night had closed. The next night asks for them again. */
+  owed: number;
+  /** Skulls a battle took from the reserve that the Tower has not sensed: they are not tonight's. */
+  battle: number;
+  /** The counts "Not a skull" can undo, and the day they were made. */
+  last: { day: number; count: number } | null;
+  /** Goes up with every change, so of two presses at once only the first one counts. */
+  serial: number;
+};
 
 export type DayClock = {
   tuning: DayTuning;
@@ -82,6 +107,7 @@ export type DayClock = {
   log: DayLogEvent[];
   turns: string[];
   nightDrops: SkullDrop[];
+  night: NightSkulls;
   /** Buildings the table reported fallen since the day began. Absent in a save from before #1222. */
   nightFallen?: string[];
   pendingKingdoms: KingdomId[];
@@ -109,6 +135,17 @@ export type DayResume = {
 
 const clocks = new WeakMap<PlayState, DayClock>();
 
+export const blankNight = (): NightSkulls => ({
+  due: null,
+  taken: 0,
+  toPlace: false,
+  extra: 0,
+  owed: 0,
+  battle: 0,
+  last: null,
+  serial: 0,
+});
+
 const blankClock = (tuning: DayTuning): DayClock => ({
   tuning,
   supply: tuning.supply,
@@ -125,6 +162,7 @@ const blankClock = (tuning: DayTuning): DayClock => ({
   log: [],
   turns: [],
   nightDrops: [],
+  night: blankNight(),
   pendingKingdoms: [],
   expectKingdom: null,
   outcome: null,
@@ -200,7 +238,18 @@ export const isCorruptionLoss = (play: PlayState): boolean => {
 export const isGameLost = (play: PlayState): boolean => ensureClock(play).outcome?.lost === true;
 
 export const markQuestWon = (play: PlayState): void => {
-  ensureClock(play).questsWon += 1;
+  const clock = ensureClock(play);
+  clock.questsWon += 1;
+  // The night asks for no skull now (DEC-699), so one that went in early is one too many (DEC-1006).
+  const { night } = clock;
+  if (!clock.tuning.questSkips || night.due !== null || night.taken === 0) return;
+  night.extra += night.taken;
+  while (night.taken > 0) {
+    night.taken -= 1;
+    unspendTowerSkull(clock);
+  }
+  night.last = null;
+  night.serial += 1;
 };
 
 export const noteNode = (play: PlayState, node: string): void => {
@@ -378,6 +427,13 @@ export const spendTowerSkulls = (play: PlayState, count: number): number => {
   return spent;
 };
 
+/** A counted skull is back in the reserve. The counts it wiped stay unknown: they are not guessed. */
+export const unspendTowerSkull = (clock: DayClock): void => {
+  clock.supply += 1;
+  clock.log.push({ kind: "tower-undo" });
+  clock.events.push({ kind: "skull-undo" });
+};
+
 /**
  * The table says a building took its 4th skull (DEC-1003). The skull already left the reserve. False
  * for a building already fallen, so a second report never counts it twice (DEC-915).
@@ -435,6 +491,10 @@ export const clockLog = (play: PlayState): DayLogEvent[] => [...ensureClock(play
 
 const applyLogged = (clock: DayClock, event: DayLogEvent): void => {
   if (event.kind === "skip-drop") return;
+  if (event.kind === "tower-undo") {
+    clock.supply += 1;
+    return;
+  }
   if (event.kind === "fallen") {
     clock.skulls[event.spaceId] = 4;
     return;
@@ -518,6 +578,8 @@ export const restoreClock = (play: PlayState, saved: DayClock): void => {
   if (!Number.isInteger(restored.nightsCounted) || restored.nightsCounted < 0) {
     restored.nightsCounted = Math.max(0, play.dayNumber - 1);
   }
+  // A save from before #1188: nothing was counted before the night, and its night step says the rest.
+  restored.night = { ...blankNight(), ...restored.night };
   // A save from before #1220 rolled its moves: its next day starts from the fixed number (DEC-998).
   if (!Number.isInteger(restored.tuning.moveBase)) {
     restored.tuning = { ...restored.tuning, moveBase: BASE_TUNING.moveBase };

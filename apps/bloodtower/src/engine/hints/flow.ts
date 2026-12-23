@@ -1,4 +1,5 @@
 import type { EngineEffect } from "../effects.ts";
+import { peekClock } from "../loops/day/clock.ts";
 import type { DayLocal } from "../loops/day/loop.ts";
 import type { GameLocal } from "../loops/game/loop.ts";
 import type { ShellEffect } from "../loops/session/effects.ts";
@@ -59,7 +60,9 @@ export const loopsEntered = (
   // The loop runtime mutates the stack in place, so a before/after compare sees no change. The
   // night phases are asked about directly; a hint already shown is dropped by the registry.
   const now = dayPhase(after);
-  if (now && SKULL_PHASES.has(now)) out.push("skull-drop");
+  // A skull that came early went in during a turn, before any night phase (#1188).
+  const early = after.play ? peekClock(after.play)?.night.last != null : false;
+  if (early || (now && SKULL_PHASES.has(now))) out.push("skull-drop");
   for (const effect of effects) {
     if (effect.kind === "loop-end" && effect.loopId === "day") out.push("day-end");
   }

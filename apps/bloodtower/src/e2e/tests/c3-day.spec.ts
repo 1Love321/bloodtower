@@ -23,7 +23,15 @@ import {
   startAcceptanceHost,
   waitForBoardAnimationsSettled,
 } from "./support/acceptance.ts";
-import { act, actByAction, actOn, deviceMain, holdsFor, playUntil } from "./support/device.ts";
+import {
+  act,
+  actByAction,
+  deviceMain,
+  enterBuildingWith,
+  holdsFor,
+  playUntil,
+  pressBetween,
+} from "./support/device.ts";
 
 /**
  * C3 feature 11, the day on the board. Every eval this spec can drive with the real host is
@@ -56,6 +64,7 @@ type WireRoll = {
   total: number;
 };
 type WireTable = {
+  skullCue?: { state: string; text: string } | null;
   day: number;
   groups?: { heroId: string; spaceId: string }[];
   groupsCard?: { day: number; holdMs: number; groups: { heroNames: string[] }[] } | null;
@@ -849,23 +858,49 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       true,
       { fakeWait: true, markers: "~test-kingdom:E+E" },
     );
-    const done = (day: number) => pad.locator(`button[data-prompt-id="skull-put-day-${day}"]`);
+    const cue = board.locator("[data-skull-cue]");
+    const press = (name: string) =>
+      pad.locator("[data-skull-presses]").getByRole("button", { name });
+    const PUT =
+      "Put each skull that came out on a building in that kingdom. If one stays inside, leave it.";
+    /** Ends turns until the Tower waits for tonight's last skull. */
+    const toLastTurn = async () => {
+      await expect(async () => {
+        if ((await wireTable(board))?.skullCue?.state === "ready") return;
+        session.waitClock?.advance(4_000);
+        await pressBetween(pad, { actions: ["end-turn"], timeout: 5_000 });
+        expect((await wireTable(board))?.skullCue?.state).toBe("ready");
+      }).toPass({ timeout: 60_000, intervals: [200] });
+      await expect(cue).toBeVisible();
+    };
     const note = board.locator("#skull [data-skull-note]");
     try {
-      // Night 1: one press to drop, one Done. No kingdom, no building and no "stayed inside".
-      await playUntil(pad, board, atPhase(board, "skull", 1), "day 1's skull");
-      await expect(note).toHaveText("Drop 1 skull into the Tower.");
-      await board.screenshot({ path: testInfo.outputPath("drop-board.png") });
-      await pad.screenshot({ path: testInfo.outputPath("drop-ipad.png") });
-      await actByAction(pad, "continue");
-      await expect(done(1)).toHaveText("Done", { timeout: 20_000 });
-      await expect(pad.locator('button[data-action-id="record"]')).toHaveCount(0);
-      await expect(note).toHaveText(
-        "Put each skull that came out on a building in that kingdom. If one stays inside, leave it.",
-      );
+      // Night 1: the last turn has no End turn. The skull ends it, and nobody presses for the rest.
+      await toLastTurn();
+      await expect(cue).toHaveText("The Tower is ready for a skull. Drop it to end the day.");
+      await expect(pad.locator("[data-skull-cue]")).toBeVisible();
+      await expect(pad.locator('button[data-action-id="end-turn"]')).toHaveCount(0);
+      await expect(
+        pad.locator('[data-move-map] button[data-action-id="walk"]').first(),
+      ).toBeVisible();
+      await waitForBoardAnimationsSettled(board);
+      await board.screenshot({ path: testInfo.outputPath("ready-board.png") });
+      await pad.screenshot({ path: testInfo.outputPath("ready-ipad.png"), fullPage: true });
+      session.tower.dropSkull();
+      await expect(note).toHaveText(PUT);
+      await expect(pad.locator('button[data-action-id="continue"]')).toHaveCount(0);
+      await waitForBoardAnimationsSettled(board);
       await board.screenshot({ path: testInfo.outputPath("put-board.png") });
       await pad.screenshot({ path: testInfo.outputPath("put-ipad.png") });
-      await actOn(pad, done(1));
+      // It was no skull: the Tower waits again, and the table says when one is in.
+      await press("Not a skull").click();
+      await expect(note).toHaveText("Drop 1 skull into the Tower.");
+      await waitForBoardAnimationsSettled(board);
+      await board.screenshot({ path: testInfo.outputPath("drop-board.png") });
+      await pad.screenshot({ path: testInfo.outputPath("drop-ipad.png") });
+      await press("Already dropped").click();
+      await expect(note).toHaveText(PUT);
+      session.waitClock?.advance(8_000);
 
       // #1223: nobody reported that skull, so stopping for the night asks where it is.
       await playUntil(pad, board, atPhase(board, "turn", 2), "day 2's turn");
@@ -919,13 +954,36 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       await finishPieceCheck(pad);
       await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: 30_000 });
 
-      // Night 2: both skulls in one step, and it waits for the table.
-      await playUntil(pad, board, atPhase(board, "skull", 2), "day 2's skulls");
-      await expect(note).toHaveText("Drop 2 skulls into the Tower.");
-      await actByAction(pad, "continue");
-      await expect(done(2)).toBeVisible({ timeout: 20_000 });
-      session.waitClock?.advance(5_000);
-      await holdsFor(300, async () => expect((await wireTable(board))?.phase).toBe("skull"));
+      // Day 2 has two. The first comes early: it counts and ends nothing.
+      await playUntil(pad, board, atPhase(board, "turn", 2), "day 2's turn again");
+      session.tower.dropSkull();
+      await expect(cue).toHaveAttribute("data-skull-cue", "has");
+      await expect(pad.locator('button[data-action-id="end-turn"]')).toBeVisible();
+      await waitForBoardAnimationsSettled(board);
+      await board.screenshot({ path: testInfo.outputPath("early-board.png") });
+      await pad.screenshot({ path: testInfo.outputPath("early-ipad.png"), fullPage: true });
+      // Inside a building the line stands over its painting, and the iPad has no skull press.
+      await enterBuildingWith(pad, 0);
+      await expect(boardMain(board)).toHaveAttribute("data-board-layer", "place");
+      await expect(cue).toBeVisible();
+      await expect(pad.locator("[data-skull-presses]")).toHaveCount(0);
+      await waitForBoardAnimationsSettled(board);
+      await board.screenshot({ path: testInfo.outputPath("early-inside-board.png") });
+      await actByAction(pad, "leave");
+      await toLastTurn();
+      await expect(cue).toHaveText(
+        "The Tower is ready for one more skull. Drop it to end the day.",
+      );
+      // Two went in together: the night has its second, and the third is one too many.
+      session.tower.dropSkull(2);
+      await expect(note).toHaveText(PUT);
+      await expect(cue).toHaveAttribute("data-skull-cue", "extra");
+      await expect(press("It’s stuck")).toBeVisible();
+      await waitForBoardAnimationsSettled(board);
+      await board.screenshot({ path: testInfo.outputPath("extra-board.png") });
+      await pad.screenshot({ path: testInfo.outputPath("extra-ipad.png") });
+      await press("It’s back in the reserve").click();
+      await expect(cue).toHaveCount(0);
 
       // The report: a kingdom, a building, then the press that says it. Back sends nothing.
       await pad.locator("[data-fallen-open]").click();
@@ -940,13 +998,13 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       });
       await board.screenshot({ path: testInfo.outputPath("fell-board.png") });
 
-      // It is closed, so it cannot be reported twice; the step still ends on Done.
+      // It is closed, so it cannot be reported twice. The step ends by itself.
       await pad.locator("[data-fallen-open]").click();
       await pad.locator('button[data-fallen-kingdom="E"]').click();
       await expect(pad.locator(`button[data-fallen-building="${kind}"]`)).toBeDisabled();
       await pad.locator("[data-fallen-back]").click();
       await pad.locator("[data-fallen-back]").click();
-      await actOn(pad, done(2));
+      session.waitClock?.advance(8_000);
       await expect
         .poll(async () => (await wireTable(board))?.phase, { timeout: 20_000 })
         .not.toBe("skull");

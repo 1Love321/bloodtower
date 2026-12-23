@@ -22,6 +22,8 @@ const toShell = (snapshot: ReturnType<MockTower["snapshot"]>): ShellTowerSnapsho
 export const bloodtowerTowerFromMock = (mock: MockTower): BloodtowerTower => ({
   snapshot: () => toShell(mock.snapshot()),
   subscribe: (listener) => mock.onSnapshotChange(listener),
+  onSkulls: (listener) => mock.onSkulls(listener),
+  dropMockSkull: () => mock.dropSkull(),
   runCapability: async (capabilityId, params, log) => {
     if (capabilityId === "sound.play-stateful") {
       const { soundIndex, volume } = params;

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { OPENING_HOLD_MS, OPENING_MOMENTS } from "../../../protocols/opening.ts";
 import type { EngineEffect } from "../../effects.ts";
 import {
   advanceLoops,
@@ -26,7 +27,7 @@ import { PROVING_GROUNDS_PLAY } from "../session/playContent.ts";
 import { bindShellState, clearShellState } from "../session/shellRef.ts";
 import { initialShellState, type ShellState } from "../session/state.ts";
 import { type LossWay, lossSceneId, pickWinLine } from "./end.ts";
-import { type GameResult, gameLoop } from "./loop.ts";
+import { type GameResult, gameLoop, openOpeningWait } from "./loop.ts";
 
 const spaceIn = (kingdom: string, n: number): string => {
   const rows = PROVING_GROUNDS_PLAY.board.spaces.filter((s) => s.kingdom === kingdom && s.building);
@@ -395,5 +396,22 @@ describe("the win line follows the last choice (EV-03, DEC-664)", () => {
   });
   it("no flag plays no line, never a wrong one", () => {
     expect(pickWinLine(lines, new Set())).toBeNull();
+  });
+});
+
+describe("how long an opening moment stays (#1196)", () => {
+  const holds = (storyId: string) => {
+    const shell = initialShellState({ sessionId: "t", seed: "game-loop" });
+    shell.screen = "play";
+    shell.boundStoryId = storyId;
+    return OPENING_MOMENTS.map((_, index) => {
+      shell.openingIndex = index;
+      return openOpeningWait(shell)?.maxMs;
+    });
+  };
+
+  it("gives the Ruined Keep's spoken lines time to finish; another story keeps its caption time", () => {
+    expect(holds("ruined-keep")).toEqual([13_000, 11_000, 9_000, 12_500]);
+    expect(holds("test")).toEqual(OPENING_MOMENTS.map((id) => OPENING_HOLD_MS[id]));
   });
 });

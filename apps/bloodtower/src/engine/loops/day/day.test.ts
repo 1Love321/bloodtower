@@ -37,12 +37,14 @@ import {
   placeTargets,
   rebuildClock,
   recordBuildingDrop,
+  reportFallen,
   restoreClock,
   setBuildingSkulls,
   setHeroSheet,
 } from "./clock.ts";
 import { DAY_START_CUE_SOUND_INDEX } from "./cues.ts";
 import { type DayLocal, type DayResult, dayLoop } from "./loop.ts";
+import { dropAtNight } from "./nightKit.ts";
 import { handleDayPress } from "./press.ts";
 import {
   applyJoin,
@@ -332,7 +334,6 @@ const runDay = (
 ): DayResult => {
   let status = beginDay(h);
   let wins = opts?.questWins ?? 0;
-  let told = false;
   for (let guard = 0; guard < 48 && status !== "done"; guard++) {
     if (status === "child") {
       const groupId = h.child;
@@ -370,22 +371,22 @@ const runDay = (
       status = pump(h);
       continue;
     }
-    if (status !== "prompt") throw new Error(`Day stuck in ${h.local.phase} (${status}).`);
-    if (h.offers.some((offer) => offer.promptId.startsWith("skull-drop"))) {
-      status = pressOffer(h, choose(h, "drop"));
+    if (status === "wait" && h.local.phase === "skull-prompt") {
+      dropAtNight(h.play, h.local);
+      status = pump(h);
       continue;
     }
+    if (status === "wait" && h.local.phase === "skull-put") {
+      // The skulls are put on the Board, one building may fall, and the host ends the wait.
+      opts?.onPut?.();
+      if (opts?.fell !== undefined) reportFallen(h.play, opts.fell);
+      status = endWait(h);
+      continue;
+    }
+    if (status !== "prompt") throw new Error(`Day stuck in ${h.local.phase} (${status}).`);
     const simulated = h.offers.find((offer) => offer.promptId.startsWith("skull-sim-day-"));
     if (simulated) {
       status = pressOffer(h, simulated);
-      continue;
-    }
-    const put = h.offers.find((offer) => offer.promptId.startsWith("skull-put-day-"));
-    if (put) {
-      opts?.onPut?.();
-      const report = !told && opts?.fell !== undefined;
-      told = true;
-      status = pressOffer(h, report ? choose(h, "record", opts?.fell) : put);
       continue;
     }
     throw new Error(`Unhandled offers: ${h.offers.map((offer) => offer.promptId).join(", ")}`);
