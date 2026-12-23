@@ -50,7 +50,16 @@ function roam(event: KeyboardEvent<HTMLElement>): void {
   next.focus();
 }
 
-function Tile({ piece, onOpen }: { piece: Hung; onOpen: (key: string) => void }) {
+function Tile({
+  piece,
+  wide,
+  onOpen,
+}: {
+  piece: Hung;
+  /** Alone in its row, so it is drawn larger than the tile-size copy. */
+  wide: boolean;
+  onOpen: (key: string) => void;
+}) {
   const { row, look, need } = piece;
   const picture = row.media?.type === "image" && look !== "plain";
   return (
@@ -60,7 +69,7 @@ function Tile({ piece, onOpen }: { piece: Hung; onOpen: (key: string) => void })
       data-need={need ?? undefined}
       onClick={() => onOpen(piece.key)}
     >
-      {picture && <MediaPreview media={row.media} brief small />}
+      {picture && <MediaPreview media={row.media} brief small={!wide} />}
       <span className="tile-name">
         <span>
           {look === "voice" && piece.title === piece.words ? `“${piece.title}”` : piece.title}
@@ -86,7 +95,7 @@ function Tiles({
     <ul className={group.folded ? "tiles small" : "tiles"}>
       {group.pieces.map((piece) => (
         <li key={piece.key} className={piece.look}>
-          <Tile piece={piece} onOpen={onOpen} />
+          <Tile piece={piece} wide={group.pieces.length === 1} onOpen={onOpen} />
         </li>
       ))}
     </ul>

@@ -152,7 +152,10 @@
   max-width: none;
 }
 .tiles li.picture:only-child .tile {
-  height: 300px;
+  height: 340px;
+}
+.tiles li.picture:only-child .tile img.thumb {
+  object-position: 50% 25%;
 }
 .tile {
   position: relative;

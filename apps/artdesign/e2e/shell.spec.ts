@@ -1,6 +1,6 @@
 // Issue #1046: the Quiet Studio shell at the desktop viewport. Read-only: nothing is saved.
 import { expect, type Locator, test } from "@playwright/test";
-import { openList, openRow } from "./support/app.ts";
+import { openDetails, openList, openRow } from "./support/app.ts";
 import { BASE_ID, STORY_ID } from "./support/workspace.ts";
 
 const box = async (locator: Locator) => {
@@ -27,6 +27,7 @@ test("a bucket lists its items, and a picked item is on the stage and in the ins
 }) => {
   await openList(page, BASE_ID, "Locations");
   await page.getByRole("table", { name: "Locations" }).getByText("bd.dawn").click();
+  await openDetails(page);
   const stage = page.getByRole("main", { name: "Center Stage" });
   await expect(stage.getByRole("heading", { name: "bd.dawn" })).toBeVisible();
   await expect(stage.getByRole("region", { name: "Painting stage" }).locator("img")).toBeVisible();

@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { openDetails } from "./support/app.ts";
 import { readPack, readSidecar } from "./support/packs.ts";
 import { REPO_ROOT, workspace } from "./support/workspace.ts";
 
@@ -32,6 +33,7 @@ test("only the reviewed edits are saved after a concurrent change", async ({ pag
     if (/\/api\/(ai|studio|gameart)/.test(r.url())) providers.push(r.url());
   });
   await page.goto(cli("link", "base", `assets:${id}`, String(baseURL)));
+  await openDetails(page);
   await page.getByRole("button", { name: "Work with T3" }).click();
   const launch = page.getByRole("button", { name: "Review T3 brief" });
   await expect(launch).toBeVisible();

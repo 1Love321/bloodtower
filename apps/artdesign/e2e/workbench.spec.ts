@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { openRow, openTab } from "./support/app.ts";
+import { openDetails, openRow, openTab } from "./support/app.ts";
 import { BASE_ID, REPO_ROOT, STORY_ID, workspace } from "./support/workspace.ts";
 
 test("a conversation opens an unpinned image, imports beside the final and disconnects", async ({
@@ -28,6 +28,7 @@ test("a conversation opens an unpinned image, imports beside the final and disco
   const disconnect = page.getByRole("button", { name: /thread-1.*Disconnect/ });
   await expect(disconnect).toBeVisible();
   expect(page.url()).not.toContain("#pair");
+  await openDetails(page);
   await page.getByText("Image candidates", { exact: true }).click();
   await expect(page.getByText(/Missing API key/).first()).toBeVisible();
   await page.getByLabel("Import image", { exact: true }).setInputFiles({

@@ -57,6 +57,7 @@ const foundry = ({
     rows={packRows}
     packsDir="/packs/out"
     initialRow={initialRow}
+    detailed
     authoring={emptyAuthoring()}
     baseAuthoring={emptyAuthoring()}
     autoCompile
@@ -116,8 +117,21 @@ describe("Foundry shell", () => {
     fireEvent.click(views().getByRole("tab", { name: "Foes & Bosses" }));
     fireEvent.click(within(screen.getByRole("table")).getByText("foe.troll"));
     expect(screen.queryByRole("tablist", { name: "Views" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
     fireEvent.click(screen.getByRole("button", { name: "List" }));
     expect(selectedView()).toBe("Foes & Bosses");
+  });
+
+  it("opens a piece on the easel, with its editor one step behind it", () => {
+    shell();
+    fireEvent.click(within(screen.getByRole("table")).getByText("foe.troll"));
+    const easel = within(screen.getByRole("main", { name: "Easel" }));
+    expect(easel.getByRole("heading", { name: "Troll" })).toBeTruthy();
+    expect(screen.queryByRole("complementary")).toBeNull();
+    fireEvent.click(easel.getByRole("button", { name: "Details" }));
+    expect(screen.getByRole("complementary", { name: "Editor: foe.troll" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close editor" }));
+    expect(screen.getByRole("main", { name: "Easel" })).toBeTruthy();
   });
 
   it("opens on the wall, with the release check in the list behind its menu", () => {

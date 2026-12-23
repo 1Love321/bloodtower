@@ -105,7 +105,7 @@ test("the beat editor auditions a bound talking line", async ({ page }) => {
 });
 
 test("a story pack can't render over its read-only base", async ({ page }) => {
-  await page.goto(`/?pack=${STORY_ID}&row=${encodeURIComponent(rowKey)}`);
+  await page.goto(`/?pack=${STORY_ID}&row=${encodeURIComponent(rowKey)}&details=1`);
   const editor = page.getByRole("complementary", { name: "Editor: narrator" });
   await openTab(editor, "Media & Takes");
   const renders = editor.getByRole("button", { name: /^Render .* take of/ });

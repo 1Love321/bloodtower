@@ -26,14 +26,14 @@ test("find a piece by its words, open it, and come back with the browser's Back"
   await page.keyboard.type("bd.dawn");
   await expect(tiles).toHaveCount(1);
   await tiles.press("Enter");
-  await expect(page.getByRole("complementary", { name: "Editor: bd.dawn" })).toBeVisible();
+  await expect(page.getByRole("main", { name: "Easel" })).toBeVisible();
   // The place is in the address, so a reload keeps it.
   await page.reload();
-  await expect(page.getByRole("complementary", { name: "Editor: bd.dawn" })).toBeVisible();
+  await expect(page.getByRole("main", { name: "Easel" })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole("main", { name: "Wall" })).toBeVisible();
   await page.goForward();
-  await expect(page.getByRole("complementary", { name: "Editor: bd.dawn" })).toBeVisible();
+  await expect(page.getByRole("main", { name: "Easel" })).toBeVisible();
 });
 
 test("the arrow keys walk the wall by where the tiles are", async ({ page }) => {

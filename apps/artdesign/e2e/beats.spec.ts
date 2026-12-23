@@ -26,7 +26,7 @@ test("Beats & Scenes lists every registry beat", async ({ page }) => {
 });
 
 test("a row in the URL still opens that row", async ({ page }) => {
-  await page.goto(`/?pack=${BASE_ID}&row=${encodeURIComponent("characters:narrator")}`);
+  await page.goto(`/?pack=${BASE_ID}&row=${encodeURIComponent("characters:narrator")}&details=1`);
   await expect(page.getByRole("complementary", { name: "Editor: narrator" })).toBeVisible();
 });
 

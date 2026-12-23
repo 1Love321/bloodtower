@@ -163,18 +163,25 @@ button.ghost {
 }
 
 .studio-shell,
+.easel-layer,
 .list-layer {
   grid-row: 3;
   min-height: 0;
 }
 
-/* The wall has its own header and scrolls as a page of its own; notices lie over it. */
-.foundry.on-wall {
+/* The wall and the easel have their own headers ; notices lie over them. */
+.foundry.on-wall,
+.foundry.on-easel {
   grid-template-rows: auto minmax(0, 1fr);
 }
 
-.foundry.on-wall > .notices {
+.foundry.on-wall > .notices,
+.foundry.on-easel > .notices {
   grid-row: 1;
+}
+
+.foundry.on-easel > .easel-layer {
+  grid-row: 2;
 }
 
 .list-shell {

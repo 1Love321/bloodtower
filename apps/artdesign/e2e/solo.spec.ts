@@ -63,18 +63,16 @@ test("resume a deep link by keyboard without probing Gamefoundry", async ({ page
     if (/\/api\/(gameart|ai)/.test(r.url())) requests.push(r.url());
   });
   await page.goto(`/?pack=${BASE_ID}&row=assets:bd.dawn`);
-  await expect(page.getByRole("complementary", { name: "Editor: bd.dawn" })).toBeVisible();
+  const easel = page.getByRole("main", { name: "Easel" });
+  const title = await easel.getByRole("heading", { level: 1 }).textContent();
   await page.goto(`/?pack=${BASE_ID}`);
-  await page.getByRole("button", { name: /^Resume · / }).press("Enter");
-  await expect(page.getByRole("complementary", { name: "Editor: bd.dawn" })).toBeVisible();
-  const width = async (role: "main" | "region", name: string) =>
-    page.getByRole(role, { name, exact: true }).evaluate((el) => el.clientWidth);
-  expect(await width("main", "Center Stage")).toBeGreaterThan(await width("region", "Inspector"));
+  await page.getByRole("button", { name: `Resume · ${title}` }).press("Enter");
+  await expect(easel.getByRole("heading", { level: 1, name: title ?? "" })).toBeVisible();
   expect(requests).toEqual([]);
 });
 
 test("cancel leaving a voice to keep the unsaved line", async ({ page }) => {
-  await page.goto(`/?pack=${BASE_ID}&row=assets:vo.narrator.battle-round-won`);
+  await page.goto(`/?pack=${BASE_ID}&row=assets:vo.narrator.battle-round-won&details=1`);
   const text = page.getByLabel("Spoken text");
   await text.fill("A local edit");
   page.once("dialog", (dialog) => dialog.dismiss());

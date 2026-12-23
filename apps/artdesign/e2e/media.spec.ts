@@ -100,7 +100,7 @@ test("a picture that fails before the page is ready is still reported", async ({
       await route.continue();
     });
     const failed = page.waitForResponse((response) => response.status() === 404);
-    await page.goto(`/?pack=${BASE_ID}&row=${encodeURIComponent(`assets:${id}`)}`);
+    await page.goto(`/?pack=${BASE_ID}&row=${encodeURIComponent(`assets:${id}`)}&details=1`);
     await failed;
     await expect(stage(page).locator(".media-problem").filter({ visible: true })).toContainText(
       "is missing",

@@ -82,6 +82,7 @@ const page = (rows = packRows(), artDirection = "old") => {
       rows={rows}
       packsDir="/packs/out"
       initialRow={`assets:${HALL}`}
+      detailed
       authoring={authoring}
       baseAuthoring={emptyAuthoring()}
       autoCompile={false}
@@ -201,6 +202,7 @@ it("takes the refusal away with the edit it was about", async () => {
   await act(async () => {
     fireEvent.click(screen.getByText("hall-voice", { selector: "td .mono" }));
   });
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
   expect(screen.getByRole("complementary", { name: "Editor: hall-voice" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: DISCARD })).toBeNull();
 });

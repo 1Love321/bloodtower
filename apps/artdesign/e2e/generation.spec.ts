@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { openDetails } from "./support/app.ts";
 import { BASE_ID, REPO_ROOT, workspace } from "./support/workspace.ts";
 
 test("only an explicit confirmed retry requests a single image from the saved brief", async ({
@@ -86,6 +87,7 @@ test("only an explicit confirmed retry requests a single image from the saved br
       { env: { ...process.env, BLOODTOWER_HOME: home }, encoding: "utf8" },
     ).trim();
     await page.goto(link);
+    await openDetails(page);
     await page.getByRole("button", { name: "Work with T3" }).click();
     await expect(page.getByRole("button", { name: "Review T3 brief" })).toBeVisible();
     await page.getByText("Image candidates", { exact: true }).click();

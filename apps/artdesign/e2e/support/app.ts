@@ -1,18 +1,22 @@
 // Driving the Artdesign page: open a pack (and a row's focus editor), and wait for a write to end.
 import { expect, type Locator, type Page } from "@playwright/test";
 
-/** Open `pack` with `row`'s focus editor, and wait for that editor. */
+/** Open `pack` with `row`'s Details, and wait for its focus editor. */
 export async function openRow(
   page: Page,
   pack: string,
   rowKey: string,
   id: string,
 ): Promise<Locator> {
-  await page.goto(`/?pack=${encodeURIComponent(pack)}&row=${encodeURIComponent(rowKey)}`);
+  await page.goto(`/?pack=${encodeURIComponent(pack)}&row=${encodeURIComponent(rowKey)}&details=1`);
   const editor = page.getByRole("complementary", { name: `Editor: ${id}` });
   await expect(editor).toBeVisible();
   return editor;
 }
+
+/** From the easel to the piece's Details. */
+export const openDetails = (page: Page): Promise<void> =>
+  page.getByRole("button", { name: "Details", exact: true }).click();
 
 /** Open `pack` as the plain list of every piece. */
 export async function openList(page: Page, pack: string, view?: string): Promise<void> {
