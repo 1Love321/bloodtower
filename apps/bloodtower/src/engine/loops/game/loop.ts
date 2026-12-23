@@ -3,6 +3,7 @@ import {
   OPENING_MOMENTS,
   OPENING_SKIP_ACTION,
   OPENING_SKIP_PROMPT,
+  type OpeningMomentId,
   openingActiveIndex,
   openingWaitId,
 } from "../../../protocols/opening.ts";
@@ -462,12 +463,27 @@ const startStory = (shell: ShellState): GameLocal => {
 
 export type OpeningWait = { id: string; maxMs: number; lineId: null };
 
+/**
+ * How long a moment stays when the Keeper speaks it (#1196): his longest take of it, the time to
+ * start, and a beat with the caption after. Only the Ruined Keep's opening is spoken.
+ */
+const SPOKEN_HOLD_MS: Partial<Record<OpeningMomentId, number>> = {
+  "grey-stair.01": 13_000,
+  "grey-stair.02": 11_000,
+  "grey-stair.04": 12_500,
+};
+
+const openingHoldMs = (shell: ShellState, momentId: OpeningMomentId): number =>
+  ((shell.chosenStoryId ?? shell.boundStoryId) === "ruined-keep"
+    ? SPOKEN_HOLD_MS[momentId]
+    : undefined) ?? OPENING_HOLD_MS[momentId];
+
 /** The opening moment on the TV and how long it stays, or null. The host runs the clock. */
 export const openOpeningWait = (shell: ShellState): OpeningWait | null => {
   if (shell.screen !== "play" || shell.pause) return null;
   const momentId = OPENING_MOMENTS[shell.openingIndex];
   if (!momentId) return null;
-  return { id: openingWaitId(momentId), maxMs: OPENING_HOLD_MS[momentId], lineId: null };
+  return { id: openingWaitId(momentId), maxMs: openingHoldMs(shell, momentId), lineId: null };
 };
 
 /** Moves the opening on when `waitId` names its open moment. False means it did not. */

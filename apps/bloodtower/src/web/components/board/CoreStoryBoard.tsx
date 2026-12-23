@@ -23,6 +23,7 @@ import { EventScene } from "./EventScene";
 import { GearBoardPanel } from "./GearBoardPanel.tsx";
 import { HintScroll } from "./HintScroll";
 import { OpeningMoment } from "./OpeningMoment";
+import { OpeningVoice } from "./OpeningVoice.tsx";
 import { OutcomeScene } from "./OutcomeScene";
 import { OutcomeVote } from "./OutcomeVote.tsx";
 import { QuestScene } from "./QuestScene";
@@ -501,6 +502,12 @@ export function CoreStoryBoard({
           lastChoice,
         })}
         hold={paused !== null || holding}
+        volume={voiceVolume ?? 1}
+      />
+      {/* #1196: the Keeper speaks an opening caption when the pack has his take of that line. */}
+      <OpeningVoice
+        moment={momentId && prologue ? { lineId: momentId, text: prologue } : null}
+        hold={paused !== null}
         volume={voiceVolume ?? 1}
       />
       {layer === "place" && place && !quest ? <AssetIdLabel assetId={place.stillId} /> : null}

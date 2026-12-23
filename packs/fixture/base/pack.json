@@ -2006,6 +2006,36 @@
       "kind": "image",
       "file": "assets/board.lantern~extinguished.webp"
     },
+    "painting.terrain-desert": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.terrain-desert.webp"
+    },
+    "painting.terrain-lake": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.terrain-lake.webp"
+    },
+    "painting.terrain-forest": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.terrain-forest.webp"
+    },
+    "painting.terrain-hills": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.terrain-hills.webp"
+    },
+    "painting.terrain-grasslands": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.terrain-grasslands.webp"
+    },
+    "painting.terrain-mountains": {
+      "type": "atomic",
+      "kind": "image",
+      "file": "assets/painting.terrain-mountains.webp"
+    },
     "cue.flash": {
       "type": "atomic",
       "kind": "tower_cue",
