@@ -38,7 +38,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-14 all pass (verifier table on PR). EV-09, EV-13 and EV-14 and the top level in EV-04 and EV-06 to EV-08 are Bob's 2026-12-05 rulings.
+- [ ] EV-01 … EV-14 all pass (named tests in eval.md, recorded in the PR eval table). EV-09, EV-13 and EV-14 and the top level in EV-04 and EV-06 to EV-08 are Bob's 2026-12-05 rulings.
 - Not required: anything this feature's OPEN questions leave unruled until Bob answers; 1.1 work (DEC-502).
 
 ## AREA / DEC checklist

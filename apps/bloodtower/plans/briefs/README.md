@@ -11,7 +11,7 @@ Each plan has a folder `<plan-name>/` (e.g. `C2/`). Each feature of that plan ha
 - `mockup.html` — only if the feature changes a screen. Illusionist. Static HTML/CSS, no app imports, at the feature's named viewports. At least one EV compares a Playwright screenshot to it side by side.
 - `approval.md` — from [APPROVAL-TEMPLATE.md](APPROVAL-TEMPLATE.md). Who approved the evals and mockup, when, and a link to the chat message.
 
-Bob approves the evals and mockup in chat; Gamewright (or Warden) records it in `approval.md` in the same brief PR. Wright launches coding only after that folder, with `approval.md` filled, is on main.
+Bob approves the evals and mockup in chat; Gamewright (or Warden) records it in `approval.md` in the same brief PR. A builder thread (`bt-build`) starts coding only after that folder, with `approval.md` filled, is on main. The evals are proved by the named tests in `eval.md`; the builder records the results in the PR eval table.
 
 Every feature of a plan gets `eval.md`. Docs-only / design / art / pack PRs on lite CI need none.
 

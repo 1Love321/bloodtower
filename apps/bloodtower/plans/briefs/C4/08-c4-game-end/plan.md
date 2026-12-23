@@ -39,7 +39,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-07 all pass (verifier table on PR). EV-07 is the chapter 3 close-out order (Bob, 2026-12-02, via Warden). EV-06 adds the end rule to Best time (Bob, 2026-11-27, via Warden).
+- [ ] EV-01 … EV-07 all pass (named tests in eval.md, recorded in the PR eval table). EV-07 is the chapter 3 close-out order (Bob, 2026-12-02, via Warden). EV-06 adds the end rule to Best time (Bob, 2026-11-27, via Warden).
 - Not required: anything this feature's OPEN questions leave unruled until Bob answers; the Tower finale and A1 art (C5).
 
 ## AREA / DEC checklist

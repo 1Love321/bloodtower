@@ -68,7 +68,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 to EV-12, EV-14, EV-16 and EV-18 pass at the rule and battle level, less the Tomb clauses moved to C4-06 (verifier table on PR).
+- [ ] EV-01 to EV-12, EV-14, EV-16 and EV-18 pass at the rule and battle level, less the Tomb clauses moved to C4-06 (named tests in eval.md, recorded in the PR eval table).
 - Moved to C4-06 (Bob 2026-11-22): the Tomb clauses of EV-01, 02, 05, 06, 07, 16; EV-13, 15 and 17.
 - [ ] Anvil's report lists changed files, test commands and results, and any drift found.
 - Not required: the Tomb or battle screens; Advantages on traps; companions; balance claims.

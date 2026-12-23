@@ -53,7 +53,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-05, EV-06, EV-07, EV-13 (item name), EV-17, EV-18, EV-19, EV-20 and the items part of EV-12 pass (verifier table on PR).
+- [ ] EV-05, EV-06, EV-07, EV-13 (item name), EV-17, EV-18, EV-19, EV-20 and the items part of EV-12 pass (named tests in eval.md, recorded in the PR eval table).
 - Not required: the virtue panel and choice list (54b, CU/14); the spin and the purse (54c, CU/15); the round picker's Spend and Drink (C4 10); a use button or icon (UI-038); the general test seed hook and the day-loop effects wait (queue step 12, #441).
 
 ## AREA / DEC checklist

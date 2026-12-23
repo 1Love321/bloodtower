@@ -83,7 +83,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 to EV-11 pass (verifier table on PR).
+- [ ] EV-01 to EV-11 pass (named tests in eval.md, recorded in the PR eval table).
 - [ ] EV-12 (e2e, Playwright) passes; EV-05's band check passes in `c3-day.spec.ts`.
 - [ ] EV-13 (survival) passes.
 - [ ] The changed C3/04 and C3/11 tests pass with the new numbers and nothing else in them changes.

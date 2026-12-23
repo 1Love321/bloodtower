@@ -45,7 +45,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01, EV-02, EV-03, EV-04, EV-16 and the virtue part of EV-12 pass (verifier table on PR).
+- [ ] EV-01, EV-02, EV-03, EV-04, EV-16 and the virtue part of EV-12 pass (named tests in eval.md, recorded in the PR eval table).
 - Not required: the items panel and use-item (54a, CU/13); the spin (54c, CU/15); any specific virtue's effect beyond showing it, except Infused's building pick; the general test seed hook (queue step 12, #441).
 
 ## AREA / DEC checklist

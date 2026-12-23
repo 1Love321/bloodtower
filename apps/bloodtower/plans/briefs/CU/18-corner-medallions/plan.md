@@ -119,7 +119,7 @@ Cutover: Y
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-19 all pass (verifier table on PR).
+- [ ] EV-01 … EV-19 all pass (named tests in eval.md, recorded in the PR eval table).
 - [ ] The 24 mockups in the re-draw table updated by Illusionist in the same PR; Bob's re-draw rows recorded after he approves them.
 - [ ] CU/06 EV-01 to EV-08 and C4/11 EV-07 still pass (order and Back unchanged).
 - [ ] `pnpm check` and the Bloodtower e2e suite pass.

@@ -42,7 +42,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-04 all pass (verifier table on PR).
+- [ ] EV-01 … EV-04 all pass (named tests in eval.md, recorded in the PR eval table).
 - Not required: a real Chrome iOS run in CI (Bob confirms on the iPad after merge; see EV-04).
 
 ## AREA / DEC checklist

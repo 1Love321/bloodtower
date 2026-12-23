@@ -60,7 +60,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-09, EV-11 … EV-14 and EV-15 all pass (verifier table on PR).
+- [ ] EV-01 … EV-09, EV-11 … EV-14 and EV-15 all pass (named tests in eval.md, recorded in the PR eval table).
 - Not required: the P-006 probe re-run (parked with PT-05, 1.1); Dracula's earth box and Warden arrival.
 
 ## AREA / DEC checklist

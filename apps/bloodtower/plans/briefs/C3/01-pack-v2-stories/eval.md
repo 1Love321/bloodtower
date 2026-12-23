@@ -39,7 +39,7 @@ Keep it a checklist. Strict: a plausible wrong build must fail.
 ### EV-05 — Dead files removed
 - Requirement: The C2 audit's dead files are deleted.
 - Method: unit
-- How: `pnpm check` and a file-exists check in the PR's verifier table.
+- How: `pnpm check` and a file-exists check recorded in the PR eval table.
 - Pass evidence: `server/timing/log.ts`, `stats.ts`, `control/lock.ts` and their tests are absent; `pnpm check` passes.
 - Fails if: a file stays with no importer.
 
