@@ -65,8 +65,18 @@ export async function refusal(response: Response): Promise<{ cause: Cause; detai
   }
 }
 
+async function isPicture(file: Blob): Promise<boolean> {
+  try {
+    (await createImageBitmap(file)).close();
+    return true;
+  } catch (error) {
+    console.debug(`[GF_MEDIA_LOAD] the picture does not decode: ${String(error)}`);
+    return false;
+  }
+}
+
 /** Ask for a file that would not open again, to learn why. */
-async function diagnose(url: string): Promise<{ cause: Cause; detail: string }> {
+async function diagnose(url: string, cutOff: boolean): Promise<{ cause: Cause; detail: string }> {
   let response: Response;
   try {
     response = await fetch(url, { cache: "no-store" });
@@ -74,7 +84,11 @@ async function diagnose(url: string): Promise<{ cause: Cause; detail: string }> 
     return { cause: "stopped", detail: String(error) };
   }
   if (!response.ok) return refusal(response);
-  await response.body?.cancel();
+  // It came this time. Only a file that still will not open is damaged: the first try may have been
+  // cut off.
+  const whole = await response.blob();
+  const opens = cutOff || (whole.type.startsWith("image/") && (await isPicture(whole)));
+  if (opens) return { cause: "unknown", detail: "the file arrived whole when asked for again" };
   return { cause: "damaged", detail: "the file arrived but would not open" };
 }
 
@@ -86,7 +100,11 @@ export type MediaTrouble = {
   /** Goes up with each new try: a changed key or address loads the file afresh. */
   tries: number;
   /** Say that the file failed. With no cause given, the server is asked for it. */
-  fail: (code: string, detail: string, known?: { cause: Cause; detail: string }) => void;
+  fail: (
+    code: string,
+    detail: string,
+    known?: { cause: Cause; detail: string } | "cut off",
+  ) => void;
   clear: () => void;
   retry: () => void;
 };
@@ -109,10 +127,12 @@ export function useMediaProblem(url: string, onError?: (notice: Notice) => void)
     console.error(`[${code}] ${message}`);
     const show = (found: { cause: Cause; detail: string }) =>
       setProblem({ url, cause: found.cause, detail: `${code} · ${message} · ${found.detail}` });
-    show(known ?? { cause: "unknown", detail: "looking for the reason" });
+    show(
+      typeof known === "object" ? known : { cause: "unknown", detail: "looking for the reason" },
+    );
     now.current.onError?.({ code, message, inline: true });
-    if (known) return;
-    diagnose(url).then(
+    if (typeof known === "object") return;
+    diagnose(url, known === "cut off").then(
       (found) => {
         console.error(`[${code}] ${url}: ${found.cause} · ${found.detail}`);
         if (now.current.turn === turn) show(found);
@@ -245,4 +265,4 @@ export function MediaCanvas(props: {
 
 /** The address for this try. A browser may answer a repeated one from memory. */
 export const freshUrl = (url: string, tries: number): string =>
-  tries === 0 ? url : `${url}&try=${tries}`;
+  tries === 0 ? url : `${url}${url.includes("?") ? "&" : "?"}try=${tries}`;

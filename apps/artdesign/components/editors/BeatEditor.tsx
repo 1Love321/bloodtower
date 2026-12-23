@@ -357,7 +357,7 @@ export function BeatEditor({
       Object.fromEntries(deletes.map((id) => [id, "deleted"])),
       storedBinding,
       (next) => setDeletes(Object.keys(next)),
-      { gone: (id) => storedBinding(id) === undefined, label: (id) => `Binding ${id}` },
+      { done: (id) => storedBinding(id) === undefined, label: (id) => `Binding ${id}` },
     ),
     binding: valuesPart(
       formDirty ? { [draftBinding.id]: draftBinding } : {},

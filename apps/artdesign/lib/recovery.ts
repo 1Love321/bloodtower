@@ -131,6 +131,8 @@ export const setLive = (piece: string, key: string): void => {
 export const endLive = (piece: string, key: string): void => {
   if (live.get(piece) === key) live.delete(piece);
 };
+/** An editor that is still open holds this copy, on screen or behind a nested one. */
+export const isLive = (key: string): boolean => [...live.values()].includes(key);
 /** The piece was saved. */
 export function forget(piece: string): void {
   const key = live.get(piece);

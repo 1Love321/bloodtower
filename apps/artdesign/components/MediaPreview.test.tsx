@@ -130,6 +130,22 @@ describe("MediaPreview", () => {
     expect(container.querySelectorAll("img")).toHaveLength(2);
   });
 
+  it("calls a picture damaged only when it still does not open", async () => {
+    vi.stubGlobal(
+      "fetch",
+      async () => new Response("x", { headers: { "content-type": "image/png" } }),
+    );
+    vi.stubGlobal("createImageBitmap", async () => ({ close: () => {} }));
+    await broken();
+    expect(screen.getAllByRole("alert")[0]?.textContent).toContain("did not open");
+    cleanup();
+    vi.stubGlobal("createImageBitmap", async () => {
+      throw new Error("bad data");
+    });
+    await broken();
+    expect(screen.getAllByRole("alert")[0]?.textContent).toContain("is damaged");
+  });
+
   it("shows a dash when a row has no media", () => {
     const { container } = render(<MediaPreview media={undefined} />);
     expect(container.textContent).toBe("–");

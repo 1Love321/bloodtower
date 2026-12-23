@@ -8,6 +8,7 @@ import { formatLufs, integratedLufs, peaks } from "../../lib/audio.ts";
 import { type AuthoringOp, own } from "../../lib/authoring.ts";
 import { moodsOf, speakersByLine } from "../../lib/character.ts";
 import { asAsset, editableEntry } from "../../lib/edit-target.ts";
+import { same } from "../../lib/recovery.ts";
 import type { Row } from "../../lib/rows.ts";
 import { ownerOf, PREVIEW_ID, packMediaUrl, stageLibraryOf } from "../../lib/stage.ts";
 import type { Notice } from "../api.ts";
@@ -194,7 +195,7 @@ function TakePlayer(props: { src: string; label: string; onError: (notice: Notic
     ]
       .filter(Boolean)
       .join(" · ");
-    if (kind === "load") trouble.fail("GF_MEDIA_LOAD", detail);
+    if (kind === "load") trouble.fail("GF_MEDIA_LOAD", detail, code === 2 ? "cut off" : undefined);
     else trouble.fail("GF_MEDIA_PLAY", detail, { cause: "blocked", detail: "play was refused" });
   };
   const play = () => {
@@ -646,6 +647,17 @@ export function PoolStudio({ ctx, pool }: { ctx: EditorContext; pool: Pool }) {
               setBase(now.pool);
               setOff(now.disabled);
               setOps(still);
+            },
+            {
+              done: (_, mine) => {
+                const { pool: wanted, ops: switches } = mine as PoolEdit;
+                // A variant switched twice ends as its last switch left it.
+                const last = new Map(switches.map((op) => [op.ref, op.enabled]));
+                return (
+                  same(pool, wanted) &&
+                  [...last].every(([ref, enabled]) => stored.includes(ref) !== enabled)
+                );
+              },
             },
           ),
         }}

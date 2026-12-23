@@ -12,6 +12,7 @@ import {
   type Edits,
   endLive,
   fieldOf,
+  isLive,
   keep,
   lockName,
   PAGE,
@@ -26,6 +27,8 @@ export type Part = {
   edits: Edits;
   /** What is saved now, for one of the edits. */
   now: (key: string) => unknown;
+  /** The edit is saved already. Without this, what is saved now is compared with it. */
+  done?: ((key: string, mine: unknown) => boolean) | undefined;
   /** The thing this edit was for is no longer in the pack. */
   gone?: ((key: string) => boolean) | undefined;
   restore: (edits: Edits) => void;
@@ -93,7 +96,7 @@ export const valuesPart = <T,>(
   mine: Readonly<Record<string, T>>,
   saved: (key: string) => unknown,
   restore: (next: Record<string, T>) => void,
-  options: Pick<Part, "gone" | "label"> = {},
+  options: Pick<Part, "done" | "gone" | "label"> = {},
 ): Part => ({
   edits: Object.fromEntries(
     Object.entries(mine).map(([key, value]) => [key, { was: saved(key), mine: value }]),
@@ -184,6 +187,7 @@ function useLeft(piece: string): [Copy[], (key: string) => void] {
     };
     setLeft([]);
     for (const copy of copies(piece)) {
+      if (isLive(copy.key)) continue;
       if (copy.page === PAGE || !navigator.locks) {
         add(copy);
         continue;
@@ -218,6 +222,7 @@ export function Recovery({ piece, parts, dirty }: { piece: string; parts: Parts;
     copy,
     fields: Object.entries(copy.edits).flatMap(([path, edit]) => {
       const [part, key, name] = locate(parts, path);
+      if (part?.done?.(key, edit.mine)) return [];
       const gone = part === undefined || part.gone?.(key) === true;
       const now = gone ? undefined : part.now(key);
       if (!gone && same(now, edit.mine)) return []; // Already saved.

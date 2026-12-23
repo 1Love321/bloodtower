@@ -24,8 +24,12 @@ function Preview({ media, brief, onError }: Props & { media: Media }) {
   const url = mediaUrl(media);
   const trouble = useMediaProblem(url, onError);
   const { tries } = trouble;
-  const fail = () =>
-    trouble.fail("GF_MEDIA_LOAD", `cannot load ${media.type} ${media.pack}/${media.file}`);
+  const fail = (cutOff = false) =>
+    trouble.fail(
+      "GF_MEDIA_LOAD",
+      `cannot load ${media.type} ${media.pack}/${media.file}`,
+      cutOff ? "cut off" : undefined,
+    );
 
   if (trouble.problem) {
     const what = media.type === "image" ? "picture" : "recording";
@@ -33,7 +37,7 @@ function Preview({ media, brief, onError }: Props & { media: Media }) {
   }
   const src = freshUrl(url, tries);
   if (media.type === "image") {
-    const picture = { ref: hearFailure, src, onError: fail };
+    const picture = { ref: hearFailure, src, onError: () => fail() };
     // biome-ignore lint/performance/noImgElement: local pack media, served raw by /api/media.
     return <img className="thumb" alt="" loading="lazy" {...picture} />;
   }
@@ -45,7 +49,7 @@ function Preview({ media, brief, onError }: Props & { media: Media }) {
       controls
       preload={tries === 0 ? "none" : "metadata"}
       src={src}
-      onError={fail}
+      onError={(event) => fail(event.currentTarget.error?.code === 2)}
     />
   );
 }

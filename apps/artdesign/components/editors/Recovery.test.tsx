@@ -275,3 +275,44 @@ it("keeps words for a line that is gone in sight, and does not pretend to restor
   );
   expect(kept()).toHaveLength(1);
 });
+
+it("does not offer an editor its own words when a nested one closes", async () => {
+  open("characters:sage", pack({}), {
+    ...emptyAuthoring(),
+    bindings: [{ id: "arrive", beat: "space.arrive", scope: {}, refs: ["hall-scene"] }],
+  });
+  openTab("Dialog");
+  type("Spoken text of hall-voice", "Halt.");
+  await waitFor(() => expect(kept()).toHaveLength(1));
+  openTab("Used in Beats");
+  press("Open beat space.arrive");
+  press("← Back to sage");
+  press("Discard");
+  expect(kept()).toEqual([]);
+  expect(offer()).toBeNull();
+});
+
+it.each(["a deleted binding", "a pool's switches and order"])(
+  "drops a copy of %s once that was saved",
+  async (name) => {
+    const { key, authoring, edit } = CASES.find((item) => item.name === name) as Case;
+    const before = { ...emptyAuthoring(), ...authoring?.() };
+    const cut = open(key, pack({}), before);
+    edit();
+    await waitFor(() => expect(kept()).toHaveLength(1));
+    const [item] = kept();
+    const copy = JSON.parse(localStorage.getItem(item as string) as string);
+    cut.close();
+    const wanted = copy.edits["variants/variants"]?.mine;
+    if (wanted) {
+      const { pool, ops } = wanted as { pool: object; ops: { ref: string; enabled: boolean }[] };
+      const greetings = ops.filter((op) => !op.enabled).map((op) => op.ref);
+      open(key, pack({ greetings: pool, "keep-out": image("img/out.png") }), {
+        ...before,
+        disabled: { greetings },
+      });
+    } else open(key, pack({}), emptyAuthoring());
+    await waitFor(() => expect(kept()).toEqual([]));
+    expect(offer()).toBeNull();
+  },
+);

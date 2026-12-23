@@ -33,7 +33,7 @@ it("combines a decoder failure and play rejection, retries and clears on take ch
   await act(async () => {
     fireEvent.click(screen.getByText("Check again"));
   });
-  expect(audio.getAttribute("src")).toBe("one.m4a&try=1");
+  expect(audio.getAttribute("src")).toBe("one.m4a?try=1");
   expect(play).toHaveBeenCalledTimes(2);
   fireEvent.playing(audio);
   expect(screen.queryByRole("alert")).toBeNull();
