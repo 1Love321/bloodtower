@@ -18,6 +18,11 @@ describe("mergeEdits", () => {
     });
   });
 
+  it("leaves the file's own order of fields alone", () => {
+    const { value } = mergeEdits(image, { ...image, prompt: "dawn" }, { ...image, lore: "mine" });
+    expect(Object.keys(value as object)).toEqual(Object.keys(image));
+  });
+
   it("names a field both changed, and agrees when both made the same change", () => {
     const mine = { ...image, lore: "mine" };
     expect(mergeEdits(image, { ...image, lore: "theirs" }, mine)).toEqual({
@@ -115,6 +120,17 @@ describe("saving from a stale tab", () => {
       "first",
       "second",
     ]);
+  });
+
+  it("refuses a second first mouth anchor, set in another tab", async () => {
+    const post = (x: number) =>
+      send(POST, "POST", { pack, op: "anchor", row, x, y: 0.5, opened: null });
+    expect((await post(0.2)).status).toBe(200);
+    expect((await post(0.8)).status).toBe(409);
+    expect((await openWorkspace(packs.config, pack)).active.authoring.anchors["keep-bg"]).toEqual({
+      x: 0.2,
+      y: 0.5,
+    });
   });
 
   it("refuses a save that does not say what it opened", async () => {

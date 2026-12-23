@@ -11,6 +11,7 @@ import { bucketOf } from "../../lib/entities.ts";
 import { ERROR_CODES } from "../../lib/errors.ts";
 import type { Row } from "../../lib/rows.ts";
 import { saveRow } from "../api.ts";
+import { useFollow } from "../opened.ts";
 import { StatusBadges } from "../Review.tsx";
 import { AudioEditor, CueEditor, PoolStudio } from "./AudioEditor.tsx";
 import { BeatEditor } from "./BeatEditor.tsx";
@@ -172,7 +173,7 @@ function nestedContext(ctx: EditorContext, row: Row): EditorContext {
     row,
     editable: !row.readOnly && row.editPath !== undefined,
     save: (next, touched) => put(() => send(ctx, { kind: "entry", row, value: next, touched })),
-    saveStored: (value) => put(() => saveRow(ctx.packId, row, value)),
+    saveStored: (value) => put(() => saveRow(ctx.packId, row, value, ctx.opened)),
   };
 }
 
@@ -203,6 +204,7 @@ export function FocusEditor(props: {
   const [tab, setTab] = useState<string | undefined>(undefined);
   const [dirty, setDirty] = useState(false);
   const [waiting, setWaiting] = useState(false);
+  useFollow(ctx.opened, !dirty && !waiting, ctx.rows, ctx.authoring);
   const [nestedKey, setNestedKey] = useState(() => recall<string | null>(owner, "nested", null));
   const openRow = (key: string) => {
     if (nestedKey && dirty && !window.confirm("Discard unsaved changes and leave this editor?"))
@@ -316,7 +318,7 @@ export function FocusEditor(props: {
       </div>
       {inner !== undefined && slots && (
         <section
-          key={`${inner.row.key}:${JSON.stringify(inner.row.editValue ?? inner.row.value)}:${JSON.stringify({ ...ctx.authoring, tags: undefined })}`}
+          key={`${inner.row.key}:${JSON.stringify(inner.row.editValue ?? inner.row.value)}:${JSON.stringify({ ...ctx.authoring, tags: undefined, artDirection: undefined })}`}
           aria-label={`Editing ${inner.row.id}`}
         >
           <button type="button" className="back" onClick={() => openRow(row.key)}>

@@ -1,15 +1,16 @@
 // Client helpers for the API routes. Every failure becomes a Notice with its error code.
-import { type Authoring, type AuthoringOp, opTarget } from "../lib/authoring.ts";
+import { type AuthoringOp, opTarget } from "../lib/authoring.ts";
 import type { AutoCompile } from "../lib/compile-report.ts";
 import type { ApiError, EditConflict } from "../lib/errors.ts";
 import type { Row } from "../lib/rows.ts";
+import type { Opened } from "./opened.ts";
 
 export type Notice = {
   inline?: boolean;
   code: string;
   message: string;
   /** A refused save: the newer version, and how to say "keep mine" for the next save. */
-  conflict?: (EditConflict & { keepMine: () => void }) | undefined;
+  conflict?: (EditConflict & { target: string; keepMine: () => void }) | undefined;
 };
 
 /** Call an API route. Resolves to the JSON body, or throws a Notice with the error code. */
@@ -17,7 +18,7 @@ export async function call<T>(
   url: string,
   method: string,
   body?: unknown,
-  onConflict?: (stored: unknown) => void,
+  onConflict?: { target: string; keepMine: (stored: unknown) => void },
 ): Promise<T> {
   let response: Response;
   try {
@@ -44,7 +45,8 @@ export async function call<T>(
         ? {
             conflict: {
               ...apiError.conflict,
-              keepMine: () => onConflict(apiError.conflict?.stored),
+              target: onConflict.target,
+              keepMine: () => onConflict.keepMine(apiError.conflict?.stored),
             },
           }
         : {}),
@@ -60,50 +62,64 @@ export const asNotice = (error: unknown): Notice =>
 
 type Written = { compile?: AutoCompile | undefined };
 
-/** The newer versions the author has seen and chosen to replace, by what they replace. */
-const kept = new Map<string, unknown>();
-
 async function save(
   url: string,
   method: string,
   target: string,
+  opened: Opened,
   body: Record<string, unknown>,
+  next: unknown,
 ): Promise<Written> {
   const result = await call<Written>(
     url,
     method,
-    kept.has(target) ? { ...body, over: kept.get(target) } : body,
-    (stored) => kept.set(target, stored),
+    opened.over.has(target) ? { ...body, over: opened.over.get(target) } : body,
+    { target, keepMine: (stored) => opened.over.set(target, stored) },
   );
-  kept.delete(target);
+  opened.over.delete(target);
+  opened.wrote.set(target, next);
   return result;
 }
 
-/** Save a row's stored value. `row` is the one the editor opened: it says what the edit started from. */
+/** What `target` was when the edit began, or as this editor last wrote it. */
+const start = (opened: Opened, target: string, first: () => unknown): unknown =>
+  opened.wrote.has(target) ? opened.wrote.get(target) : first();
+
+/** Save a row's stored value. `from` is where the edit started, for an editor that keeps count itself. */
 export const saveRow = (
   pack: string,
   row: Row,
   value: unknown,
-  opened: unknown = row.editValue ?? row.value,
-): Promise<Written> =>
-  save("/api/entry", "PUT", `${pack}:${row.key}`, {
-    pack,
-    row: row.key,
-    value,
+  opened: Opened,
+  from?: unknown,
+): Promise<Written> => {
+  const before = opened.rows.find((item) => item.key === row.key) ?? row;
+  return save(
+    "/api/entry",
+    "PUT",
+    row.key,
     opened,
-  });
+    {
+      pack,
+      row: row.key,
+      value,
+      opened: from ?? start(opened, row.key, () => before.editValue ?? before.value),
+    },
+    value,
+  );
+};
 
 /** Send one authoring op with the value the editor opened, for the ops that replace one. */
-export const saveOp = (
-  pack: string,
-  op: AuthoringOp,
-  rows: readonly Row[],
-  authoring: Authoring,
-): Promise<Written> => {
+export const saveOp = (pack: string, op: AuthoringOp, opened: Opened): Promise<Written> => {
   const name = "row" in op ? op.row : op.op === "binding.put" ? op.binding.id : "";
-  return save("/api/authoring", "POST", `${pack}:${op.op}:${name}`, {
-    pack,
-    ...op,
-    opened: opTarget(op, rows, authoring)?.value ?? null,
-  });
+  const target = `${op.op}:${name}`;
+  const found = opTarget(op, opened.rows, opened.authoring);
+  return save(
+    "/api/authoring",
+    "POST",
+    target,
+    opened,
+    { pack, ...op, opened: start(opened, target, () => found?.value ?? null) },
+    found?.next ?? null,
+  );
 };

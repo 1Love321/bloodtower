@@ -11,6 +11,7 @@ import { type Authoring, emptyAuthoring, type StoredBinding } from "../../lib/au
 import { basePackJson, storyPackJson } from "../../lib/fixtures.ts";
 import { buildRows, type Mode, type Row } from "../../lib/rows.ts";
 import { Foundry } from "../Foundry.tsx";
+import { openedAt } from "../opened.ts";
 import { FocusEditor } from "./FocusEditor.tsx";
 import { relatedAssets, slugOf } from "./ImageEditor.tsx";
 import type { EditorContext } from "./parts.tsx";
@@ -86,6 +87,7 @@ function setup(mode: Mode, key: string, opts: Options = {}) {
     editable: !row.readOnly && row.editPath !== undefined,
     authoring,
     baseAuthoring,
+    opened: openedAt(rows, authoring),
     save: vi.fn(async () => true),
     saveStored: vi.fn(async () => true),
     authoringOp: vi.fn(async () => true),

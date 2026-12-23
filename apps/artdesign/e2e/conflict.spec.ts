@@ -1,5 +1,5 @@
 // Issue #1239: two tabs on one piece. Neither may erase the other's saved work without being asked.
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { idle, openRow, saveButton } from "./support/app.ts";
@@ -53,7 +53,40 @@ test("discarding loads the newer version", async ({ page }) => {
   await page.getByLabel("Spoken text").fill("Mine.");
   await saveButton(page).click();
   page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Discard mine and load the newer version" }).click();
+  await page.getByRole("button", { name: "Discard my changes and load the newer version" }).click();
   await expect(page.getByLabel("Spoken text")).toHaveValue("Changed on disk.");
   expect(words()).toBe("Changed on disk.");
+});
+
+test("the art direction keeps both versions too, and discarding loads the newer one", async ({
+  page,
+}) => {
+  const sidecar = join(baseDir, "gamefoundry.json");
+  const was = existsSync(sidecar) ? readFileSync(sidecar) : undefined;
+  const saveArt = (text: string, opened: string) =>
+    page.request.post("/api/authoring", { data: { pack: BASE_ID, op: "art", text, opened } });
+  try {
+    expect((await saveArt("Ink and brass.", "")).ok()).toBe(true);
+    await page.goto(`/?pack=${BASE_ID}`);
+    await page.getByRole("button", { name: /^Missing/ }).click();
+    const art = page.getByLabel(/^Art direction/);
+    await expect(art).toHaveValue("Ink and brass.");
+    expect((await saveArt("Theirs.", "Ink and brass.")).ok()).toBe(true);
+
+    await art.fill("Mine.");
+    await page.getByRole("button", { name: "Save art direction" }).click();
+    await page
+      .getByRole("button", { name: "Discard my changes and load the newer version" })
+      .click();
+    await expect(art).toHaveValue("Theirs.");
+    await art.fill("Mine, after reading theirs.");
+    await page.getByRole("button", { name: "Save art direction" }).click();
+    await expect
+      .poll(() => JSON.parse(readFileSync(sidecar, "utf8")).artDirection)
+      .toBe("Mine, after reading theirs.");
+    await idle(page);
+  } finally {
+    if (was) writeFileSync(sidecar, was);
+    else rmSync(sidecar, { force: true });
+  }
 });

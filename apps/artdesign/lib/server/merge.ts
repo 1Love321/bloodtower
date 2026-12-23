@@ -54,5 +54,7 @@ export function mergeEdits(opened: unknown, stored: unknown, mine: unknown): Mer
       if (!isDeepStrictEqual(now, was) && !isDeepStrictEqual(now, own)) conflicts.push(name);
     }
   }
-  return { value, conflicts };
+  // In the order the file has them, so a merge does not shuffle an entry nobody reordered.
+  const order = new Set([...Object.keys(theirs), ...Object.keys(next)]);
+  return { value: pick(value, [...order]), conflicts };
 }

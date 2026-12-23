@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptyAuthoring } from "../../lib/authoring.ts";
 import { basePackJson } from "../../lib/fixtures.ts";
 import { buildRows, type Row } from "../../lib/rows.ts";
+import { openedAt } from "../opened.ts";
 import type { EditorContext } from "./parts.tsx";
 import { TalkingAvatar } from "./TalkingAvatar.tsx";
 
@@ -35,6 +36,7 @@ describe("<TalkingAvatar /> render", () => {
       editable: true,
       authoring: emptyAuthoring(),
       baseAuthoring: emptyAuthoring(),
+      opened: openedAt(rows, emptyAuthoring()),
       save: vi.fn(async () => true),
       saveStored: vi.fn(async () => true),
       authoringOp: vi.fn(async () => true),

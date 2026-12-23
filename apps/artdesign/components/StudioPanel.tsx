@@ -6,10 +6,12 @@
 // render and every drop is a draft.
 import { useState } from "react";
 import type { DropSuggestion } from "../lib/ai-types.ts";
-import type { AuthoringOp } from "../lib/authoring.ts";
+import type { Authoring, AuthoringOp } from "../lib/authoring.ts";
 import type { AutoCompile } from "../lib/compile-report.ts";
 import { guessDrop, kindsForMime } from "../lib/drop.ts";
+import type { Row } from "../lib/rows.ts";
 import { call } from "./api.ts";
+import { type Opened, openedAt, useFollow } from "./opened.ts";
 import { addDraft, aiReady, askAi, type StudioContext } from "./studio-context.ts";
 
 type Need = { gap: string; id?: string; path: string; message: string };
@@ -45,13 +47,48 @@ type Dropped = {
   fromAi: boolean;
 };
 
+function ArtDirection(props: {
+  rows: readonly Row[];
+  busy: boolean;
+  authoring: Authoring;
+  authoringOp: (op: AuthoringOp, from?: Opened) => Promise<boolean>;
+}) {
+  const stored = props.authoring.artDirection ?? "";
+  const [text, setText] = useState(stored);
+  const [shown, setShown] = useState(stored);
+  // Someone else's text replaces this one only while nothing here is unsaved.
+  if (shown !== stored) {
+    setShown(stored);
+    if (text === shown) setText(stored);
+  }
+  const [opened] = useState(() => openedAt(props.rows, props.authoring));
+  useFollow(opened, text === stored, props.rows, props.authoring);
+  return (
+    <>
+      <label className="field">
+        <span>Art direction (feeds prompt drafts)</span>
+        <textarea rows={3} value={text} onChange={(event) => setText(event.target.value)} />
+      </label>
+      <button
+        type="button"
+        disabled={props.busy || text === stored}
+        onClick={() => void props.authoringOp({ op: "art", text }, opened)}
+      >
+        Save art direction
+      </button>
+    </>
+  );
+}
+
 export function StudioPanel(props: {
   ctx: StudioContext;
   rendererSet: boolean;
   autoCompile: boolean;
   lastCompile: AutoCompile | null;
-  artDirection: string;
-  authoringOp: (op: AuthoringOp) => Promise<boolean>;
+  authoring: Authoring;
+  /** Changes when the author discards their art direction for a newer one. */
+  artKey: number;
+  authoringOp: (op: AuthoringOp, from?: Opened) => Promise<boolean>;
   onModel: (model: string) => void;
   onRecheckAi: () => void;
 }) {
@@ -60,7 +97,6 @@ export function StudioPanel(props: {
   const [only, setOnly] = useState<"" | "voice" | "picture">("");
   const [dryRun, setDryRun] = useState(false);
   const [render, setRender] = useState<RenderResult | null>(null);
-  const [art, setArt] = useState(props.artDirection);
   const [dropped, setDropped] = useState<Dropped[]>([]);
   const [hover, setHover] = useState(false);
 
@@ -278,17 +314,13 @@ export function StudioPanel(props: {
           <button type="button" disabled={ctx.busy} onClick={props.onRecheckAi}>
             Check again
           </button>
-          <label className="field">
-            <span>Art direction (feeds prompt drafts)</span>
-            <textarea rows={3} value={art} onChange={(event) => setArt(event.target.value)} />
-          </label>
-          <button
-            type="button"
-            disabled={ctx.busy || art === props.artDirection}
-            onClick={() => void props.authoringOp({ op: "art", text: art })}
-          >
-            Save art direction
-          </button>
+          <ArtDirection
+            key={props.artKey}
+            rows={ctx.rows}
+            busy={ctx.busy}
+            authoring={props.authoring}
+            authoringOp={props.authoringOp}
+          />
         </section>
 
         <section aria-label="Drop files">

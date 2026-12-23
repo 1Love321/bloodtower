@@ -257,17 +257,17 @@ type Written = { compile?: AutoCompile | undefined };
 /** Send one write to its route. Throws a Notice. */
 export async function send(ctx: EditorContext, write: Write): Promise<Written> {
   if (write.kind === "authoring") {
-    return saveOp(ctx.packId, write.op, ctx.rows, ctx.authoring);
+    return saveOp(ctx.packId, write.op, ctx.opened);
   }
   let value: unknown;
-  let opened: unknown;
+  let from: unknown;
   try {
     value = storedValueFor(write.row, write.value, write.touched);
-    if (write.opened !== undefined) opened = storedValueFor(write.row, write.opened);
+    if (write.opened !== undefined) from = storedValueFor(write.row, write.opened);
   } catch (error) {
     throw { code: "GF_READONLY", message: String(error) } satisfies Notice;
   }
-  return saveRow(ctx.packId, write.row, value, opened);
+  return saveRow(ctx.packId, write.row, value, ctx.opened, from);
 }
 
 /** What a compile on save says went wrong, or nothing. */

@@ -39,6 +39,7 @@ import { asNotice, call, type Notice, saveOp, saveRow } from "./api.ts";
 import { BriefReview } from "./BriefReview.tsx";
 import { FocusEditor } from "./editors/FocusEditor.tsx";
 import { MediaPreview } from "./MediaPreview.tsx";
+import { type Opened, openedAt } from "./opened.ts";
 import {
   draftGroups,
   Release,
@@ -90,6 +91,9 @@ const viewOf = (rows: readonly Row[], rowKey: string | null): View => {
   if (row === undefined) return "beats";
   return bucketOf(row) ?? "all";
 };
+
+/** How `saveOp` names the art direction, which is edited in the Studio drawer. */
+const ART_TARGET = "art:";
 
 const VIEWS: readonly View[] = [...BUCKETS, "all"];
 
@@ -176,6 +180,16 @@ export function Foundry(props: Props) {
   const [ai, setAi] = useState<AiStatus | null>(null);
   const [aiModel, setAiModel] = useState("");
   const [studioOpen, setStudioOpen] = useState(false);
+  const [opened] = useState(() => openedAt(props.rows, props.authoring));
+  /** Drafts to drop once the newer version is on the page. Dropping them sooner would refill them with the old one. */
+  const [discard, setDiscard] = useState<{ rows: readonly Row[]; art: boolean } | null>(null);
+  /** Counts what was discarded: a new number is a new editor. */
+  const [fresh, setFresh] = useState({ editor: 0, art: 0 });
+  if (discard !== null && discard.rows !== props.rows) {
+    const part = discard.art ? "art" : "editor";
+    setDiscard(null);
+    setFresh({ ...fresh, [part]: fresh[part] + 1 });
+  }
   const missingButton = useRef<HTMLButtonElement>(null);
 
   const kinds = useMemo(() => kindsOf(props.rows), [props.rows]);
@@ -373,7 +387,7 @@ export function Foundry(props: Props) {
     });
 
   const saveStored = (target: Row, stored: unknown) =>
-    write("save", () => saveRow(props.packId, target, stored));
+    write("save", () => saveRow(props.packId, target, stored, opened));
 
   const saveEntry = (target: Row, next: unknown, touched: readonly string[] = []) =>
     write("save", async () => {
@@ -383,11 +397,12 @@ export function Foundry(props: Props) {
       } catch (error) {
         throw { code: "GF_READONLY", message: String(error) } satisfies Notice;
       }
-      return saveRow(props.packId, target, stored);
+      return saveRow(props.packId, target, stored, opened);
     });
 
-  const authoringOp = (op: AuthoringOp) =>
-    write(op.op, () => saveOp(props.packId, op, props.rows, props.authoring));
+  /** `from` is for a text kept outside the row's editor: it knows itself what it started from. */
+  const authoringOp = (op: AuthoringOp, from: Opened = opened) =>
+    write(op.op, () => saveOp(props.packId, op, from));
 
   const notify = (found: Notice) => {
     console.error(`[${found.code}] ${found.message}`);
@@ -511,7 +526,9 @@ export function Foundry(props: Props) {
             message={notice.message}
             conflict={notice.conflict}
             onNewer={() => {
+              const art = notice.conflict?.target === ART_TARGET;
               setNotice(null);
+              setDiscard({ rows: props.rows, art });
               startReload(() => router.refresh());
             }}
           />
@@ -819,9 +836,9 @@ export function Foundry(props: Props) {
                 />
               )}
               <FocusEditor
-                // Not `tags`: no editor shows them, and an import writes them while this one is open
-                // with unsaved edits and search results.
-                key={`${row.key}:${JSON.stringify(row.editValue ?? row.value)}:${JSON.stringify({ ...props.authoring, tags: undefined })}`}
+                // Not `tags` or the art direction: no editor shows them, and an import or the Studio
+                // drawer writes them while this one is open with unsaved edits and search results.
+                key={`${fresh.editor}:${row.key}:${JSON.stringify(row.editValue ?? row.value)}:${JSON.stringify({ ...props.authoring, tags: undefined, artDirection: undefined })}`}
                 ctx={{
                   row,
                   rows: props.rows,
@@ -831,6 +848,7 @@ export function Foundry(props: Props) {
                   busy,
                   editable: !row.readOnly && row.editPath !== undefined,
                   authoring: props.authoring,
+                  opened,
                   baseAuthoring: props.baseAuthoring,
                   save: (next, touched) => saveEntry(row, next, touched),
                   saveStored: (stored) => saveStored(row, stored),
@@ -913,7 +931,8 @@ export function Foundry(props: Props) {
           rendererSet={props.rendererSet}
           autoCompile={props.autoCompile}
           lastCompile={lastCompile}
-          artDirection={props.authoring.artDirection ?? ""}
+          authoring={props.authoring}
+          artKey={fresh.art}
           authoringOp={authoringOp}
           onModel={(model) => {
             setAiModel(model);
@@ -956,7 +975,7 @@ function Conflict(props: {
             Keep mine
           </button>{" "}
           <button type="button" onClick={props.onNewer}>
-            Discard mine and load the newer version
+            Discard my changes and load the newer version
           </button>
         </>
       )}
@@ -964,12 +983,13 @@ function Conflict(props: {
   );
 }
 
-const FIELD_OF: Record<string, string> = {
-  brief: "prompt",
-  words: "text",
-  "camera move": "camera",
-  take: "file",
-  variants: "refs",
+const FIELDS_OF: Record<string, readonly string[]> = {
+  brief: ["prompt"],
+  words: ["text"],
+  "camera move": ["camera"],
+  take: ["file", "status", "rejects", "redo"],
+  variants: ["refs", "weights", "mode", "replace"],
+  type: ["type", "kind"],
 };
 
 /** The newer value of the fields in question, as plain words where they are words. */
@@ -980,8 +1000,11 @@ function newerText(stored: unknown, fields: readonly string[]): string {
   if (!isObject(inner) || fields.length === 0) return show(inner) || "(empty)";
   return fields
     .map((name) => {
-      const key = FIELD_OF[name] ?? name;
-      return key in inner ? `${name}: ${show(inner[key])}` : `${name}: (empty)`;
+      const found = (FIELDS_OF[name] ?? [name]).filter((key) => key in inner);
+      const [only] = found;
+      if (only === undefined) return `${name}: (empty)`;
+      if (found.length === 1) return `${name}: ${show(inner[only])}`;
+      return `${name}:\n${found.map((key) => `  ${key}: ${show(inner[key])}`).join("\n")}`;
     })
     .join("\n\n");
 }
