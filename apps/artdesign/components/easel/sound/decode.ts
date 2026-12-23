@@ -23,12 +23,28 @@ export class Unopened extends Error {
 
 export const canDecode = (): boolean => typeof globalThis.AudioContext === "function";
 
+/** Far longer than the largest recording takes to open. */
+export const DECODE_MS = 20_000;
+
 export async function decodeBytes(data: ArrayBuffer, buckets = 240): Promise<Recording> {
-  // Closed after each file, so they never pile up. An OfflineAudioContext may have left WebKit on
-  // Linux waiting for ever on a damaged file (#1270).
+  // Closed after each file, so they never pile up.
   const ctx = new AudioContext();
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const buffer = await ctx.decodeAudioData(data);
+    // WebKit on Linux sometimes never answers for a damaged file (#1270).
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () =>
+          reject(
+            new Unopened("GF_MEDIA_DECODE", "cannot decode recording", {
+              cause: "unknown",
+              detail: `no answer from the browser in ${DECODE_MS / 1000} seconds`,
+            }),
+          ),
+        DECODE_MS,
+      );
+    });
+    const buffer = await Promise.race([ctx.decodeAudioData(data), late]);
     const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) =>
       buffer.getChannelData(i),
     );
@@ -39,12 +55,15 @@ export async function decodeBytes(data: ArrayBuffer, buckets = 240): Promise<Rec
       seconds: buffer.duration,
     };
   } catch (error) {
+    if (error instanceof Unopened) throw error;
     throw new Unopened("GF_MEDIA_DECODE", "cannot decode recording", {
       cause: "damaged",
       detail: String(error),
     });
   } finally {
-    await ctx.close().catch((error: unknown) => {
+    clearTimeout(timer);
+    // Not waited for: a context that is stuck may not close either.
+    ctx.close().catch((error: unknown) => {
       console.error(`[GF_MEDIA_DECODE] cannot close the audio context: ${String(error)}`);
     });
   }
