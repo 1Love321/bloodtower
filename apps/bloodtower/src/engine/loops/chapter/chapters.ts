@@ -91,8 +91,8 @@ export type TableRows = {
   seal: SealDef | null;
   /** The seal row is ticked: Done then records the tower's seal (C4/13 EV-05, EV-23). */
   sealTicked?: boolean;
-  /** Freed skulls to place after Done; 0 means no row (DEC-409). */
-  skulls: number;
+  /** Skulls may have fallen out with the seal: a row says to place them after Done (DEC-409). */
+  skulls: number | boolean;
   /** The chapter's quest token ids, in pack order. */
   quests: string[];
 };
@@ -131,7 +131,12 @@ export type ChapterStore = {
   events?: ChapterEvent[];
   /** Seals fell away because the tower was not in play (DEC-306). */
   sealsDroppedOut: boolean;
-  /** Freed skulls still to be placed on the board (DEC-409). */
+  /**
+   * The table is to place what falls out of a broken seal, and reports nothing (DEC-1003). It lasts
+   * until its Done. Absent: nothing to place.
+   */
+  placing?: boolean;
+  /** Only from before #1222: freed skulls still to be recorded. They were added back to the reserve. */
   skullsToPlace: number;
   /** Where the running chapter frame is; absent in an older save: its days (C3/15). */
   stage?: ChapterStage;

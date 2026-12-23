@@ -175,7 +175,7 @@ const dayOf = async (pad: Page) => Number((await readStatus(pad)).day ?? Number.
 
 /**
  * Plays by the first sensible press until the day shows `untilDay`. It takes the roll, makes one
- * walk a turn and one Enter in all (then Leave), records each day's skull and ends the turn.
+ * walk a turn and one Enter in all (then Leave), drops each day's skull and ends the turn.
  * Returns what it made, so a test can compare it with the stats.
  */
 const playUntilDay = async (pad: Page, untilDay: number) => {
@@ -191,7 +191,6 @@ const playUntilDay = async (pad: Page, untilDay: number) => {
     const pick =
       find("continue") ??
       find("choose") ??
-      find("record") ??
       find("done") ??
       find("leave") ??
       (made.enters > 0 ? undefined : find("enter")) ??
@@ -242,7 +241,7 @@ test("drill in to a quit game, Play again with prefilled claims, and its seed (E
     await playToBegin(pad.page, holdAllFromOnePad(pad.page));
     await playThroughOpening(pad.page);
 
-    // Two days: walks, one building (the first offered), a skull recorded each day; then quit on day 3.
+    // Two days: walks, one building (the first offered), a skull dropped each day; then quit on day 3.
     const made = await playUntilDay(pad.page, 3);
     expect(made.walks).toBeGreaterThan(0);
     expect(made.enters).toBe(1);

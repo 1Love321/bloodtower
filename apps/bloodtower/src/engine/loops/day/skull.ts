@@ -4,10 +4,73 @@ import { recordOffer } from "../session/shellRef.ts";
 import {
   captureClock,
   ensureClock,
+  forgetLandings,
   isFallen,
+  knownSkulls,
   recordBuildingDrop,
   recordHeldSkull,
+  reportFallen,
+  skullsAreOut,
 } from "./clock.ts";
+
+let replayingRecordedLandings = false;
+
+/**
+ * Runs `step` under the rule from before #1222, for events an older engine logged: the table
+ * recorded where each skull landed, a broken seal freed a number of them, and a battle's skull was
+ * drawn onto a building with the Tower too.
+ */
+export const withRecordedLandings = <T>(step: () => T): T => {
+  const before = replayingRecordedLandings;
+  replayingRecordedLandings = true;
+  try {
+    return step();
+  } finally {
+    replayingRecordedLandings = before;
+  }
+};
+
+/** True only inside a replayed step from before #1222. */
+export const recordsLandings = (): boolean => replayingRecordedLandings;
+
+type OfferCtx = { offerPrompt: (promptId: string, actionId: string) => void };
+
+/** The press that says which building took its 4th skull (DEC-1003). It uses the action `record`. */
+export const fellPromptId = (day: number, spaceId: string): string =>
+  `skull-fell--${day}--${spaceId}`;
+
+export const parseFellPrompt = (promptId: string): { day: number; spaceId: string } | null => {
+  const [kind, day, spaceId, ...rest] = promptId.split("--");
+  if (kind !== "skull-fell" || !spaceId || rest.length > 0 || !/^\d+$/.test(day ?? "")) return null;
+  return { day: Number(day), spaceId };
+};
+
+/** Every standing building can be the one that fell, whatever night its 4th skull landed. */
+export const offerFallen = (day: number, ctx: OfferCtx): void => {
+  const play = playState();
+  for (const space of play.content.board.spaces) {
+    if (!space.building || isFallen(play, space.id)) continue;
+    const promptId = fellPromptId(day, space.id);
+    ctx.offerPrompt(promptId, "record");
+    recordOffer(promptId, "record");
+  }
+};
+
+/** Takes a fallen building's press. False when it names another day or a building already fallen. */
+export const applyFellPress = (promptId: string): boolean => {
+  const play = playState();
+  const press = parseFellPrompt(promptId);
+  return press !== null && press.day === play.dayNumber && reportFallen(play, press.spaceId);
+};
+
+/** True when a skull can be inside the Tower, so a broken seal can let one out. */
+export const skullsMayBeInside = (play: PlayState): boolean => {
+  const clock = ensureClock(play);
+  return clock.landingsUnknown ? skullsAreOut(play) : clock.held > 0;
+};
+
+/** A save from before #1222 stopped while skulls were being recorded: from here nobody records them. */
+export const stopRecording = (play: PlayState): void => forgetLandings(ensureClock(play));
 
 /** Target id in skull-record prompts when the skull stayed inside the tower (DEC-064). */
 export const SKULL_STAYED_INSIDE_TARGET = "inside";
@@ -25,11 +88,7 @@ export const parseSkullRecordPrompt = (
   return { day: Math.trunc(day), target: parts.slice(2).join("--") };
 };
 
-const offerBuilding = (
-  day: number,
-  spaceId: string,
-  ctx: { offerPrompt: (promptId: string, actionId: string) => void },
-): void => {
+const offerBuilding = (day: number, spaceId: string, ctx: OfferCtx): void => {
   const promptId = skullRecordPromptId(day, spaceId);
   ctx.offerPrompt(promptId, "record");
   recordOffer(promptId, "record");
@@ -37,7 +96,7 @@ const offerBuilding = (
 
 export const offerSkullPlacement = (
   day: number,
-  ctx: { offerPrompt: (promptId: string, actionId: string) => void },
+  ctx: OfferCtx,
   /** A skull freed from a seal is placed by hand: it cannot have stayed inside (C4/13 EV-12). */
   options: { stayedInside: boolean } = { stayedInside: true },
 ): void => {
@@ -63,7 +122,8 @@ export type SimulatedDrop =
 /**
  * Without the tower the app draws where the skull lands (DEC-305, PT-07): the kingdom by the die
  * (`drawKingdom`, one draw from the play stream), then the standing building in it with the
- * fewest skulls, read now, so each skull of a night sees the one before. Ties go to a seeded pick
+ * fewest skulls, read now, so each skull of a night sees the one before. When the app has no count
+ * for one of them, any standing building there can take it (DEC-1003). Ties go to a seeded pick
  * from the play stream (`eventRng(seed, seq)`), so a replay of the log lands the same. When the
  * kingdom has nothing standing the kingdom is drawn once more; if that one is empty too, no skull
  * drops ("no-building") and the caller logs the error. No other building takes it.
@@ -81,8 +141,10 @@ export const simulateSkullDrop = (seed: string, drawKingdom: () => KingdomId): S
   let pool = standingIn(drawKingdom());
   if (pool.length === 0) pool = standingIn(drawKingdom());
   if (pool.length === 0) return { landed: false, reason: "no-building" };
-  const fewest = Math.min(...pool.map((space) => clock.skulls[space.id] ?? 0));
-  const tied = pool.filter((space) => (clock.skulls[space.id] ?? 0) === fewest);
+  const counts = pool.map((space) => knownSkulls(clock, space.id));
+  const known = counts.filter((count) => count !== null);
+  const fewest = known.length === pool.length ? Math.min(...known) : null;
+  const tied = fewest === null ? pool : pool.filter((_, at) => counts[at] === fewest);
   const space =
     tied.length === 1 ? (tied[0] as (typeof tied)[number]) : nextPlayRng(seed, play).pick(tied);
   if (!recordBuildingDrop(play, space.id, space.kingdom))
@@ -133,17 +195,21 @@ export type SkullRecord = {
 };
 
 /**
- * Count of skulls recorded as "inside" and still trapped in the tower (DEC-717, C2-11).
+ * Skulls recorded inside the Tower and still there (DEC-717, C2-11). 0 once landings are not
+ * reported (DEC-1003): the piece check then has no number to ask for.
  * Read-only: uses `captureClock` so it never creates or mutates the day clock.
  */
 export const trappedSkullCount = (play: PlayState): number => {
   const clock = captureClock(play);
-  if (!clock) return 0;
+  if (!clock || clock.landingsUnknown) return 0;
   return Math.max(0, clock.held);
 };
 
+/** False once skulls landed that nobody reported: a building the save does not list is unknown. */
+export const skullCountsKnown = (play: PlayState): boolean => !captureClock(play)?.landingsUnknown;
+
 /**
- * Buildings with saved skulls on them (DEC-710, C2-11). Read-only: never mutates the day clock.
+ * Buildings the save has skulls for (DEC-710, C2-11); see `skullCountsKnown`. Read-only: never mutates the day clock.
  */
 export const savedBuildingSkulls = (
   play: PlayState,

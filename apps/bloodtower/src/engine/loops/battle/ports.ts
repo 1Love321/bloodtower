@@ -2,9 +2,17 @@ import { type GoldMap, splitLoss } from "../../rules/battle/reward.ts";
 import { gainCorruption } from "../../rules/corruption/index.ts";
 import { poolSides } from "../../rules/purse/index.ts";
 import { nextPlayRng, type PlayState } from "../chapter/playState.ts";
-import { ensureClock, heroSheet, isGameLost, setHeroSheet, takeSeedKingdom } from "../day/clock.ts";
+import {
+  ensureClock,
+  heroSheet,
+  isGameLost,
+  setHeroSheet,
+  spendTowerSkulls,
+  takeSeedKingdom,
+} from "../day/clock.ts";
 import { kingdomFromD4 } from "../day/rules.ts";
-import { simulateSkullDrop } from "../day/skull.ts";
+import { recordsLandings, simulateSkullDrop } from "../day/skull.ts";
+import { tryShellState } from "../session/shellRef.ts";
 import type { BattlePorts } from "./loop.ts";
 
 /**
@@ -19,10 +27,15 @@ export const playPorts = (play: PlayState, seed: string, groupId?: string): Batt
     return { count: gained.count, lost: gained.lost };
   },
   gameLost: () => isGameLost(play),
-  // DEC-559, DEC-305: the drop is the game's simulated one (the tower drops nothing here), through
-  // the same checks as a night's skull, so the last skull or a fourth fallen building loses at once.
-  // The table's own pick of a building for a Humanoid card waits for its own screen.
+  // DEC-559, DEC-305: without the Tower the drop is the game's simulated one, through the same checks
+  // as a night's skull, so the last skull or a fourth fallen building loses at once. With the Tower
+  // only the reserve goes down, and the table keeps where the skull stands (DEC-1003); telling it
+  // when to move the skull is DEC-1011's (#1224).
   dropSkull: () => {
+    if (tryShellState()?.towerLinked && !recordsLandings()) {
+      spendTowerSkulls(play, 1);
+      return { spaceId: null, lost: isGameLost(play) };
+    }
     const clock = ensureClock(play);
     const drawKingdom = () =>
       takeSeedKingdom(clock) ??

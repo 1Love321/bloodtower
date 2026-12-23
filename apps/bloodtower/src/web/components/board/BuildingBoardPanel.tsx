@@ -3,7 +3,8 @@ import { DialogFrame } from "./DialogFrame";
 
 type Table = NonNullable<BoardView["table"]>;
 
-const skullWord = (n: number) => `${n} ${n === 1 ? "skull" : "skulls"}`;
+const skullWord = (n: number | null) =>
+  n === null ? "Skulls unavailable" : `${n} ${n === 1 ? "skull" : "skulls"}`;
 
 /**
  * UI-043 on the Story board: the building the group is in, its skulls, the moves left, and each
@@ -19,7 +20,7 @@ export function BuildingBoardPanel({ table }: { table: Table }) {
       className="bt-ink-in"
       id="building"
       data-building-board={building.step}
-      data-skulls={building.skulls}
+      data-skulls={building.skulls ?? "unavailable"}
       data-moves={building.movesLeft ?? "unavailable"}
       role="status"
     >

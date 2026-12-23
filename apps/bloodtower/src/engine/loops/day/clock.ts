@@ -43,7 +43,12 @@ export const ENTER_COUNTS = [0, 1, 2, 3] as const;
 
 export type DayLogEvent =
   | { kind: "drop"; spaceId: string; kingdom: KingdomId }
+  /** Only in a log from before #1222: the table said the skull stayed inside the Tower. */
   | { kind: "held" }
+  /** A skull went into the real Tower. The Board has it; the app does not know where (DEC-1003). */
+  | { kind: "tower-drop" }
+  /** The table said a building took its 4th skull. */
+  | { kind: "fallen"; spaceId: string }
   | { kind: "skip-drop" };
 
 export type DayLoss =
@@ -55,7 +60,13 @@ export type DayClock = {
   tuning: DayTuning;
   supply: number;
   heroes: Record<string, HeroSheet>;
+  /** Skulls on each building the app has a count for; 4 or more is fallen. Read by `knownSkulls`. */
   skulls: Record<string, number>;
+  /**
+   * Set once skulls landed that nobody reported (DEC-1003): from then on a building with no row in
+   * `skulls` is unknown, not empty, and so is `held`. Absent: the app placed or was told every one.
+   */
+  landingsUnknown?: boolean;
   /** The last answer given at each building's Enter. No row: nobody was asked, so it is not known. */
   visits: Record<string, BuildingVisit>;
   held: number;
@@ -69,6 +80,8 @@ export type DayClock = {
   log: DayLogEvent[];
   turns: string[];
   nightDrops: SkullDrop[];
+  /** Buildings the table reported fallen since the day began. Absent in a save from before #1222. */
+  nightFallen?: string[];
   pendingKingdoms: KingdomId[];
   expectKingdom: KingdomId | null;
   outcome: DayLoss | null;
@@ -198,6 +211,16 @@ export const heroCount = (play: PlayState): number =>
 export const isFallen = (play: PlayState, spaceId: string): boolean =>
   (clocks.get(play)?.skulls[spaceId] ?? 0) >= 4;
 
+/** The skulls on a building, or null when the app does not know (DEC-1003). Never a guess at 0. */
+export const knownSkulls = (clock: DayClock, spaceId: string): number | null =>
+  clock.skulls[spaceId] ?? (clock.landingsUnknown ? null : 0);
+
+/** Skulls landed that nobody reported: every count goes, and only the fallen buildings stay. */
+export const forgetLandings = (clock: DayClock): void => {
+  clock.landingsUnknown = true;
+  clock.skulls = Object.fromEntries(Object.entries(clock.skulls).filter(([, count]) => count >= 4));
+};
+
 /** Standing buildings a move can still treat as a place. */
 export const placeTargets = (play: PlayState): string[] =>
   play.content.board.spaces
@@ -246,6 +269,12 @@ export const visitedSkulls = (play: PlayState, groupId: string, spaceId: string)
   return visit?.groupIds.includes(groupId) ? visit.skulls : null;
 };
 
+/** What a building's menu goes by: the count known now, else the answer given at Enter today. */
+export const menuSkulls = (play: PlayState, spaceId: string): number | null => {
+  const clock = ensureClock(play);
+  return knownSkulls(clock, spaceId) ?? visitToday(play, clock, spaceId)?.skulls ?? null;
+};
+
 /** True when a skull has left the reserve, so one can be on the Board to take off. */
 export const skullsAreOut = (play: PlayState): boolean => {
   const clock = ensureClock(play);
@@ -258,7 +287,8 @@ export const skullsAreOut = (play: PlayState): boolean => {
  */
 export const returnSkull = (play: PlayState, spaceId: string): void => {
   const clock = ensureClock(play);
-  clock.skulls[spaceId] = Math.max(0, (clock.skulls[spaceId] ?? 0) - 1);
+  const known = knownSkulls(clock, spaceId);
+  if (known !== null) clock.skulls[spaceId] = Math.max(0, known - 1);
   const visit = visitToday(play, clock, spaceId);
   if (visit) visit.skulls = Math.max(0, visit.skulls - 1);
   if (skullsAreOut(play)) clock.supply += 1;
@@ -291,7 +321,8 @@ export const recordBuildingDrop = (
   if (clock.outcome?.lost === true) return false;
   if (isFallen(play, spaceId)) return false;
   if (!spendSupply(clock)) return false;
-  clock.skulls[spaceId] = (clock.skulls[spaceId] ?? 0) + 1;
+  const known = knownSkulls(clock, spaceId);
+  if (known !== null) clock.skulls[spaceId] = known + 1;
   const drop = { kingdom, spaceId };
   clock.nightDrops.push(drop);
   clock.log.push({ kind: "drop", spaceId, kingdom });
@@ -305,6 +336,41 @@ export const recordBuildingDrop = (
   return true;
 };
 
+/**
+ * Skulls that went into the real Tower: each leaves the reserve once, and where it landed is the
+ * Board's to keep (DEC-1003). It stops at the skull that loses the game. Returns how many left.
+ */
+export const spendTowerSkulls = (play: PlayState, count: number): number => {
+  const clock = ensureClock(play);
+  let spent = 0;
+  while (spent < count && clock.outcome?.lost !== true && spendSupply(clock)) {
+    spent += 1;
+    clock.log.push({ kind: "tower-drop" });
+    clock.events.push({ kind: "skull-drop" });
+    noteNode(play, ".19");
+    settleLoss(clock);
+  }
+  if (spent > 0) forgetLandings(clock);
+  return spent;
+};
+
+/**
+ * The table says a building took its 4th skull (DEC-1003). The skull already left the reserve. False
+ * for a building already fallen, so a second report never counts it twice (DEC-915).
+ */
+export const reportFallen = (play: PlayState, spaceId: string): boolean => {
+  const clock = ensureClock(play);
+  if (clock.outcome?.lost === true || isFallen(play, spaceId)) return false;
+  if (!play.content.board.spaceById.get(spaceId)?.building) return false;
+  clock.skulls[spaceId] = 4;
+  clock.nightFallen = [...(clock.nightFallen ?? []), spaceId];
+  clock.log.push({ kind: "fallen", spaceId });
+  clock.events.push({ kind: "building-fell" });
+  settleLoss(clock);
+  return true;
+};
+
+/** Before #1222 only: the table said the skull stayed inside. */
 export const recordHeldSkull = (play: PlayState): boolean => {
   const clock = ensureClock(play);
   if (clock.outcome?.lost === true) return false;
@@ -345,6 +411,10 @@ export const clockLog = (play: PlayState): DayLogEvent[] => [...ensureClock(play
 
 const applyLogged = (clock: DayClock, event: DayLogEvent): void => {
   if (event.kind === "skip-drop") return;
+  if (event.kind === "fallen") {
+    clock.skulls[event.spaceId] = 4;
+    return;
+  }
   if (clock.supply <= 0) {
     throw new Error("The event log drops a skull after the supply is empty.");
   }
@@ -353,7 +423,12 @@ const applyLogged = (clock: DayClock, event: DayLogEvent): void => {
     clock.held += 1;
     return;
   }
-  clock.skulls[event.spaceId] = (clock.skulls[event.spaceId] ?? 0) + 1;
+  if (event.kind === "tower-drop") {
+    forgetLandings(clock);
+    return;
+  }
+  const known = knownSkulls(clock, event.spaceId);
+  if (known !== null) clock.skulls[event.spaceId] = known + 1;
 };
 
 /** Rebuild supply and skulls from the day event log. The tuning supply is the start, not the result. */

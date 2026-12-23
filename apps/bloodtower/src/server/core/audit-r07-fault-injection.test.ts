@@ -270,7 +270,7 @@ const playDrops = async (table: Table, drops: number): Promise<string[]> => {
 };
 
 /** On the tower track: presses on until the table is asked where the skull landed. */
-const toSkullRecord = async (table: Table): Promise<string[]> => {
+const toPutStep = async (table: Table): Promise<string[]> => {
   for (let guard = 0; guard < 400; guard += 1) {
     const records = table
       .open()
@@ -284,7 +284,7 @@ const toSkullRecord = async (table: Table): Promise<string[]> => {
     }
     await table.act(pick.promptId, pick.actionId);
   }
-  throw new Error("The skull record was never asked for.");
+  throw new Error("The night never put a skull on the Board.");
 };
 
 const livePlay = (table: Table): PlayState => {
@@ -310,10 +310,6 @@ const snapshot = (table: Table) => {
     skulls: { ...clock.skulls },
   };
 };
-
-/** Every skull the clock knows of: supply, held in the tower, and on buildings. */
-const skullTotal = (snap: ReturnType<typeof snapshot>): number =>
-  snap.supply + snap.held + Object.values(snap.skulls).reduce((sum, n) => sum + n, 0);
 
 const gameRecords = (h: Harness, gameId: string) =>
   h.store.listEvents(gameId).filter((row) => row.kind === "game-record");
@@ -382,28 +378,28 @@ describe("audit R07 (LC-04): the start of the day", () => {
   });
 });
 
-describe("audit R07 (LC-04): the physical confirmation (skull record, tower track)", () => {
-  it("R07-04 a stop before the record: nothing was placed and the stream is unchanged", async () => {
+describe("audit R07 (LC-04): the physical confirmation (skulls put on the Board, tower track)", () => {
+  it("R07-04 a stop while the skulls are placed: the reserve is spent once and the stream is unchanged", async () => {
     const h = harness();
     const first = await reachPlay(h, "connect");
-    await toSkullRecord(first);
+    await toPutStep(first);
     const before = snapshot(first);
     const table = await restart(h, "connect");
     expect(snapshot(table)).toEqual(before);
   });
 
   // LC-04, fixed with #874: ending the re-pick pause now clears the day frame's flag too.
-  it("R07-04b a stop before the record: the record is asked again and lands as it would have", async () => {
+  it("R07-04b a stop while the skulls are placed: a fallen building can still be reported, as it could before", async () => {
     const control = harness();
     const ctl = await reachPlay(control, "connect");
-    const ctlTargets = await toSkullRecord(ctl);
+    const ctlTargets = await toPutStep(ctl);
     const target = ctlTargets[0] ?? "";
     await ctl.act(target, "record");
     const expected = snapshot(ctl);
 
     const h = harness();
     const first = await reachPlay(h, "connect");
-    const targets = await toSkullRecord(first);
+    const targets = await toPutStep(first);
     expect(targets).toEqual(ctlTargets);
     const table = await restart(h, "connect");
     const again = table
@@ -415,25 +411,22 @@ describe("audit R07 (LC-04): the physical confirmation (skull record, tower trac
     expect(snapshot(table)).toEqual(expected);
   });
 
-  it("R07-05 a stop after the record: the skull is placed once and every skull is kept", async () => {
+  it("R07-05 a stop after a report: the building fell once and no skull is spent twice", async () => {
     const h = harness();
     const first = await reachPlay(h, "connect");
-    const startTotal = skullTotal(snapshot(first));
-    const targets = await toSkullRecord(first);
+    const reserve = snapshot(first).supply;
+    const targets = await toPutStep(first);
     const target = targets[0] ?? "";
     const spaceId = target.split("--").at(-1) ?? "";
-    const skullsBefore = snapshot(first).skulls[spaceId] ?? 0;
     await first.act(target, "record");
     const after = snapshot(first);
-    expect(after.skulls[spaceId]).toBe(skullsBefore + 1);
-    expect(skullTotal(after)).toBe(startTotal);
+    expect(after.skulls).toEqual({ [spaceId]: 4 });
+    expect(after.supply).toBe(reserve - 1);
 
     const table = await restart(h, "connect");
     const restored = snapshot(table);
     expect(restored).toEqual(after);
-    expect(restored.skulls[spaceId]).toBe(skullsBefore + 1);
-    expect(skullTotal(restored)).toBe(startTotal);
-    // The pressed record is not offered again.
+    // The report is not offered again.
     expect(table.open().some((action) => action.promptId === target)).toBe(false);
   });
 });

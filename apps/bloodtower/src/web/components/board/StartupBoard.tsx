@@ -767,15 +767,17 @@ function PieceCheckPanel({ pieceCheck }: { pieceCheck: PieceCheckView }) {
       ) : null}
       {pieceCheck.stepId === "skulls" && pieceCheck.buildings ? (
         <ul className="bt-piece-check-list" data-piece-check-items="">
-          {pieceCheck.buildings.length === 0 ? (
+          {pieceCheck.buildings.length === 0 && !pieceCheck.skullCounts ? (
             <li>No skulls on buildings.</li>
-          ) : (
-            pieceCheck.buildings.map((b) => (
-              <li key={b.spaceId} data-building-skulls={`${b.spaceId}:${b.skulls}`}>
-                {b.name}: {b.skulls}
-              </li>
-            ))
-          )}
+          ) : null}
+          {pieceCheck.buildings.map((b) => (
+            <li key={b.spaceId} data-building-skulls={`${b.spaceId}:${b.skulls}`}>
+              {b.name}: {pieceCheck.skullCounts && b.fallen ? "fallen" : b.skulls}
+            </li>
+          ))}
+          {pieceCheck.skullCounts ? (
+            <li data-building-skulls="unavailable">Skulls on standing buildings: unavailable</li>
+          ) : null}
         </ul>
       ) : null}
       {pieceCheck.stepId === "foes" && pieceCheck.foes ? (

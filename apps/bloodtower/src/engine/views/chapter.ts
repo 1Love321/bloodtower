@@ -3,7 +3,7 @@ import type { KingdomId } from "../loops/chapter/board.ts";
 import { isFinale, tryChapters } from "../loops/chapter/chapters.ts";
 import { tableDonePromptId, tableSealOpenPromptId } from "../loops/chapter/loop.ts";
 import type { PlayState } from "../loops/chapter/playState.ts";
-import { parseSkullRecordPrompt } from "../loops/day/skull.ts";
+import { parseFellPrompt } from "../loops/day/skull.ts";
 
 /*
  * C3/15 (UI-020, UI-044, PT-21): the chapter card, the stamped won card, the close Scroll, the
@@ -45,13 +45,14 @@ export const CHAPTER_COPY_LINES = {
   sealBoon: (boon: string) => `Its glyph lends you strength: ${boon}.`,
   tableTitle: "Set the table",
   tableTokens: (quests: string[]) => `Quest tokens: ${quests.join(", ")}`,
-  tableSkulls: (n: number) => `Freed skulls: ${n}`,
+  tableSkulls: "Freed skulls",
   tableDone: "Done",
   /** The iPad's card on a game's last seal break (C4/08 EV-07). */
   finalSeal: (name: string) => `${name} breaks`,
   /** C4/13 Copy `board.won` and `board.skulls`: the board's lines around a live seal break. */
   sealBreaks: "The chapter is won. A seal breaks.",
-  skullsFreed: "Skulls are freed. Choose a kingdom.",
+  skullsFreed:
+    "Put each skull that fell out of the Tower on a building in the kingdom where it landed.",
 } as const;
 
 /** The help screen of the live seal break (C4/13 Copy `help.seal-break-live`). */
@@ -119,51 +120,45 @@ export const freedSkullsLine = (
 ): string | null => {
   if (!play || topLoopId !== "chapter") return null;
   const store = tryChapters(play);
-  return store?.stage === "place" && store.skullsToPlace > 0
-    ? CHAPTER_COPY_LINES.skullsFreed
-    : null;
+  return store?.stage === "place" && store.placing ? CHAPTER_COPY_LINES.skullsFreed : null;
 };
 
-/** The building buttons of a freed skull, as the mockup lists them (C4/13 `building.*`, DEC-579). */
-const SKULL_BUILDINGS = [
-  { kind: "citadel", name: "Citadel" },
-  { kind: "sanctuary", name: "Sanctuary" },
-  { kind: "village", name: "Village" },
-  { kind: "bazaar", name: "Bazaar" },
-  { kind: "tavern", name: "Tavern" },
-] as const;
-
-export type FreedSkullPick = {
+/** The iPad's "A building fell" list: a kingdom, then its buildings (DEC-1003). */
+export type FallenPick = {
   kingdoms: Array<{
     id: KingdomId;
     label: string;
-    /** `promptId` null: no standing building of this kind takes a skull here. */
+    /** `promptId` null: the building has already fallen, so it cannot fall again. */
     buildings: Array<{ name: string; promptId: string | null }>;
   }>;
 };
 
-/**
- * The iPad's freed-skull pick, kingdom then building (C4/13 EV-03, EV-12), while a freed skull
- * waits. `offered` holds the open record prompts of this step.
- */
-export const freedSkullPick = (
+export const buildingTitle = (building: string): string =>
+  building.charAt(0).toUpperCase() + building.slice(1);
+
+/** The list while the table can report a fallen building. `offered` holds the open `record` prompts. */
+export const fallenPick = (
   play: PlayState | null | undefined,
-  topLoopId: string | undefined,
   offered: readonly string[],
-): FreedSkullPick | null => {
-  if (!play || freedSkullsLine(play, topLoopId) === null) return null;
+): FallenPick | null => {
+  const open = new Map(
+    offered.flatMap((id) => {
+      const press = parseFellPrompt(id);
+      return press ? [[press.spaceId, id] as const] : [];
+    }),
+  );
+  if (!play || open.size === 0) return null;
   const { board } = play.content;
   return {
     kingdoms: board.kingdoms.map((kingdom) => ({
       id: kingdom.id,
       label: kingdom.label,
-      buildings: SKULL_BUILDINGS.map(({ kind, name }) => {
-        const space = board.spaces.find((s) => s.kingdom === kingdom.id && s.building === kind);
-        const promptId = space
-          ? offered.find((id) => parseSkullRecordPrompt(id)?.target === space.id)
-          : undefined;
-        return { name, promptId: promptId ?? null };
-      }),
+      buildings: board.spaces
+        .filter((space) => space.kingdom === kingdom.id && space.building)
+        .map((space) => ({
+          name: space.building ? buildingTitle(space.building) : space.name,
+          promptId: open.get(space.id) ?? null,
+        })),
     })),
   };
 };
@@ -201,9 +196,7 @@ export const buildChapterBeat = (
   const rows = store.table
     ? ([
         ...(store.table.seal ? [{ id: "seal", label: store.table.seal.name }] : []),
-        ...(store.table.skulls > 0
-          ? [{ id: "skulls", label: CHAPTER_COPY_LINES.tableSkulls(store.table.skulls) }]
-          : []),
+        ...(store.table.skulls ? [{ id: "skulls", label: CHAPTER_COPY_LINES.tableSkulls }] : []),
         {
           id: "tokens",
           label: CHAPTER_COPY_LINES.tableTokens(store.table.quests.map(questName)),

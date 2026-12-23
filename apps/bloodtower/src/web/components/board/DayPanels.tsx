@@ -213,23 +213,8 @@ export function DayPanel({ table }: { table: Table }) {
     const skull = table.skull;
     return (
       <DialogFrame size="compact" className="bt-ink-in" id="skull" data-day-panel={phase}>
-        <p data-skull-kingdom={skull?.kingdomLabel ?? "unavailable"}>
-          {skull?.kingdomLabel
-            ? `A skull falls in ${skull.kingdomLabel}. Choose a building.`
-            : "A skull falls. Choose a building."}
-        </p>
-        <ul data-skull-buildings="">
-          {(skull?.buildings ?? []).map((building) => (
-            <li
-              key={building.spaceId}
-              data-building={building.spaceId}
-              data-fallen={building.fallen ? "true" : "false"}
-              data-skulls={building.skulls}
-            >
-              {building.name}: {building.fallen ? "fallen" : `${building.skulls} of 4 skulls`}
-            </li>
-          ))}
-        </ul>
+        <h2 data-skull-heading="">Night falls</h2>
+        {skull?.note ? <p data-skull-note="">{skull.note}</p> : null}
         {(skull?.fell ?? []).map((name) => (
           <p key={name} data-fell={name}>
             {name} falls.

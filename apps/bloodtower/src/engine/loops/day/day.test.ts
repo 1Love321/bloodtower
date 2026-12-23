@@ -306,8 +306,6 @@ const choose = (h: Harness, kind: string, id?: string): Offer => {
   const found = h.offers.find((offer) => {
     if (kind === "split" && id) return offer.promptId.endsWith(`--${id}`);
     if (kind === "record" && id) return offer.promptId.endsWith(`--${id}`);
-    if (kind === "record")
-      return offer.actionId === "record" && !offer.promptId.endsWith("--inside");
     if (kind === "drop") return offer.promptId.startsWith("skull-drop");
     return offer.actionId === kind;
   });
@@ -323,16 +321,18 @@ const runDay = (
   h: Harness,
   opts?: {
     questWins?: number;
-    place?: (index: number) => string | undefined;
+    /** The building the table reports fallen once the night's skulls are out of the Tower. */
+    fell?: string;
     onMoves?: () => void;
-    beforeRecord?: () => void;
+    /** Called while the table puts the skulls on the Board, before the report and Done. */
+    onPut?: () => void;
     /** Called as each group's turn starts, with the group and its moves (CU/04 EV-08). */
     onTurn?: (groupId: string, moves: number) => void;
   },
 ): DayResult => {
   let status = beginDay(h);
   let wins = opts?.questWins ?? 0;
-  let placed = 0;
+  let told = false;
   for (let guard = 0; guard < 48 && status !== "done"; guard++) {
     if (status === "child") {
       const groupId = h.child;
@@ -380,10 +380,12 @@ const runDay = (
       status = pressOffer(h, simulated);
       continue;
     }
-    if (h.offers.some((offer) => offer.actionId === "record")) {
-      opts?.beforeRecord?.();
-      status = pressOffer(h, choose(h, "record", opts?.place?.(placed)));
-      placed += 1;
+    const put = h.offers.find((offer) => offer.promptId.startsWith("skull-put-day-"));
+    if (put) {
+      opts?.onPut?.();
+      const report = !told && opts?.fell !== undefined;
+      told = true;
+      status = pressOffer(h, report ? choose(h, "record", opts?.fell) : put);
       continue;
     }
     throw new Error(`Unhandled offers: ${h.offers.map((offer) => offer.promptId).join(", ")}`);
@@ -539,12 +541,7 @@ describe("C3 04 day clock", () => {
     const h = boot("ev-05", ["a", "b"], false);
     try {
       configureDayClock(h.play, { supply: 1 });
-      const result = runDay(h, {
-        beforeRecord: () => {
-          expect(ensureClock(h.play).supply).toBe(1);
-          expect(ensureClock(h.play).outcome).toBeNull();
-        },
-      });
+      const result = runDay(h);
       expect(ensureClock(h.play).supply).toBe(0);
       expect(result.lost).toEqual({ reason: "skulls" });
       const nodes = dayTrace(h.play).nodes;
@@ -786,15 +783,13 @@ describe("C3 04 day clock", () => {
         if (tuning) configureDayClock(h.play, { tuning, supply: 24 });
         const buildings = h.play.content.board.spaces.filter((space) => space.building).slice(0, 4);
         expect(buildings).toHaveLength(4);
-        for (const space of buildings) setBuildingSkulls(h.play, space.id, 3);
         let last: DayResult = { dayNumber: 0, lost: null };
         // D6: a pair's fourth counted night drops nothing, so the fourth skull lands on day 5.
         for (let day = 0; day < 5; day++) {
           const index = day < 3 ? day : day - 1;
-          const spaceId = buildings[index]?.id;
           last = runDay(h, {
-            place: () => spaceId,
-            beforeRecord: () => {
+            fell: buildings[index]?.id,
+            onPut: () => {
               if (day === 4) expect(ensureClock(h.play).outcome).toBeNull();
             },
           });
@@ -1442,7 +1437,7 @@ describe("CU/04 queued split and rejoin (PT-18, PT-06)", () => {
           picked.push(...result.effects.filter((effect) => effect.kind === "tower-command"));
           expect(h.play.regroupQueue).toHaveLength(1);
         }
-        runDay(h, { place: () => undefined });
+        runDay(h);
         if (queue) {
           expect(h.play.groups).toHaveLength(2);
           queueRegroupPick(h.play, "join", "hero-b", "pad");

@@ -1,6 +1,6 @@
 import type { PieceCheckView } from "../../../protocols/v2/views.ts";
 import { tryChapters } from "../chapter/chapters.ts";
-import { savedBuildingSkulls, trappedSkullCount } from "../day/skull.ts";
+import { savedBuildingSkulls, skullCountsKnown, trappedSkullCount } from "../day/skull.ts";
 import { openQuestTokens } from "../quest/store.ts";
 import { reofferLoopPrompts } from "./reoffer.ts";
 import type { ShellState } from "./state.ts";
@@ -98,6 +98,7 @@ const STEP_NUMBER: Record<PieceCheckStepId, PieceCheckStepNumber> = {
 export const PIECE_CHECK_COPY = {
   "hero-minis": "Set each hero on their saved space.",
   skulls: "Put the skulls back on each building.",
+  skullsUnknown: "Put the skulls back where they stood. The app does not know the counts.",
   foes: "Set the foes back where they stood.",
   "broken-seals": "Mark the broken seals.",
   "quest-tokens": "Put the quest tokens back on their spaces.",
@@ -408,7 +409,9 @@ export const buildPieceCheckView = (
         ? null
         : stepId === "trapped-skulls"
           ? PIECE_CHECK_COPY.trappedSkulls(check.trappedSkulls)
-          : PIECE_CHECK_COPY[stepId],
+          : stepId === "skulls" && !skullCountsKnown(play)
+            ? PIECE_CHECK_COPY.skullsUnknown
+            : PIECE_CHECK_COPY[stepId],
     skippedCount: check.skipped.length,
   };
 
@@ -428,7 +431,11 @@ export const buildPieceCheckView = (
   }
 
   if (stepId === "skulls") {
-    return { ...base, buildings: savedBuildingSkulls(play) };
+    return {
+      ...base,
+      buildings: savedBuildingSkulls(play),
+      ...(skullCountsKnown(play) ? {} : { skullCounts: "unavailable" as const }),
+    };
   }
 
   if (stepId === "foes") {

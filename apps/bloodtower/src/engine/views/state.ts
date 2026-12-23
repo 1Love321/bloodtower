@@ -11,7 +11,7 @@ import type {
 } from "../../protocols/v2/views.ts";
 import type { CompassSlot } from "../loops/chapter/board.ts";
 import type { HeroCardData } from "../loops/session/pack.ts";
-import type { ChapterBeatView, FreedSkullPick } from "./chapter.ts";
+import type { ChapterBeatView, FallenPick } from "./chapter.ts";
 import type { OutcomeView } from "./outcome.ts";
 
 export type PrivateLine = {
@@ -101,8 +101,9 @@ export type GroupsCardView = {
 };
 
 export type DaySkullView = {
-  kingdomLabel: string | null;
-  buildings: { spaceId: string; name: string; skulls: number; fallen: boolean }[];
+  /** What the table does now, with the Tower; null without it, where `lines` say it. */
+  note: string | null;
+  /** Buildings that fell tonight. */
   fell: string[];
   /** One "A skull falls on <building>." per skull of the night, in drop order (PT-07). */
   lines?: string[];
@@ -243,7 +244,8 @@ export type BuildingPanelView = {
   result: BuildingResultView | null;
   holdMs: number;
   /** Skulls on this building now, for the board (EV-04). */
-  skulls: number;
+  /** Null: the app does not know the count. */
+  skulls: number | null;
   /** Moves the group has left (EV-08). Null when not known. */
   movesLeft: number | null;
   /** The quest scene, only while the group is inside a quest (C3/14). */
@@ -309,8 +311,8 @@ export type TableBand = {
   chapterBeat?: ChapterBeatView | null;
   /** The board's line while a broken seal's freed skulls wait to be placed (C4/13). */
   skullsNote?: string | null;
-  /** The iPad's freed-skull pick, kingdom then building (C4/13 EV-03, EV-12). */
-  freedSkull?: FreedSkullPick | null;
+  /** The iPad's "A building fell" list, kingdom then building, while it can be told (DEC-1003). */
+  fallenPick?: FallenPick | null;
   /** The outcome scene and one-line summary at the end of a game, only while it shows (C3/16). */
   outcome?: OutcomeView | null;
   /** Count of piece-check steps skipped and still unconfirmed (MEC-018, C2-11). */

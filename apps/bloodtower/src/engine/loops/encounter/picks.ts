@@ -18,7 +18,14 @@ import {
 import { groupVirtueIds } from "../../rules/virtues/index.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import { groupById, nextPlayRng } from "../chapter/playState.ts";
-import { ensureClock, heroSheet, isFallen, returnSkull, setHeroSheet } from "../day/clock.ts";
+import {
+  ensureClock,
+  heroSheet,
+  isFallen,
+  menuSkulls,
+  returnSkull,
+  setHeroSheet,
+} from "../day/clock.ts";
 import { buildingMenu } from "../day/rules.ts";
 import { eventState } from "../event/state.ts";
 import { openQuestAt } from "../quest/quest.ts";
@@ -411,7 +418,8 @@ export const openMenu = (
   }
   const store = ensurePicks(play);
   const clock = ensureClock(play);
-  const skulls = clock.skulls[here.space.id] ?? 0;
+  // Entering asks for the count, so a menu has one; with none there is nothing it can Cleanse.
+  const skulls = menuSkulls(play, here.space.id) ?? 0;
   const labels = buildingMenu(
     ABOVE_CLEANSE[here.space.building] ?? [],
     skulls,
@@ -515,9 +523,9 @@ export const applyPick = (
     return { ok: false, reason: "no-target" };
   }
   if (kind === "cleanse" && cleansedHere(play, groupId)) return { ok: false, reason: "cleansed" };
-  if (kind === "cleanse" && (ensureClock(play).skulls[spaceId] ?? 0) < 1)
-    return { ok: false, reason: "no-target" };
-  if (kind === "cleanse" && cleanseBlocked(play, groupId, ensureClock(play).skulls[spaceId] ?? 0))
+  const skulls = menuSkulls(play, spaceId) ?? 0;
+  if (kind === "cleanse" && skulls < 1) return { ok: false, reason: "no-target" };
+  if (kind === "cleanse" && cleanseBlocked(play, groupId, skulls))
     return { ok: false, reason: "feverish" };
   const price = pickPrice(play, groupId, kind, heroId);
   // The pool pays (DEC-911): affordable means every seated hero's gold together.

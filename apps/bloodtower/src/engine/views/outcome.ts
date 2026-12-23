@@ -33,8 +33,11 @@ export const OUTCOME_COPY = {
   /** C5/09 Copy `board.decided`. */
   decided: "The choice is made.",
   tickAuto: "Moves on by itself.",
-  summary: (days: number, questsDone: number, skullsOnBoard: number) =>
-    `${days} days. ${questsDone} quests done. ${skullsOnBoard} skulls on the board.`,
+  /** The skulls are left out when the app does not know how many stand on the Board (DEC-1003). */
+  summary: (days: number, questsDone: number, skullsOnBoard: number | null) =>
+    `${days} days. ${questsDone} quests done.${
+      skullsOnBoard === null ? "" : ` ${skullsOnBoard} skulls on the board.`
+    }`,
 } as const;
 
 /** The two finale closing lines (DEC-663, DEC-664), matched to pack.yaml's `endings.win`. */
@@ -66,7 +69,8 @@ export const isFinaleClosing = (closing: OutcomeClosing | null): boolean =>
 export type OutcomeSummaryCounts = {
   days: number;
   questsDone: number;
-  skullsOnBoard: number;
+  /** Null: not known, because the table placed them and reported nothing (DEC-1003). */
+  skullsOnBoard: number | null;
 };
 
 export type OutcomeSnapshot = {

@@ -4,7 +4,7 @@ import { spaceName } from "../chapter/board.ts";
 import { tryChapters } from "../chapter/chapters.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import { detourRows } from "../chapter/route.ts";
-import { captureClock } from "../day/clock.ts";
+import { captureClock, knownSkulls } from "../day/clock.ts";
 import { openQuestTokens } from "../quest/store.ts";
 import type { TowerLocal } from "../tower/loop.ts";
 import type { ShellState } from "./state.ts";
@@ -86,7 +86,7 @@ export const checkTheBoard = (
     buildings: board.spaces
       .filter((space) => Boolean(space.building))
       .map((space) => {
-        const count = clock ? (clock.skulls[space.id] ?? 0) : UNAVAILABLE;
+        const count = (clock && knownSkulls(clock, space.id)) ?? UNAVAILABLE;
         return {
           id: space.id,
           name: space.name,
@@ -95,6 +95,7 @@ export const checkTheBoard = (
         };
       }),
     reserve: clock ? clock.supply : UNAVAILABLE,
-    inside: clock ? clock.held : UNAVAILABLE,
+    // Nobody reports a skull that stays inside (DEC-1003), so after a drop the count is not known.
+    inside: clock && !clock.landingsUnknown ? clock.held : UNAVAILABLE,
   };
 };
