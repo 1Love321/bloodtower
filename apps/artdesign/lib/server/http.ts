@@ -90,9 +90,11 @@ export async function saved(config: Config, packId: string): Promise<WriteResult
 }
 
 /** Bound actual bytes, including multipart requests with no declared size. */
-export async function imageForm(request: Request) {
-  const limit = 17 * 1024 * 1024;
-  const invalid = () => new GfError("GF_DROP_INVALID", "Choose a valid image up to 16 MiB.");
+/** A form with one take: a picture up to 16 MiB or a recording up to 50 MiB. */
+export async function takeForm(request: Request) {
+  const limit = 51 * 1024 * 1024;
+  const invalid = () =>
+    new GfError("GF_DROP_INVALID", "Choose a picture up to 16 MiB or a recording up to 50 MiB.");
   if (!request.body || Number(request.headers.get("content-length")) > limit) throw invalid();
   let size = 0;
   const stream = request.body.pipeThrough(

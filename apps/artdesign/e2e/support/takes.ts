@@ -17,6 +17,31 @@ export const picture = (background: string, width = 1600, height = 900): Promise
     .png()
     .toBuffer();
 
+/** A 440 Hz tone as a WAV: `level` is its height, 0 to 1. */
+export function tone(seconds: number, level: number): Buffer {
+  const rate = 8000;
+  const samples = Math.round(seconds * rate);
+  const bytes = Buffer.alloc(44 + samples * 2);
+  bytes.write("RIFF", 0);
+  bytes.writeUInt32LE(36 + samples * 2, 4);
+  bytes.write("WAVEfmt ", 8);
+  bytes.writeUInt32LE(16, 16);
+  bytes.writeUInt16LE(1, 20);
+  bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt32LE(rate, 24);
+  bytes.writeUInt32LE(rate * 2, 28);
+  bytes.writeUInt16LE(2, 32);
+  bytes.writeUInt16LE(16, 34);
+  bytes.write("data", 36);
+  bytes.writeUInt32LE(samples * 2, 40);
+  for (let i = 0; i < samples; i++)
+    bytes.writeInt16LE(
+      Math.round(Math.sin((i * 440 * 2 * Math.PI) / rate) * level * 32767),
+      44 + i * 2,
+    );
+  return bytes;
+}
+
 /** One black dot: the smallest picture that opens. */
 export const DOT = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",

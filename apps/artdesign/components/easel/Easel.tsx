@@ -17,7 +17,6 @@ import { NEED_WORDS, needOf } from "../../lib/names.ts";
 import type { Row } from "../../lib/rows.ts";
 import { packMediaUrl } from "../../lib/stage.ts";
 import { call } from "../api.ts";
-import { MediaPreview } from "../MediaPreview.tsx";
 import { type Opened, useFollow } from "../opened.ts";
 import type { StudioContext } from "../studio-context.ts";
 import { Compare } from "./compare/Compare.tsx";
@@ -28,8 +27,9 @@ import { useBrief } from "./develop/useBrief.ts";
 import { Explore } from "./explore/Explore.tsx";
 import { useBoard } from "./explore/useBoard.ts";
 import { useMarks } from "./marks.ts";
+import { Sound } from "./sound/Sound.tsx";
 import { TakePicture } from "./TakePicture.tsx";
-import { isPicture, type Take, useTakes } from "./takes.ts";
+import { isPicture, isSound, type Take, useTakes } from "./takes.ts";
 import { type EaselPart, type EaselView, VIEWS, type ViewName } from "./view.ts";
 import "./easel.css";
 
@@ -40,12 +40,7 @@ function Words({ title, words }: EaselView) {
 
 const Stage: EaselPart = (view) => (
   <div className="easel-stage">
-    {!isPicture(view.row) ? (
-      <div className="easel-sound">
-        <Words {...view} />
-        {view.row.media && <MediaPreview media={view.row.media} />}
-      </div>
-    ) : view.take ? (
+    {view.take ? (
       <TakePicture key={view.take.url} url={view.take.url} alt={view.take.name} />
     ) : (
       <Words {...view} />
@@ -111,10 +106,9 @@ export function Easel(props: {
   const editable = !row.readOnly && row.editPath !== undefined && !row.suppressed;
   const revision = ctx.revisions?.[row.key];
   /** Reviewing the file in use: exactly the bytes an approval is for. */
-  const proof =
-    view === "Review" && take?.now && take.file && revision
-      ? `${packMediaUrl(ctx.packId, take.file)}&revision=${revision}`
-      : null;
+  const exact =
+    now?.file && revision ? `${packMediaUrl(ctx.packId, now.file)}&revision=${revision}` : null;
+  const proof = view === "Review" && take?.now ? exact : null;
 
   useEffect(() => root.current?.focus(), []);
   const keys = useRef<(event: KeyboardEvent) => void>(() => {});
@@ -226,7 +220,7 @@ export function Easel(props: {
           {working ?? "Approve as final"}
         </button>
       );
-    } else if (view !== "Create" && takes.length === 0 && !loading && isPicture(row)) {
+    } else if (view !== "Create" && takes.length === 0 && !loading) {
       action = (
         <button type="button" className="main" onClick={() => setChosen("Create")}>
           Add a take
@@ -261,13 +255,14 @@ export function Easel(props: {
     go: setChosen,
     reload,
   };
-  const Part = (isPicture(row) ? PICTURE : SOUND)[view] ?? Stage;
+  const sound = isSound(row);
+  const Part = (sound ? SOUND : PICTURE)[view];
 
   /** A picture dragged over any view goes to Create: a drop elsewhere would leave the app. */
   const drag = (event: DragEvent) => {
     if (!event.dataTransfer.types.includes("Files")) return;
     event.preventDefault();
-    if (isPicture(row) && view !== "Create") setChosen("Create");
+    if (view !== "Create") setChosen("Create");
   };
 
   return (
@@ -311,20 +306,17 @@ export function Easel(props: {
         </div>
       </header>
 
-      {proof ? (
+      {Part ? (
+        <Part {...shared} />
+      ) : sound ? (
+        // One player for these three views, so a sound goes on while the author moves between them.
+        <Sound view={shared} name={view} exact={exact} onOpened={setSeen} />
+      ) : proof ? (
         <div className="easel-stage">
-          {row.media?.type === "audio" ? (
-            <div className="easel-sound">
-              <Words {...shared} />
-              {/* biome-ignore lint/a11y/useMediaCaption: its words are written above it */}
-              <audio controls src={proof} onCanPlay={() => setSeen(proof)} />
-            </div>
-          ) : (
-            <TakePicture key={proof} url={proof} alt={title} onReady={() => setSeen(proof)} />
-          )}
+          <TakePicture key={proof} url={proof} alt={title} onReady={() => setSeen(proof)} />
         </div>
       ) : (
-        <Part {...shared} />
+        <Stage {...shared} />
       )}
 
       {view === "Review" && asking && (
@@ -334,7 +326,7 @@ export function Easel(props: {
       )}
 
       <footer className="easel-tray">
-        {isPicture(row) && takes.length > 0 && (
+        {takes.length > 0 && (
           <ul aria-label="Takes">
             {takes.map((item) => (
               <li key={item.id}>
@@ -352,6 +344,8 @@ export function Easel(props: {
                 >
                   {item.missing ? (
                     <span className="easel-gone">Missing</span>
+                  ) : sound ? (
+                    <span className="easel-heard">{item.name}</span>
                   ) : (
                     // biome-ignore lint/performance/noImgElement: a local take at tray size
                     <img src={item.small} alt="" loading="lazy" />
@@ -365,7 +359,7 @@ export function Easel(props: {
         <p role="status">
           {loading
             ? "Looking for takes…"
-            : take && isPicture(row)
+            : take
               ? take.now && take.name !== "In use"
                 ? `${take.name} · In use`
                 : take.name

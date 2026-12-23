@@ -105,7 +105,7 @@ function Pinned({ view, pin, onOpen }: { view: EaselView; pin: Pin; onOpen: () =
             )}
           </span>
         )}
-        {pin.ref.from === "open" && pin.shows === "picture" && isPicture(row) && (
+        {pin.ref.from === "open" && pin.shows === (isPicture(row) ? "picture" : "sound") && (
           <button type="button" disabled={state !== ""} onClick={() => void take()}>
             {state === "adding"
               ? "Adding…"

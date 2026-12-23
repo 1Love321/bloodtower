@@ -52,6 +52,7 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/workbench") return Response.json([]);
       if (url !== "/api/entry" && url !== "/api/authoring") {
         return Response.json({ available: false, url: "x", reason: "off" });
       }

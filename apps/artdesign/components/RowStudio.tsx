@@ -41,8 +41,8 @@ function moodsFor(rows: readonly Row[], row: Row): string[] {
   ];
 }
 
-/** Pictures on the easel get their takes there, in Create (#1251). */
-const ON_EASEL = new Set(["image", "portrait"]);
+/** What stands on the easel gets its takes there, in Create (#1251, #1252). */
+const ON_EASEL = new Set(["image", "portrait", "voice", "sfx", "ambient", "music"]);
 
 type Glow = { file: string; pack: string; exists: boolean; status?: "draft" | "final" };
 

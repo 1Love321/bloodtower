@@ -6,17 +6,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Candidate } from "../../../lib/server/candidates.ts";
 import { asNotice, call } from "../../api.ts";
 import { RenderTake } from "../../RenderTake.tsx";
+import { canDecode, decodeBytes, Unopened } from "../sound/decode.ts";
+import { isPicture } from "../takes.ts";
 import type { EaselPart, EaselView } from "../view.ts";
 import { Paint } from "./Paint.tsx";
 import "./create.css";
 
-export const TYPES = "image/png,image/jpeg,image/webp";
+const PICTURES = "image/png,image/jpeg,image/webp";
+const RECORDINGS = "audio/wav,audio/mpeg,audio/ogg,audio/mp4,.wav,.mp3,.ogg,.m4a";
 
 const filesOf = (data: DataTransfer | null): File[] => [...(data?.files ?? [])];
 
 /** Add files as takes, one after the other, and stand the last one on the easel. */
 function useAdd(view: EaselView) {
   const { ctx, row, reload, pick } = view;
+  const sound = !isPicture(row);
   const [adding, setAdding] = useState(false);
   const [said, setSaid] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
@@ -25,6 +29,8 @@ function useAdd(view: EaselView) {
     // A second drop while one is being added would race it for the easel.
     if (busy.current || files.length === 0) return;
     busy.current = true;
+    // Stay here: the view would otherwise follow what the piece needs next, and hide what went wrong.
+    view.go("Create");
     setAdding(true);
     setSaid("");
     const failed: string[] = [];
@@ -37,10 +43,15 @@ function useAdd(view: EaselView) {
       form.set("row", row.key);
       form.set("file", file);
       try {
+        // The page is what plays a recording, so it is opened here before it is kept.
+        if (sound && canDecode()) await decodeBytes(await file.arrayBuffer());
         last = (await call<Candidate>("/api/workbench", "POST", form)).id;
         count += 1;
       } catch (failure) {
-        const notice = asNotice(failure);
+        const notice =
+          failure instanceof Unopened
+            ? { code: failure.code, message: "This does not open as a recording." }
+            : asNotice(failure);
         console.error(`[${notice.code}] add a take: ${notice.message}`);
         failed.push(`${file.name}: ${notice.message} (${notice.code})`);
       }
@@ -60,6 +71,8 @@ function useAdd(view: EaselView) {
 /** Every way to add a take, beside the one on the easel. */
 export function CreateSide({ view }: { view: EaselView }) {
   const { ctx, row, brief } = view;
+  const picture = isPicture(row);
+  const what = picture ? "picture" : "recording";
   const { adding, said, errors, add, refuse } = useAdd(view);
   const [over, setOver] = useState(false);
   const asset = (row.value ?? {}) as { file?: string; status?: string };
@@ -71,7 +84,7 @@ export function CreateSide({ view }: { view: EaselView }) {
     const files = filesOf(event.clipboardData);
     event.preventDefault();
     if (files.length > 0) void add(files);
-    else refuse("There is no picture to paste. Copy the picture itself, not its link.");
+    else refuse(`There is no ${what} to paste. Copy the ${what} itself, not its link.`);
   };
   const onDrop = useRef<(event: DragEvent) => void>(() => {});
   onDrop.current = (event) => {
@@ -79,7 +92,7 @@ export function CreateSide({ view }: { view: EaselView }) {
     setOver(false);
     const files = filesOf(event.dataTransfer);
     if (files.length > 0) void add(files);
-    else refuse("That was a link, not a file. Copy the picture and paste it, or save it first.");
+    else refuse(`That was a link, not a file. Copy the ${what} and paste it, or save it first.`);
   };
   // The whole window takes the drop: nobody has to aim, and a miss never leaves the app.
   useEffect(() => {
@@ -126,16 +139,16 @@ export function CreateSide({ view }: { view: EaselView }) {
           <input
             type="file"
             multiple
-            accept={TYPES}
+            accept={picture ? PICTURES : RECORDINGS}
             disabled={adding}
-            aria-label="Choose a picture"
+            aria-label={`Choose a ${what}`}
             onChange={(event) => {
               const files = [...(event.target.files ?? [])];
               event.target.value = "";
               void add(files);
             }}
           />
-          <span>{adding ? "Adding…" : "Drop a picture here"}</span>
+          <span>{adding ? "Adding…" : `Drop a ${what} here`}</span>
           <span>or paste, or choose a file</span>
         </label>
         <p role="status">{said}</p>
@@ -147,7 +160,7 @@ export function CreateSide({ view }: { view: EaselView }) {
       </section>
       {editable ? (
         <>
-          <Paint view={view} onPainted={painted} />
+          {picture && <Paint view={view} onPainted={painted} />}
           {!row.id.startsWith("glow.") && (
             <details className="create-render">
               <summary>Make a draft with asset-studio</summary>
@@ -162,7 +175,7 @@ export function CreateSide({ view }: { view: EaselView }) {
                   ctx={ctx}
                   id={row.id}
                   name={view.title}
-                  picture
+                  picture={picture}
                   isFinal={asset.file !== undefined && asset.status !== "draft"}
                   confirm={(message) => window.confirm(message)}
                   onDone={() => view.go("Review")}
@@ -173,8 +186,8 @@ export function CreateSide({ view }: { view: EaselView }) {
         </>
       ) : (
         <p className="easel-note">
-          This piece belongs to another pack, so it cannot be painted here. Takes you add stay on
-          this computer.
+          This piece belongs to another pack, so it cannot be made here. Takes you add stay on this
+          computer.
         </p>
       )}
     </aside>

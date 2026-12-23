@@ -1,6 +1,8 @@
 // The reference library is for looking only (Bob, #1237): nothing from it becomes a take, goes into a
 // pack or reaches a provider. Every library picture this app shows is remembered by how it looks, so
-// one that comes back by drag, by copy and paste or at another size is still refused.
+// one that comes back by drag, by copy and paste or at another size is still refused. A sound is
+// remembered by its exact bytes.
+import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getSharp } from "next/experimental/image-optimizer-transform.js";
@@ -36,11 +38,13 @@ async function look(bytes: Uint8Array): Promise<Buffer | null> {
   }
 }
 
+const heard = (bytes: Uint8Array) => `sound-${createHash("sha256").update(bytes).digest("hex")}`;
+
 export async function rememberLookOnly(root: string, from: string, bytes: Uint8Array) {
   const seen = await look(bytes);
-  if (!seen) return;
   await mkdir(dirOf(root), { recursive: true, mode: 0o700 });
-  await writeFile(join(dirOf(root), digest(from)), seen, { mode: 0o600 });
+  const name = seen ? digest(from) : heard(bytes);
+  await writeFile(join(dirOf(root), name), seen ?? "", { mode: 0o600 });
 }
 
 function alike(a: Buffer, b: Buffer): boolean {
@@ -50,7 +54,13 @@ function alike(a: Buffer, b: Buffer): boolean {
   return total / (a.length - 4) < CLOSE;
 }
 
-/** Throws when these bytes show a picture from the reference library. */
+const refused = () =>
+  new GfError(
+    "GF_LOOK_ONLY",
+    "This is from your reference library, which is for looking only. It was not added.",
+  );
+
+/** Throws when these bytes are a sound, or show a picture, from the reference library. */
 export async function refuseLookOnly(root: string, bytes: Uint8Array): Promise<void> {
   let names: string[];
   try {
@@ -60,12 +70,12 @@ export async function refuseLookOnly(root: string, bytes: Uint8Array): Promise<v
     throw error;
   }
   const mine = await look(bytes);
-  if (!mine) return;
+  if (!mine) {
+    if (names.includes(heard(bytes))) throw refused();
+    return;
+  }
   for (const name of names) {
-    if (alike(mine, await readFile(join(dirOf(root), name))))
-      throw new GfError(
-        "GF_LOOK_ONLY",
-        "This picture is from your reference library, which is for looking only. It was not added.",
-      );
+    if (name.startsWith("sound-")) continue;
+    if (alike(mine, await readFile(join(dirOf(root), name)))) throw refused();
   }
 }

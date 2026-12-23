@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { idle, openRow, openTab, stage } from "./support/app.ts";
 import { readPack } from "./support/packs.ts";
+import { openPiece, view } from "./support/takes.ts";
 import { BASE_ID, STORY_ID, workspace } from "./support/workspace.ts";
 
 const ws = workspace();
@@ -60,16 +61,15 @@ test("the character editor renders portrait and mouth set takes as drafts", asyn
 
 test("a voice render writes line.json and the audio editor lip-syncs it", async ({ page }) => {
   acceptRenders(page);
-  await openRow(page, BASE_ID, `assets:${line}`, line);
-  const studio = page.getByRole("region", { name: "Row studio" });
-  await studio.getByLabel("Render over a final asset").check();
-  await studio.getByRole("button", { name: "Render new take" }).click();
+  await openPiece(page, `assets:${line}`, BASE_ID);
+  await view(page, "Create");
+  await page.getByText("Make a draft with asset-studio").click();
+  await page.getByLabel("Render over a final asset").check();
+  await page.getByRole("button", { name: "Render new take" }).click();
   await expect.poll(() => asset(line)?.status).toBe("draft");
   const file = asset(line).file as string;
   expect(existsSync(join(ws.baseDir, file.replace(/\.wav$/, ".line.json")))).toBe(true);
-  await idle(page);
-
-  await page.reload();
+  await openRow(page, BASE_ID, `assets:${line}`, line);
   const avatar = stage(page).getByRole("region", { name: "Talking avatar" });
   await avatar.getByLabel("Speaker").selectOption("narrator");
   await expect(avatar).toContainText("Lip-sync timing: 1 cues.");

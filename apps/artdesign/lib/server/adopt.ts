@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { AUDIO_KINDS } from "../drop.ts";
 import { storedValueFor } from "../edit-target.ts";
 import { errorText, GfError } from "../errors.ts";
 import { assetOf, editableRow } from "./authoring.ts";
@@ -21,28 +22,37 @@ export async function adopt(
   const ws = await openWorkspace(config, target.pack);
   const row = editableRow(ws, target.row);
   if (ws.mode !== "story" || row.suppressed || !row.editPath)
-    throw new GfError("GF_NOT_EDITABLE", "Select an editable story image.");
+    throw new GfError("GF_NOT_EDITABLE", "Select an editable piece of the story.");
   const asset = assetOf(row, "atomic");
   if (
-    !["image", "portrait"].includes(String(asset.kind)) ||
+    !["image", "portrait", ...AUDIO_KINDS].includes(String(asset.kind)) ||
     !isDeepStrictEqual(row.value, expected)
   )
     throw new GfError(
       "GF_NOT_EDITABLE",
-      "This image has changed. Reload the story and choose again.",
+      "This piece has changed. Reload the story and choose again.",
     );
   if ((asset.status === "final" || (asset.file && asset.status !== "draft")) && !final)
-    throw new GfError("GF_NOT_EDITABLE", "Confirm replacing the final image with a draft.");
+    throw new GfError("GF_NOT_EDITABLE", "Confirm replacing the final file with a draft.");
   const { info, bytes, image, format } = await readCandidate(root, target, id);
+  if (
+    (info.sound !== undefined) !==
+    (AUDIO_KINDS as readonly string[]).includes(String(asset.kind))
+  )
+    throw new GfError(
+      "GF_NOT_EDITABLE",
+      "A recording cannot stand in for a picture, nor a picture for one.",
+    );
   const name = `${id}.${format}`;
   if (typeof asset.file === "string" && basename(asset.file) === name)
-    throw new GfError("GF_NOT_EDITABLE", "This candidate is already the active image.");
-  await image
-    .raw()
-    .toBuffer()
-    .catch(() => {
-      throw invalidCandidate();
-    });
+    throw new GfError("GF_NOT_EDITABLE", "This candidate is already in use.");
+  if (image)
+    await image
+      .raw()
+      .toBuffer()
+      .catch(() => {
+        throw invalidCandidate();
+      });
   const raw = rawOf(ws);
   // Write a fresh take first. Only the atomic pack.json rename makes it active.
   await mkdir(join(ws.active.dir, "media"), { recursive: true });

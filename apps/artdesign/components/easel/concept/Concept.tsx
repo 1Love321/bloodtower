@@ -47,7 +47,9 @@ export function Concept({
       if (!found) return;
       if (found.pending) setTyped(found.pending.text);
       else if (!found.concept)
-        setTyped(view.words ? `${view.title}. ${view.words}` : `${view.title}. `);
+        setTyped(
+          view.words?.startsWith(view.title) ? view.words : `${view.title}. ${view.words ?? ""}`,
+        );
     });
   }, [ask]);
   const thinking = talk?.thinking === true;

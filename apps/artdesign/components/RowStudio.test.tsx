@@ -153,8 +153,8 @@ describe("RowStudio", () => {
   it("renders one asset only after the author confirms the paid render", async () => {
     const ctx = ctxWith(offline);
     const confirm = vi.fn(() => false);
-    const row = rowOf("assets:gate-sfx");
-    const value = { ...(row.value as object), file: "sfx/gate.ogg", status: "final" };
+    const row = rowOf("assets:sage-mouth");
+    const value = { ...(row.value as object), status: "final" };
     render(
       <RowStudio
         ctx={ctx}
@@ -180,7 +180,7 @@ describe("RowStudio", () => {
         body: {
           pack: "base",
           action: "renderAsset",
-          id: "gate-sfx",
+          id: "sage-mouth",
           mode: "studio",
           confirm: "paid",
           final: true,
@@ -189,30 +189,30 @@ describe("RowStudio", () => {
     ]);
   });
 
-  it("leaves pictures to the easel's Create, and offers AI art for a mouth set", () => {
-    studio(ctxWith(offline), "assets:sage-portrait");
-    expect(screen.getByRole("button", { name: "Redo" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Render new take" })).toBeNull();
-    cleanup();
+  it("leaves what stands on the easel to its Create, and offers AI art for a mouth set", () => {
+    for (const row of ["assets:sage-portrait", "assets:gate-sfx"]) {
+      studio(ctxWith(offline), row);
+      expect(screen.getByRole("button", { name: "Redo" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Render new take" })).toBeNull();
+      cleanup();
+    }
     studio(ctxWith(offline), "assets:sage-mouth");
     expect(screen.getByLabelText("Render mode")).toBeTruthy();
-    cleanup();
-    studio(ctxWith(offline), "assets:gate-sfx");
-    expect(screen.getByRole("button", { name: "Render new take" })).toBeTruthy();
-    expect(screen.queryByLabelText("Render mode")).toBeNull();
   });
 
   it("shows the renderer's own code when a take fails", async () => {
     fetchMock.mockImplementation(async () =>
-      Response.json({ failed: { id: "gate-sfx", code: "AS-CONFIG-1", message: "no work folder" } }),
+      Response.json({
+        failed: { id: "sage-mouth", code: "AS-CONFIG-1", message: "no work folder" },
+      }),
     );
     const ctx = ctxWith(offline);
-    studio(ctx, "assets:gate-sfx");
+    studio(ctx, "assets:sage-mouth");
     fireEvent.click(screen.getByRole("button", { name: "Render new take" }));
     expect(await screen.findByText("AS-CONFIG-1")).toBeTruthy();
     expect(ctx.notify).toHaveBeenCalledWith({
       code: "AS-CONFIG-1",
-      message: "gate-sfx: no work folder",
+      message: "sage-mouth: no work folder",
     });
     expect(ctx.afterWrite).not.toHaveBeenCalled();
   });

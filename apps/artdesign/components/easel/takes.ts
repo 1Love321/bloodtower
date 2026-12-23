@@ -1,6 +1,6 @@
 "use client";
 
-// The takes of one piece (issue #1245): the file in use, the ones it replaced, and the pictures added
+// The takes of one piece (issue #1245): the file in use, the ones it replaced, and the files added
 // on this computer. One list, so every view of the easel talks about the same takes by the same names.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Row } from "../../lib/rows.ts";
@@ -81,13 +81,17 @@ export const isPicture = (row: Row): boolean =>
   row.kind === "atomic" &&
   (row.detail === "image" || row.detail === "portrait");
 
+const SOUNDS = new Set(["voice", "sfx", "ambient", "music"]);
+export const isSound = (row: Row): boolean =>
+  row.section === "assets" && row.kind === "atomic" && SOUNDS.has(row.detail ?? "");
+
 export function useTakes(packId: string, row: Row) {
   const [listed, setListed] = useState<{ key: string; items: Listed } | null>(null);
   const [error, setError] = useState("");
   const key = `${packId}/${row.key}`;
-  const picture = isPicture(row) && !row.suppressed;
+  const standing = (isPicture(row) || isSound(row)) && !row.suppressed;
   const reload = useCallback(async () => {
-    if (!picture) return;
+    if (!standing) return;
     try {
       const items = await call<Listed>("/api/workbench", "POST", {
         action: "list",
@@ -101,7 +105,7 @@ export function useTakes(packId: string, row: Row) {
       console.error(`[${notice.code}] takes of ${row.key}: ${notice.message}`);
       setError(`${notice.code} · ${notice.message}`);
     }
-  }, [key, packId, picture, row.key]);
+  }, [key, packId, standing, row.key]);
   useEffect(() => {
     void reload();
   }, [reload]);
@@ -110,7 +114,7 @@ export function useTakes(packId: string, row: Row) {
   return {
     takes,
     /** The added pictures are still being read. */
-    loading: picture && items === null && error === "",
+    loading: standing && items === null && error === "",
     error,
     /** Added pictures whose records cannot be read. */
     unreadable: (items ?? []).filter((item) => "unreadable" in item).length,

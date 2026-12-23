@@ -8,7 +8,7 @@ import { getSharp } from "next/experimental/image-optimizer-transform.js";
 import { errorText, GfError } from "../errors.ts";
 import { findPieces, type Piece as Named, wallOf } from "../names.ts";
 import { isObject } from "../objects.ts";
-import { addCandidate, type Candidate } from "./candidates.ts";
+import { addCandidate, addRecording, type Candidate } from "./candidates.ts";
 import type { Config } from "./config.ts";
 import * as gamefoundry from "./gamefoundry/contract.ts";
 import type { Source } from "./gamefoundry/request.ts";
@@ -428,8 +428,10 @@ export async function takeFromBoard(root: string, piece: Piece, id: string): Pro
       "GF_LOOK_ONLY",
       "This is from your reference library, which is for looking only.",
     );
-  if (item.ref.from !== "open" || item.shows !== "picture" || !item.credit)
-    throw new GfError("GF_NOT_EDITABLE", "Only an open art picture can be added as a take.");
+  if (item.ref.from !== "open" || !item.credit || !["picture", "sound"].includes(item.shows))
+    throw new GfError("GF_NOT_EDITABLE", "Only open art can be added as a take.");
   const name = item.title.replace(/[\\/\0]/g, " ").trim() || "Open art";
-  return addCandidate(root, piece, name, null, bytes, null, undefined, item.credit);
+  return item.shows === "sound"
+    ? addRecording(root, piece, name, null, bytes, null, item.credit)
+    : addCandidate(root, piece, name, null, bytes, null, undefined, item.credit);
 }

@@ -98,7 +98,7 @@ test("a voice line is its words, and a beat goes straight to its details", async
     writeFileSync(pack, JSON.stringify(next));
     await page.goto(`/?pack=base&row=${encodeURIComponent(`assets:${line}`)}`);
     await expect(easel(page).locator(".easel-words")).toHaveText("The round is ours.");
-    await expect(easel(page).locator("audio")).toBeVisible();
+    await expect(easel(page).getByRole("button", { name: "Play", exact: true })).toBeEnabled();
   } finally {
     writeFileSync(pack, before);
   }
