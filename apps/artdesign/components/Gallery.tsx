@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import "./gallery.css";
 import type { Candidate } from "../lib/server/candidates.ts";
 import { ArrivalPreview } from "./ArrivalPreview.tsx";
+import { asNotice } from "./api.ts";
 
 function Artwork({ item, small = false }: { item: Candidate; small?: boolean }) {
   const [failed, setFailed] = useState(false);
@@ -32,16 +33,34 @@ function Artwork({ item, small = false }: { item: Candidate; small?: boolean }) 
 }
 
 export function Gallery({
+  adopt,
   items,
   initial,
   brief,
   close,
 }: {
+  adopt: ((item: Candidate) => Promise<void>) | undefined;
   items: Candidate[];
   initial: string;
   brief: string | null;
   close: () => void;
 }) {
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState<{ id: string; message: string } | null>(null);
+  async function save(item: Candidate) {
+    if (!adopt || saving) return;
+    setSaving(true);
+    setFailure(null);
+    try {
+      await adopt(item);
+    } catch (error) {
+      const notice = asNotice(error);
+      console.error(notice.code, notice.message);
+      setFailure({ id: item.id, message: `${notice.code} · ${notice.message}` });
+    } finally {
+      setSaving(false);
+    }
+  }
   const [preview, setPreview] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const [first, setFirst] = useState(initial);
@@ -82,16 +101,17 @@ export function Gallery({
       ref={dialog}
       onCancel={(e) => {
         e.preventDefault();
-        close();
+        if (!saving) close();
       }}
       onKeyDown={(e) => {
+        if (saving) return;
         if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
           e.preventDefault();
           step(e.key === "ArrowLeft" ? -1 : 1);
         }
       }}
     >
-      <header>
+      <header inert={saving}>
         <strong>{items[0]?.row.slice(7)}</strong>
         <button
           type="button"
@@ -125,6 +145,11 @@ export function Gallery({
             {preview ? "Close TV preview" : "Preview on TV"}
           </button>
         )}
+        {active && adopt && (
+          <button type="button" className="gallery-adopt" onClick={() => void save(active)}>
+            {saving ? "Saving…" : "Use as draft"}
+          </button>
+        )}
         <button type="button" onClick={close}>
           Done
         </button>
@@ -134,7 +159,7 @@ export function Gallery({
           <ArrivalPreview key={active.id} item={active} />
         </div>
       ) : (
-        <div className="gallery-stage" data-compare={!!second}>
+        <div inert={saving} className="gallery-stage" data-compare={!!second}>
           {visible.map((item, index) => (
             <figure key={item.id}>
               {second && (
@@ -162,7 +187,12 @@ export function Gallery({
           ))}
         </div>
       )}
-      <section className="gallery-strip" aria-label="Candidate thumbnails">
+      {failure && failure.id === current && (
+        <div className="gallery-error" role="alert">
+          {failure.message}
+        </div>
+      )}
+      <section inert={saving} className="gallery-strip" aria-label="Candidate thumbnails">
         {items.map((item, i) => (
           <button
             type="button"

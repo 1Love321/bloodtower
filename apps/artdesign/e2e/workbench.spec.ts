@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { openRow, openTab } from "./support/app.ts";
-import { BASE_ID, REPO_ROOT, workspace } from "./support/workspace.ts";
+import { BASE_ID, REPO_ROOT, STORY_ID, workspace } from "./support/workspace.ts";
 
 test("a conversation opens an unpinned image, imports beside the final and disconnects", async ({
   page,
@@ -190,5 +190,50 @@ test("reopening an older candidate distinguishes saved changes and retries faile
     );
   } finally {
     writeFileSync(file, before);
+  }
+});
+
+test("Use as draft can be cancelled before replacing a final story image", async ({
+  page,
+}, testInfo) => {
+  const pack = join(workspace().storyDir, "pack.json");
+  const before = readFileSync(pack);
+  const name = `well-${testInfo.repeatEachIndex}-${testInfo.retry}.png`;
+  try {
+    const bytes = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    );
+    await openRow(page, STORY_ID, "assets:bd.egans-end", "bd.egans-end");
+    await page.getByText("Image candidates", { exact: true }).click();
+    await page
+      .getByLabel("Import image", { exact: true })
+      .setInputFiles({ name, mimeType: "image/png", buffer: bytes });
+    const save = page.getByRole("button", { name: "Use as draft" });
+    let question = "";
+    page.once("dialog", async (d) => {
+      question = d.message();
+      await d.dismiss();
+    });
+    await save.click();
+    expect(question).toContain(`Replace the final image for bd.egans-end with ${name}`);
+    expect(readFileSync(pack)).toEqual(before);
+    page.once("dialog", (d) => d.accept());
+    await save.click();
+    await expect(page.getByText(`Saved ${name} as a draft.`)).toBeVisible();
+    const asset = JSON.parse(readFileSync(pack, "utf8")).assets["bd.egans-end"];
+    expect(asset.status).toBe("draft");
+    expect(readFileSync(join(workspace().storyDir, asset.file))).toEqual(bytes);
+    await page.reload();
+    await page.getByText("Image candidates", { exact: true }).click();
+    await expect(page.getByRole("button", { name: `${name} ·` })).toBeVisible();
+  } finally {
+    const file = JSON.parse(readFileSync(pack, "utf8")).assets["bd.egans-end"].file;
+    writeFileSync(pack, before);
+    if (
+      /^media\/take-[a-zA-Z0-9]+\/[a-f0-9-]+\.png$/.test(file) &&
+      file !== JSON.parse(before.toString()).assets["bd.egans-end"].file
+    )
+      rmSync(join(workspace().storyDir, dirname(file)), { recursive: true, force: true });
   }
 });

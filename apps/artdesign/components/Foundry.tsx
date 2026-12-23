@@ -822,6 +822,8 @@ export function Foundry(props: Props) {
                 row.kind === "atomic" &&
                 (row.detail === "image" || row.detail === "portrait") && (
                   <Workbench
+                    expected={props.mode === "story" && !row.readOnly ? row.value : undefined}
+                    afterWrite={afterWrite}
                     key={JSON.stringify([
                       props.packId,
                       row.key,
