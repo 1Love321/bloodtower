@@ -1,11 +1,15 @@
 {
   "links": {
-    ".claude/skills": "../.agents/skills"
+    ".claude/skills": "../.agents/skills",
+    ".cursor/skills": "../.agents/skills"
   },
   "schemaVersion": 1,
   "sha256": {
     ".agents/roles/reviewer.md": "bede2ef9b1c56049a6c85d3e942714c7eb8e1a28da8c6d2edb33738784b43c7a",
     ".agents/skills/build/SKILL.md": "18cfe03c4a52e9cccceb22cebca105a666ee3ba68570db6088feabea9e1e6072",
+    ".agents/skills/cleanup-worktrees/SKILL.md": "d6811eb33f125723404ba5e59f05f915f6d34e7779a4ddb7080b23ca557a75ed",
+    ".agents/skills/cleanup-worktrees/cleanup-worktrees.mjs": "c5ffd9c17529811dc140a68511de8b924d49c3194da155a5e8b64ebc9852637d",
+    ".agents/skills/cleanup-worktrees/cleanup-worktrees.test.mjs": "2d102b3430e3574af869e0cabea7c151b98dc1d7863dfb4c554167868c30ac06",
     ".agents/skills/doctor/SKILL.md": "936c4b97d675d7f8e30e0f4edec894f3f423791c1709f3d276d87d7c0b2ebe3b",
     ".agents/skills/plan-run/PLAN-FORMAT.md": "064c8dc902832ecc86cfa1b23d62b442e2a2a4367235718f6100ed31b9439663",
     ".agents/skills/plan-run/SKILL.md": "e21daa2ef07c2279dc78e97266f8cd466cb7620e01d584204c4afede01084d9a",
@@ -33,5 +37,5 @@
     "AGENTS.md": "06b2407d545e7e56919b7b297a81e646e68142add6670d897af0033223c2d5f5",
     "CLAUDE.md": "95244e0e6a594ac69e5f9a08f00c7b206605a5206b035962af111e3789e2bc30"
   },
-  "version": "0.5.0"
+  "version": "0.6.0"
 }
