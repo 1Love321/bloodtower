@@ -17,6 +17,7 @@ import { bloodtowerTowerFromMock } from "../../server/tower/testAdapter.ts";
 import { installSessionSocketHook, waitForBoardAnimationsSettled } from "./support/acceptance.ts";
 import { holdsFor } from "./support/device.ts";
 import { copyToE2eArtifacts } from "./support/e2e-artifacts.ts";
+import { watchHostErrors } from "./support/hostErrors.ts";
 import { e2ePacksDir, editedPacks, unvoiceStoryLines } from "./support/packs.ts";
 
 /**
@@ -78,17 +79,20 @@ const startDemoHost = async (packsDir: string, label: string) => {
   process.env[DEMO_LINE_ENV] = LINE_ID;
   let host: SessionHost;
   try {
-    host = await startSessionHost({
-      port: 0,
-      host: "127.0.0.1",
-      webRoot: WEB_ROOT,
-      packsDir,
-      databasePath: join(work, `${label}.sqlite`),
-      tower: bloodtowerTowerFromMock(tower),
-      towerWatchMs: 50,
-      sleep: async () => undefined,
-      graceMs: 100,
-    });
+    host = watchHostErrors(
+      await startSessionHost({
+        port: 0,
+        host: "127.0.0.1",
+        webRoot: WEB_ROOT,
+        packsDir,
+        databasePath: join(work, `${label}.sqlite`),
+        tower: bloodtowerTowerFromMock(tower),
+        towerWatchMs: 50,
+        sleep: async () => undefined,
+        graceMs: 100,
+      }),
+      `a1-demo-${label}`,
+    );
   } finally {
     if (previous === undefined) delete process.env[DEMO_LINE_ENV];
     else process.env[DEMO_LINE_ENV] = previous;

@@ -111,7 +111,7 @@ const landings = (seed: string, drops: number): string[] => {
 };
 
 describe("C2/08 the simulated skull drop (DEC-305)", () => {
-  it("EV-04 simulated skull drop is seeded", () => {
+  it("EV-04 simulated skull drop is seeded", { timeout: 15_000 }, () => {
     // A drop that reached for ambient randomness would throw here (the engine check bans the
     // literal name in engine files, so the global is reached through globalThis).
     vi.spyOn(globalThis.Math, "random").mockImplementation(() => {

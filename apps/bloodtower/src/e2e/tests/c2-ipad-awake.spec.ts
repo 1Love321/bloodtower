@@ -13,6 +13,7 @@ import {
 } from "./support/acceptance.ts";
 import { act, deviceMain, holdsFor } from "./support/device.ts";
 import { copyToE2eArtifacts } from "./support/e2e-artifacts.ts";
+import { watchHostErrors } from "./support/hostErrors.ts";
 import { e2ePacksDir } from "./support/packs.ts";
 import { turnTvOn } from "./support/tv.ts";
 
@@ -458,19 +459,23 @@ test(
       await expect.poll(async () => screenCalls(await wakeCalls(page)).length).toBe(1);
       await session.host.close();
       const tower = createMockTower();
-      const restarted = await startSessionHost({
-        port,
-        host: "127.0.0.1",
-        webRoot: WEB_ROOT,
-        packsDir: e2ePacksDir(),
-        databasePath,
-        tower: bloodtowerTowerFromMock(tower),
-        towerWatchMs: 50,
-        sleep: async () => undefined,
-        seed: "c2-wake-restart",
-        graceMs: 100,
-        joinCode,
-      });
+      const restarted = watchHostErrors(
+        await startSessionHost({
+          port,
+          host: "127.0.0.1",
+          webRoot: WEB_ROOT,
+          packsDir: e2ePacksDir(),
+          databasePath,
+          tower: bloodtowerTowerFromMock(tower),
+          towerWatchMs: 50,
+          sleep: async () => undefined,
+          seed: "c2-wake-restart",
+          graceMs: 100,
+          joinCode,
+        }),
+        "c2-wake-restart",
+        testInfo,
+      );
       await turnTvOn(restarted.port);
       try {
         await expect
@@ -482,7 +487,7 @@ test(
       }
     } finally {
       await context.close().catch(() => undefined);
-      await session.host.close().catch(() => undefined);
+      await session.host.close();
     }
   },
 );

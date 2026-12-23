@@ -3,25 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import type { Candidate } from "../lib/server/candidates.ts";
 import { asNotice, call } from "./api.ts";
 
-export type View = "players" | "painting";
-
 /** How long Bloodtower has to answer at all before it counts as stopped. */
 const ANSWER_MS = 1500;
 /** How long a Bloodtower that answers has to draw the TV. */
 const DRAW_MS = 12000;
-
-const VIEWS: ReadonlyArray<{ view: View; name: string; says: string }> = [
-  {
-    view: "players",
-    name: "As players see it",
-    says: "In live play the village picture covers this painting, so players do not see it yet.",
-  },
-  {
-    view: "painting",
-    name: "Painting alone",
-    says: "Not what players see. The village picture that covers this painting is hidden here.",
-  },
-];
 
 /** Whether anything answers at Bloodtower's address. The answer itself cannot be read across origins. */
 async function answers(origin: string, closed: AbortSignal): Promise<boolean> {
@@ -38,21 +23,11 @@ async function answers(origin: string, closed: AbortSignal): Promise<boolean> {
   }
 }
 
-export function ArrivalPreview({
-  item,
-  view,
-  onView,
-}: {
-  item: Candidate;
-  /** Kept by the gallery, so the next painting opens in the same view. */
-  view: View;
-  onView: (view: View) => void;
-}) {
+export function ArrivalPreview({ item }: { item: Candidate }) {
   const [scale, setScale] = useState(0);
   const frame = useRef<HTMLIFrameElement>(null);
   const [src, setSrc] = useState("");
   const [error, setError] = useState("");
-  const wanted = useRef<View>(view);
   const [attempt, setAttempt] = useState(0);
   const { pack, row, id } = item;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` opens the preview again.
@@ -83,13 +58,14 @@ export function ArrivalPreview({
         event.source !== frame.current.contentWindow
       )
         return;
-      // A build from before the two views always hides the picture, so its label would be false.
-      if (event.data === "bt-arrival-ready")
+      // An older build says it is ready in other words, and covers the painting with the village.
+      const says = event.data === "bt-arrival-ready" ? event.data : event.data?.type;
+      if (says !== "bt-arrival-ready") return;
+      if (event.data.shows !== "story-painting")
         return fail(
           "GF_STAGE · This Bloodtower is older than ArtDesign. Build it again, then try again.",
         );
-      if (event.data?.type !== "bt-arrival-ready") return;
-      frame.current.contentWindow.postMessage({ ...packet, view: wanted.current }, origin);
+      frame.current.contentWindow.postMessage(packet, origin);
       window.clearTimeout(timer);
       timer = window.setTimeout(
         () => fail("GF_STAGE · TV preview expired."),
@@ -145,15 +121,6 @@ export function ArrivalPreview({
     observer.observe(container);
     return () => observer.disconnect();
   }, [src, error]);
-  function show(next: View) {
-    wanted.current = next;
-    onView(next);
-    if (src)
-      frame.current?.contentWindow?.postMessage(
-        { type: "bt-arrival-view", view: next },
-        new URL(src).origin,
-      );
-  }
   if (error)
     return (
       <div className="gallery-tv-error">
@@ -171,22 +138,11 @@ export function ArrivalPreview({
       </div>
     );
   if (!src) return <p role="status">Preparing TV preview…</p>;
-  const shown = VIEWS.find((item) => item.view === view);
   return (
     <div className="gallery-tv-view">
       <div className="gallery-tv-bar">
-        {VIEWS.map((item) => (
-          <button
-            key={item.view}
-            type="button"
-            aria-pressed={item.view === view}
-            onClick={() => show(item.view)}
-          >
-            {item.name}
-          </button>
-        ))}
-        <p role="note" data-warning={view === "painting" ? "" : undefined}>
-          {shown?.says}
+        <p role="note">
+          Players see this the first time they arrive. Later visits show the village picture.
         </p>
       </div>
       <div className="gallery-tv-frame">

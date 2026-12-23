@@ -78,6 +78,8 @@ export interface HostLogger {
    * stop the others.
    */
   subscribe(listener: (entry: LogEntry) => void): () => void;
+  /** Every line this logger stored, in write order. Debug lines dropped at write are absent. */
+  entries(): readonly LogEntry[];
   error(code: string, message: string, fields?: LogFields): void;
   warn(code: string, message: string, fields?: LogFields): void;
   info(code: string, message: string, fields?: LogFields): void;
@@ -199,6 +201,7 @@ export const createHostLogger = (options: HostLoggerOptions): HostLogger => {
   const pruned = pruneErrorLogs(dir, now(), options.retentionDays ?? LOG_RETENTION_DAYS);
   let currentSession: string | null = null;
   const listeners = new Set<(entry: LogEntry) => void>();
+  const storedEntries: LogEntry[] = [];
 
   const notify = (entry: LogEntry): void => {
     for (const listener of listeners) {
@@ -248,6 +251,7 @@ export const createHostLogger = (options: HostLoggerOptions): HostLogger => {
       code: entry.code,
       message: clip(entry.message),
     };
+    storedEntries.push(stored);
     writeLine(stored);
     mirrorLine(stored);
     notify(stored);
@@ -279,6 +283,7 @@ export const createHostLogger = (options: HostLoggerOptions): HostLogger => {
         listeners.delete(listener);
       };
     },
+    entries: () => storedEntries,
     error: (code, message, fields) => emit("error", code, message, fields),
     warn: (code, message, fields) => emit("warn", code, message, fields),
     info: (code, message, fields) => emit("info", code, message, fields),

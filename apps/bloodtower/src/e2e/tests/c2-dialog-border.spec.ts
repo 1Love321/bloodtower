@@ -380,7 +380,7 @@ test(
     } finally {
       await boardContext.close().catch(() => undefined);
       await deviceContext.close().catch(() => undefined);
-      await session.host.close().catch(() => undefined);
+      await session.host.close();
     }
   },
 );

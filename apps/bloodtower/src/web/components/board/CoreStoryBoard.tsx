@@ -344,7 +344,9 @@ export function CoreStoryBoard({
 
       <BoardFrame lanternLit={lanternLit} captions={captions} captionHint={captionHint}>
         {/* @bt-visual-ignore: the painting is part of the "move" look */}
-        {onRoad ? <TravelScene table={table} plate={travelling} waiting={waiting} /> : null}
+        {onRoad ? (
+          <TravelScene table={table} stage={view.stage} plate={travelling} waiting={waiting} />
+        ) : null}
         {paused ? (
           <DialogFrame size="compact" className="bt-ink-in" data-tower-quiet="" role="status">
             <TowerMark />

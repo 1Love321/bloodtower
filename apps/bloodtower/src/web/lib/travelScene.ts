@@ -1,6 +1,7 @@
 import type { BoardView } from "bloodtower-protocols";
 import boardJson from "../../engine/board/spaces.json" with { type: "json" };
 import { placeStillFile } from "./packAsset.ts";
+import { pageServerOrigin } from "./serverOrigin.ts";
 
 type Table = NonNullable<BoardView["table"]>;
 export type TravelGroup = Table["groups"][number];
@@ -54,6 +55,29 @@ export const travelPainting = (
     return group.fallen ? { file, grade: "fallen" } : { file };
   }
   return TERRAIN_PAINTINGS[terrainOf(group.spaceId) ?? ""] ?? OPEN_ROAD;
+};
+
+/**
+ * The story's own picture of a place, on a party's first arrival there (#1260; Bob, 2026-12-23).
+ * It wins over the place's picture for as long as that beat is the one on stage. Null on a later
+ * visit, for another party's place, and when the story stages no picture.
+ */
+export const storyPainting = (
+  stage: BoardView["stage"],
+  group: Pick<TravelGroup, "spaceId" | "fallen">,
+): Painting | null => {
+  if (
+    stage?.beat !== "space.arrive" ||
+    stage.layer !== "story" ||
+    stage.context.first_visit !== true ||
+    stage.context.space !== group.spaceId ||
+    !stage.backdrop
+  )
+    return null;
+  const file = stage.backdrop.startsWith("/")
+    ? `${pageServerOrigin()}${stage.backdrop}`
+    : stage.backdrop;
+  return group.fallen ? { file, grade: "fallen" } : { file };
 };
 
 /** The group whose turn it is, else the first: the one the TV follows. */
