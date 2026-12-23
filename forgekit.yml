@@ -13,7 +13,7 @@ project:
 
 release:
   # No ref or commit: prepare.py pauses for owner reconciliation on either (release-verification.md).
-  version: "0.5.0"
+  version: "0.6.0"
   manifestPath: ".forgekit/manifest.json"
   upgrade:
     mode: pr

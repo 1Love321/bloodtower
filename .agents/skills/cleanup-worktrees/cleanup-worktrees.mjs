@@ -1,22 +1,22 @@
-// `pnpm cleanup:worktrees [--apply] [--json] [--keep <name>]...`: finds the local worktrees and branches whose work is
-// safely on `origin/main` and, with `--apply`, removes them (docs/sdlc.md, "Cleaning up").
+// Portable worktree & branch cleanup audit for ForgeKit consumers.
 //
-// It covers what `pnpm wt:rm` cannot: Desktop-app session worktrees (`.claude/worktrees/*`),
-// branches with no worktree, detached review worktrees, and squash-merged PRs whose branch tip
-// is not an ancestor of main. Without `--apply` it only reports.
+// Usage:
+//   node .agents/skills/cleanup-worktrees/cleanup-worktrees.mjs [--apply] [--json] [--keep <name>]...
 //
-// A row is SAFE only when nothing would be lost: clean, no open PR, and either the tip is a merged
-// PR's head (or inside it) or the branch holds no commit beyond `origin/main`. Everything else is KEEP
-// with the reason. It never touches `main`, the main checkout, the worktree it runs in, or the remote.
+// Classifies every local worktree and branch (except the default branch and the main checkout) into:
+//   - SAFE
+//   - KEEP: unsettled thread
+//   - KEEP: settled thread
+//   - KEEP: no thread
+//
+// Without --apply it only reports. Never touches the default branch, the main checkout, the
+// worktree it runs in, or anything on the remote. Never uses `git worktree remove --force`.
 import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-
-const MAIN = "main";
-const ORIGIN_MAIN = `origin/${MAIN}`;
 
 const real = (path) => {
   try {
@@ -26,48 +26,73 @@ const real = (path) => {
   }
 };
 
+const run = (cmd, cwd, ...args) =>
+  execFileSync(cmd, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const git = (cwd, ...args) => run("git", cwd, ...args);
+
+/** Detects the repo's default branch name (`main`, `master`, etc.) from origin/HEAD or fallback. */
+export const detectDefaultBranch = (root) => {
+  try {
+    const ref = git(root, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD");
+    if (ref.startsWith("refs/remotes/origin/")) {
+      return ref.slice("refs/remotes/origin/".length);
+    }
+  } catch {
+    // fallback below
+  }
+  return "main";
+};
+
 /**
- * Reads active (unsettled, unarchived, undeleted) T3 threads with a worktree path from T3's
- * local `statev2.sqlite`. Returns a Map of resolved worktree path -> thread title.
- * Missing DB returns an empty map; read errors are logged and treated as empty.
+ * Reads non-archived, non-deleted T3 threads from `statev2.sqlite`.
+ * Returns `{ byPath: Map<realpath, ThreadInfo[]>, byBranch: Map<branch, ThreadInfo[]> }`.
  */
-export const readActiveT3Worktrees = ({
+export const readT3Threads = ({
   dbPath = join(homedir(), ".t3", "userdata", "statev2.sqlite"),
 } = {}) => {
-  const active = new Map();
-  if (!existsSync(dbPath)) return active;
+  const byPath = new Map();
+  const byBranch = new Map();
+  const push = (map, key, value) => {
+    const list = map.get(key) ?? [];
+    list.push(value);
+    map.set(key, list);
+  };
+  if (!existsSync(dbPath)) return { byPath, byBranch };
   let db;
   try {
     db = new DatabaseSync(dbPath, { readOnly: true });
     const rows = db
       .prepare(
-        "SELECT title, payload_json FROM orchestration_v2_projection_threads WHERE archived_at IS NULL AND deleted_at IS NULL",
+        "SELECT thread_id, title, payload_json FROM orchestration_v2_projection_threads WHERE archived_at IS NULL AND deleted_at IS NULL",
       )
       .all();
     for (const row of rows) {
       if (typeof row.payload_json !== "string") continue;
       const payload = JSON.parse(row.payload_json);
-      if (
-        !payload?.settledAt &&
-        typeof payload?.worktreePath === "string" &&
-        payload.worktreePath
-      ) {
-        active.set(real(payload.worktreePath), String(row.title || "untitled thread"));
-      }
+      const id = String(row.thread_id || "");
+      const info = {
+        id,
+        title: String(row.title || "untitled thread"),
+        settled: Boolean(payload?.settledAt),
+        isSubagent: id.startsWith("thread:delegated-task:"),
+        worktreePath:
+          typeof payload?.worktreePath === "string" && payload.worktreePath
+            ? real(payload.worktreePath)
+            : null,
+        branch: typeof payload?.branch === "string" && payload.branch ? payload.branch : null,
+      };
+      if (info.worktreePath) push(byPath, info.worktreePath, info);
+      if (info.branch) push(byBranch, info.branch, info);
     }
   } catch (error) {
     console.error(
-      `cleanup-worktrees: could not read active T3 threads from ${dbPath}: ${error instanceof Error ? error.message : error}`,
+      `cleanup-worktrees: could not read T3 threads from ${dbPath}: ${error instanceof Error ? error.message : error}`,
     );
   } finally {
     db?.close();
   }
-  return active;
+  return { byPath, byBranch };
 };
-
-const run = (cmd, cwd, ...args) =>
-  execFileSync(cmd, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-const git = (cwd, ...args) => run("git", cwd, ...args);
 
 /** Parses `git worktree list --porcelain` into `{path, head, branch}`; `branch` is null when detached. */
 export const parseWorktrees = (porcelain) =>
@@ -87,43 +112,80 @@ export const parseWorktrees = (porcelain) =>
       return entry;
     });
 
+const threadBucket = (threads) => {
+  if (!threads || threads.length === 0) {
+    return { action: "KEEP: no thread", threadNote: "" };
+  }
+  const unsettled = threads.find((t) => !t.settled);
+  if (unsettled) {
+    const kind = unsettled.isSubagent ? "subagent" : "top-level";
+    return { action: "KEEP: unsettled thread", threadNote: `${kind}: ${unsettled.title}` };
+  }
+  const first = threads.find((t) => !t.isSubagent) ?? threads[0];
+  const kind = first.isSubagent ? "subagent" : "top-level";
+  return { action: "KEEP: settled thread", threadNote: `${kind}: ${first.title}` };
+};
+
 /**
- * Decides one row from its evidence. Pure, so the rules can be tested without git.
- * `merged` lists the merged PRs for the branch, each with how the tip relates to the PR head:
- * `head` (the same commit), `inside`, `outside`, or `unknown` (the check itself failed).
+ * Pure classification into one of the 4 buckets:
+ *   SAFE | KEEP: unsettled thread | KEEP: settled thread | KEEP: no thread
  */
-export const classify = ({ current, activeT3Thread = null, dirtyCount, ahead, openPr, merged }) => {
-  if (current) return { action: "KEEP", reason: "the worktree this command runs in" };
-  if (activeT3Thread) {
-    return { action: "KEEP", reason: `active T3 thread (${activeT3Thread})` };
+export const classify = ({
+  current = false,
+  threads = [],
+  dirtyCount = 0,
+  ahead = 0,
+  openPr = null,
+  merged = [],
+  defaultRef = "origin/main",
+}) => {
+  const { action: keepBucket, threadNote } = threadBucket(threads);
+  const withThread = (reason) => (threadNote ? `${reason}; ${threadNote}` : reason);
+
+  if (current) {
+    return { action: keepBucket, reason: withThread("the worktree this command runs in") };
+  }
+  if (threads.some((t) => !t.settled)) {
+    return { action: "KEEP: unsettled thread", reason: `unsettled T3 thread (${threadNote})` };
   }
   if (dirtyCount > 0) {
-    return { action: "KEEP", reason: `${dirtyCount} uncommitted or untracked file(s)` };
+    return {
+      action: keepBucket,
+      reason: withThread(`${dirtyCount} uncommitted or untracked file(s)`),
+    };
   }
-  if (openPr) return { action: "KEEP", reason: `PR #${openPr} is open` };
+  if (openPr) {
+    return { action: keepBucket, reason: withThread(`PR #${openPr} is open`) };
+  }
   const landed = merged.find((pr) => pr.relation === "head" || pr.relation === "inside");
   if (landed) {
     const where = landed.relation === "head" ? "is its head" : "is inside its head";
     return { action: "SAFE", reason: `PR #${landed.number} merged; the tip ${where}` };
   }
-  if (ahead === 0) return { action: "SAFE", reason: `no commit beyond ${ORIGIN_MAIN}` };
+  if (ahead === 0) {
+    return { action: "SAFE", reason: `no commit beyond ${defaultRef}` };
+  }
   const pr = merged[0];
   if (pr?.relation === "unknown") {
     return {
-      action: "KEEP",
-      reason: `could not compare the tip with PR #${pr.number}: ${pr.error}`,
+      action: keepBucket,
+      reason: withThread(`could not compare the tip with PR #${pr.number}: ${pr.error}`),
     };
   }
   if (pr) {
     return {
-      action: "KEEP",
-      reason: `${ahead} commit(s) are not in PR #${pr.number}'s head, so they never merged`,
+      action: keepBucket,
+      reason: withThread(
+        `${ahead} commit(s) are not in PR #${pr.number}'s head, so they never merged`,
+      ),
     };
   }
-  return { action: "KEEP", reason: `${ahead} commit(s) beyond ${ORIGIN_MAIN} and no merged PR` };
+  return {
+    action: keepBucket,
+    reason: withThread(`${ahead} commit(s) beyond ${defaultRef} and no merged PR`),
+  };
 };
 
-/** `head`, `inside` or `outside` for a branch tip against one merged PR; `unknown` carries the error. */
 const relateToPr = (root, tip, pr, fetchPrHead) => {
   if (tip === pr.headRefOid) return { number: pr.number, relation: "head" };
   const fetched = fetchPrHead(pr.number);
@@ -141,7 +203,6 @@ const relateToPr = (root, tip, pr, fetchPrHead) => {
   }
 };
 
-/** Fetches `refs/pull/<n>/head` and returns its commit. */
 const fetchPrHeadFromOrigin = (root) => (number) => {
   try {
     git(root, "fetch", "--quiet", "origin", `pull/${number}/head`);
@@ -151,7 +212,6 @@ const fetchPrHeadFromOrigin = (root) => (number) => {
   }
 };
 
-/** Reads the merged and open PRs from GitHub. Throws when `gh` fails: no PR data, no verdicts. */
 export const readPrs = (root) => {
   const list = (state, limit) =>
     JSON.parse(
@@ -171,13 +231,25 @@ export const readPrs = (root) => {
   return { merged: list("merged", 1000), open: list("open", 200) };
 };
 
-/** Builds one row per local worktree and per local branch, each with a verdict. */
+const matchThreads = ({ t3Threads, path, branch }) => {
+  const seen = new Map();
+  if (path) {
+    for (const t of t3Threads.byPath.get(real(path)) ?? []) seen.set(t.id, t);
+  }
+  if (branch) {
+    for (const t of t3Threads.byBranch.get(branch) ?? []) seen.set(t.id, t);
+  }
+  return [...seen.values()];
+};
+
 export const survey = ({
   root,
   prs,
+  defaultBranch = detectDefaultBranch(root),
   fetchPrHead = fetchPrHeadFromOrigin(root),
-  activeT3Worktrees = new Map(),
+  t3Threads = { byPath: new Map(), byBranch: new Map() },
 }) => {
+  const defaultRef = `origin/${defaultBranch}`;
   const worktrees = parseWorktrees(git(root, "worktree", "list", "--porcelain"));
   const mainCheckout = worktrees[0]?.path;
   const here = realpathSync(git(root, "rev-parse", "--show-toplevel"));
@@ -187,62 +259,59 @@ export const survey = ({
     .filter(Boolean);
 
   const dirtyIn = (path) => git(path, "status", "--porcelain").split("\n").filter(Boolean).length;
-  const aheadOf = (ref) => Number(git(root, "rev-list", "--count", `${ORIGIN_MAIN}..${ref}`));
-  const activeThreadFor = (path) => (path ? (activeT3Worktrees.get(real(path)) ?? null) : null);
-  const rowFor = ({ name, path, tip, ref }) => {
-    const mergedForName = prs.merged.filter((pr) => pr.headRefName === name);
-    const merged = mergedForName.map((pr) => relateToPr(root, tip, pr, fetchPrHead));
-    const openPr = prs.open.find((pr) => pr.headRefName === name)?.number ?? null;
-    const evidence = {
-      current: path ? realpathSync(path) === here : false,
-      activeT3Thread: activeThreadFor(path),
-      dirtyCount: path ? dirtyIn(path) : 0,
-      ahead: aheadOf(ref),
-      openPr,
-      merged,
-    };
-    return { name, path: path ?? null, ...classify(evidence) };
-  };
+  const aheadOf = (ref) => Number(git(root, "rev-list", "--count", `${defaultRef}..${ref}`));
 
   const rows = [];
   for (const branch of branches) {
-    if (branch === MAIN) continue;
+    if (branch === defaultBranch) continue;
     const wt = byBranch.get(branch);
     if (wt && wt.path === mainCheckout) continue;
     const tip = git(root, "rev-parse", `refs/heads/${branch}`);
+    const mergedForName = prs.merged.filter((pr) => pr.headRefName === branch);
+    const merged = mergedForName.map((pr) => relateToPr(root, tip, pr, fetchPrHead));
+    const openPr = prs.open.find((pr) => pr.headRefName === branch)?.number ?? null;
+    const threads = matchThreads({ t3Threads, path: wt?.path ?? null, branch });
     rows.push({
       kind: "branch",
-      ...rowFor({ name: branch, path: wt?.path, tip, ref: `refs/heads/${branch}` }),
+      name: branch,
+      path: wt?.path ?? null,
+      threads,
+      ...classify({
+        current: wt?.path ? realpathSync(wt.path) === here : false,
+        threads,
+        dirtyCount: wt?.path ? dirtyIn(wt.path) : 0,
+        ahead: aheadOf(`refs/heads/${branch}`),
+        openPr,
+        merged,
+        defaultRef,
+      }),
     });
   }
   for (const wt of worktrees) {
     if (wt.branch || wt.path === mainCheckout) continue;
-    // A detached worktree has no branch name; match merged PRs by the commit it stands on.
     const merged = prs.merged
       .filter((pr) => pr.headRefOid === wt.head)
       .map((pr) => ({ number: pr.number, relation: "head" }));
-    const evidence = {
-      current: realpathSync(wt.path) === here,
-      activeT3Thread: activeThreadFor(wt.path),
-      dirtyCount: dirtyIn(wt.path),
-      ahead: aheadOf(wt.head),
-      openPr: prs.open.find((pr) => pr.headRefOid === wt.head)?.number ?? null,
-      merged,
-    };
+    const threads = matchThreads({ t3Threads, path: wt.path, branch: null });
     rows.push({
       kind: "detached",
       name: `(detached ${wt.head.slice(0, 8)})`,
       path: wt.path,
-      ...classify(evidence),
+      threads,
+      ...classify({
+        current: realpathSync(wt.path) === here,
+        threads,
+        dirtyCount: dirtyIn(wt.path),
+        ahead: aheadOf(wt.head),
+        openPr: prs.open.find((pr) => pr.headRefOid === wt.head)?.number ?? null,
+        merged,
+        defaultRef,
+      }),
     });
   }
   return rows;
 };
 
-/**
- * Removes the SAFE rows: `git worktree remove` (never `--force`), then `git branch -D`, then a
- * prune. A worktree that will not come off is reported and its branch is left alone.
- */
 export const applyCleanup = ({ root, rows }) => {
   const results = [];
   for (const row of rows.filter((r) => r.action === "SAFE")) {
@@ -276,35 +345,41 @@ export const applyCleanup = ({ root, rows }) => {
   return results;
 };
 
-/** The report as a Markdown table, SAFE rows first. */
+const ORDER = {
+  SAFE: 0,
+  "KEEP: unsettled thread": 1,
+  "KEEP: settled thread": 2,
+  "KEEP: no thread": 3,
+};
+
 export const formatTable = (rows) => {
-  const order = { SAFE: 0, KEEP: 1 };
   const sorted = [...rows].sort(
-    (a, b) => order[a.action] - order[b.action] || a.name.localeCompare(b.name),
+    (a, b) => (ORDER[a.action] ?? 9) - (ORDER[b.action] ?? 9) || a.name.localeCompare(b.name),
   );
   const lines = ["| action | branch | worktree | why |", "|---|---|---|---|"];
   for (const row of sorted) {
     lines.push(`| ${row.action} | ${row.name} | ${row.path ?? "none"} | ${row.reason} |`);
   }
-  const safe = rows.filter((r) => r.action === "SAFE").length;
-  lines.push("", `${safe} SAFE, ${rows.length - safe} KEEP.`);
+  const counts = Object.keys(ORDER).map(
+    (bucket) => `${rows.filter((r) => r.action === bucket).length} ${bucket}`,
+  );
+  lines.push("", `${counts.join(", ")}.`);
   return lines.join("\n");
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const root = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
   const args = process.argv.slice(2);
   try {
+    const root = git(process.cwd(), "rev-parse", "--show-toplevel");
     git(root, "fetch", "--prune", "--quiet");
-    // `--keep <name>` (repeatable) holds a row back, for example a branch of a Desktop session Bob still uses.
     const held = new Set(args.flatMap((a, i) => (args[i - 1] === "--keep" ? [a] : [])));
     const rows = survey({
       root,
       prs: readPrs(root),
-      activeT3Worktrees: readActiveT3Worktrees(),
+      t3Threads: readT3Threads(),
     }).map((row) =>
       held.has(row.name) && row.action === "SAFE"
-        ? { ...row, action: "KEEP", reason: "held back with --keep" }
+        ? { ...row, action: "KEEP: no thread", reason: "held back with --keep" }
         : row,
     );
     if (args.includes("--json")) console.log(JSON.stringify(rows, null, 2));
