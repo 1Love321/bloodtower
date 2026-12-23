@@ -15,20 +15,13 @@ const target = { pack: "ruined-keep", row: "assets:keep-bg" };
 const origin = "http://localhost:4799";
 const thread = "watching";
 let ws: TestPacks;
-let session: string;
 let path: string;
-const pin = (asset = target) => pinAsset(ws.root, session, origin, scope(ws.config), asset);
-beforeEach(async () => {
+beforeEach(() => {
   ws = makeTestPacks();
   path = join(ws.storyDir, "pack.json");
   const pack = JSON.parse(readFileSync(path, "utf8"));
   pack.assets["keep-bg"].prompt = "Original";
   writeFileSync(path, JSON.stringify(pack));
-  const key =
-    (await createLink(ws.root, thread, target.pack, target.row, origin)).split("#pair=")[1] ?? "";
-  session =
-    (await connection(ws.root, "pair", key, origin, target.pack, target.row))?.session ?? "";
-  await pin();
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -47,10 +40,19 @@ const model = {
   cost: "Estimate per image · 1 USD",
   note: "Verified",
 } as const;
-const state = () => generationState(ws.root, ws.config, target, thread);
+/** Nothing is paired unless a test pairs it: painting needs no T3 conversation. */
+async function pair(): Promise<string> {
+  const key =
+    (await createLink(ws.root, thread, target.pack, target.row, origin)).split("#pair=")[1] ?? "";
+  const session = await connection(ws.root, "pair", key, origin, target.pack, target.row);
+  return session?.session ?? "";
+}
+const pin = (session: string, asset = target) =>
+  pinAsset(ws.root, session, origin, scope(ws.config), asset);
+const state = () => generationState(ws.root, ws.config, target);
 const request = async () => ({ ...(await state()), ...model, confirm: true });
 const run = (body: Record<string, unknown>, render: Renderer) =>
-  generate(ws.root, ws.config, target, thread, body, { Gemini: render }, async () => model);
+  generate(ws.root, ws.config, target, body, { Gemini: render }, async () => model);
 it("claims a slot once across concurrent submissions, refresh and replay", async () => {
   const before = readFileSync(path);
   const body = await request();
@@ -74,11 +76,13 @@ it("claims a slot once across concurrent submissions, refresh and replay", async
   expect(readFileSync(path)).toEqual(before);
 });
 it("keeps a running request on the original asset after pin changes", async () => {
+  const session = await pair();
+  await pin(session);
   const body = await request();
   const other = { pack: "base", row: "assets:sage-portrait" };
   await run(body, async (snapshot) => {
     expect(await state()).toMatchObject({ status: "busy" });
-    await pin(other);
+    await pin(session, other);
     expect(snapshot).toMatchObject({ ...target, brief: "Original" });
     return image;
   });
@@ -90,12 +94,18 @@ it.each([
   { revision: "stale" },
   { model: "switched" },
   { cost: "free" },
-  { pinId: "old" },
+  { pictureKind: "portrait" },
   { tool: "OpenAI" },
 ])("rejects changed terms %j before rendering", async (change) => {
   const render = vi.fn(async () => image);
   await expect(run({ ...(await request()), ...change }, render)).rejects.toThrow();
   expect(render).not.toHaveBeenCalled();
+});
+it("paints only a picture the author can edit", async () => {
+  for (const row of ["assets:gate-sfx", "assets:sage-portrait", "assets:nothing"])
+    await expect(generationState(ws.root, ws.config, { ...target, row })).rejects.toThrow(
+      /Only a picture you can edit/,
+    );
 });
 it("preserves prior work and requires a new acknowledged request after a timeout", async () => {
   await run(await request(), async () => image);
@@ -139,7 +149,7 @@ function offline(tool: Tool, reply: () => Response) {
   return calls;
 }
 const submit = async (tool: Tool) =>
-  generate(ws.root, ws.config, target, thread, {
+  generate(ws.root, ws.config, target, {
     ...(await state()),
     tool,
     model: models[tool],
@@ -282,12 +292,12 @@ it("sends a provider the brief alone: nothing from the board goes with it", asyn
     "model",
     "pack",
     "pictureKind",
-    "pinId",
     "revision",
     "row",
     "tool",
   ]);
   expect(sent?.brief).toBe("Original");
   // Nor does what T3 is told about the piece.
+  await pin(await pair());
   expect(JSON.stringify(await creativeContext(ws.root, thread, ws.config))).not.toMatch(/library/i);
 });

@@ -59,13 +59,11 @@ export async function POST(request: Request) {
         return Response.json(await saved(config, pack));
       });
     if (action === "generation" || action === "generate") {
-      const tab = await connection(root, "resume", stringField(body, "key"), origin, "", "");
-      if (!tab) throw new GfError("GF_BAD_REQUEST", "Reconnect to T3.");
       const target = { pack, row };
       return Response.json(
         action === "generation"
-          ? await generationState(root, config, target, tab.thread)
-          : await generate(root, config, target, tab.thread, body),
+          ? await generationState(root, config, target)
+          : await generate(root, config, target, body),
       );
     }
     if (action === "review" || action === "discard" || action === "accept") {

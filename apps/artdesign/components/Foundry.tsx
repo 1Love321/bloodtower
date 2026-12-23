@@ -21,6 +21,7 @@ import { AllPieces, factsOf } from "./AllPieces.tsx";
 import { asNotice, call, type Notice, saveOp, saveRow } from "./api.ts";
 import { BriefReview } from "./BriefReview.tsx";
 import { Easel } from "./easel/Easel.tsx";
+import type { ViewName } from "./easel/view.ts";
 import { FocusEditor } from "./editors/FocusEditor.tsx";
 import { MediaPreview } from "./MediaPreview.tsx";
 import { type Opened, openedAt } from "./opened.ts";
@@ -154,6 +155,8 @@ export function Foundry(props: Props) {
   const [tab, setTab] = useState<Tab | null>(null);
   const [selected, setSelected] = useState<string | null>(props.initialRow);
   const [details, setDetails] = useState(props.detailed === true);
+  /** The easel's view, when a piece is opened to do one thing. */
+  const [start, setStart] = useState<ViewName | null>(null);
   /** What shows when no piece is open. */
   const [home, setHome] = useState<"wall" | "list">(props.listed ? "list" : "wall");
   /** The beat a bound asset was opened from, so "Back to beat" returns to it. */
@@ -231,8 +234,9 @@ export function Foundry(props: Props) {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, []);
-  const select = (key: string, inDetails = false) => {
+  const select = (key: string, inDetails = false, view: ViewName | null = null) => {
     if (!mayLeave()) return;
+    setStart(view);
     setSelected(key);
     setDetails(inDetails);
     setReturnTo(null);
@@ -644,6 +648,7 @@ export function Foundry(props: Props) {
                 ? tab.session
                 : undefined
             }
+            start={start}
             onWall={() => goHome(home)}
             onDetails={() => select(row.key, true)}
             saveEntry={saveEntry}
@@ -755,11 +760,7 @@ export function Foundry(props: Props) {
                         tab?.pin,
                         (row.value as { prompt?: string }).prompt,
                       ])}
-                      session={
-                        !row.readOnly && tab?.pin?.pack === props.packId && tab.pin.row === row.key
-                          ? tab.session
-                          : undefined
-                      }
+                      onAdd={() => select(row.key, false, "Create")}
                       dirty={dirty}
                       brief={(row.value as { prompt?: string }).prompt ?? null}
                       pack={props.packId}

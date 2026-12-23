@@ -3,7 +3,14 @@
 // One piece on the easel (issue #1245, DESIGN.md "The easel"): the artwork fills the window, its takes
 // lie in a tray under it, and there is one main action. Everything the editors can do is one step
 // away, in Details.
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type DragEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { type Authoring, type AuthoringOp, own } from "../../lib/authoring.ts";
 import type { AutoCompile } from "../../lib/compile-report.ts";
 import { NEED_WORDS, needOf } from "../../lib/names.ts";
@@ -14,6 +21,7 @@ import { MediaPreview } from "../MediaPreview.tsx";
 import { type Opened, useFollow } from "../opened.ts";
 import type { StudioContext } from "../studio-context.ts";
 import { Compare } from "./compare/Compare.tsx";
+import { createWith } from "./create/Create.tsx";
 import { Opinion } from "./critique/Opinion.tsx";
 import { Develop } from "./develop/Develop.tsx";
 import { useBrief } from "./develop/useBrief.ts";
@@ -45,7 +53,12 @@ const Stage: EaselPart = (view) => (
   </div>
 );
 
-const PICTURE: Partial<Record<ViewName, EaselPart>> = { Explore, Develop, Compare };
+const PICTURE: Partial<Record<ViewName, EaselPart>> = {
+  Explore,
+  Develop,
+  Create: createWith(Stage),
+  Compare,
+};
 const SOUND: Partial<Record<ViewName, EaselPart>> = { Explore, Develop };
 
 export function Easel(props: {
@@ -64,6 +77,8 @@ export function Easel(props: {
   direction: string;
   /** The T3 conversation, when one is paired. */
   conversation: ReactNode;
+  /** The view to open in; null follows what the piece needs. */
+  start: ViewName | null;
   onWall: () => void;
   onDetails: () => void;
   saveEntry: (row: Row, next: unknown, touched: readonly string[]) => Promise<boolean>;
@@ -79,7 +94,7 @@ export function Easel(props: {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const { takes, loading, error, unreadable, reload } = useTakes(ctx.packId, row);
   const marks = useMarks(ctx.packId, row.key);
-  const [chosen, setChosen] = useState<ViewName | null>(null);
+  const [chosen, setChosen] = useState<ViewName | null>(props.start);
   const [picked, setPicked] = useState<string | null>(null);
   /** A second opinion stands beside the picture only when asked for. */
   const [asking, setAsking] = useState(false);
@@ -248,8 +263,23 @@ export function Easel(props: {
   };
   const Part = (isPicture(row) ? PICTURE : SOUND)[view] ?? Stage;
 
+  /** A picture dragged over any view goes to Create: a drop elsewhere would leave the app. */
+  const drag = (event: DragEvent) => {
+    if (!event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    if (isPicture(row) && view !== "Create") setChosen("Create");
+  };
+
   return (
-    <main className="easel" aria-label="Easel" ref={root} tabIndex={-1} data-dirty={brief.dirty}>
+    <main
+      className="easel"
+      aria-label="Easel"
+      ref={root}
+      tabIndex={-1}
+      data-dirty={brief.dirty}
+      onDragOver={drag}
+      onDrop={drag}
+    >
       <header className="easel-bar">
         <div className="easel-name">
           <button type="button" onClick={props.onWall} aria-label="Back to the wall">

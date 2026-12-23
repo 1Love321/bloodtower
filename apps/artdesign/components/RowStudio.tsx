@@ -11,6 +11,14 @@ import type { AutoCompile } from "../lib/compile-report.ts";
 import type { Row } from "../lib/rows.ts";
 import { packMediaUrl } from "../lib/stage.ts";
 import { call } from "./api.ts";
+import {
+  type Failed,
+  Failure,
+  ModePicker,
+  RenderTake,
+  type TakeMode,
+  useFailure,
+} from "./RenderTake.tsx";
 import { StatusBadges } from "./Review.tsx";
 import { addDraft, aiReady, askAi, type StudioContext } from "./studio-context.ts";
 
@@ -33,106 +41,8 @@ function moodsFor(rows: readonly Row[], row: Row): string[] {
   ];
 }
 
-const PICTURES = new Set(["image", "portrait", "mouth_set"]);
-
-type TakeMode = "studio" | "ai";
-type Failed = { id: string; code: string; message: string };
-
-/** Keep a failed take on screen with its own `AS-*`/`A1-*` code, and tell the author. */
-function useFailure(ctx: StudioContext) {
-  const [failure, setFailure] = useState<Failed | null>(null);
-  return {
-    failure,
-    clear: () => setFailure(null),
-    report: (failed: Failed) => {
-      console.error(`[${failed.code}] ${failed.id}: ${failed.message}`);
-      setFailure(failed);
-      ctx.notify({ code: failed.code, message: `${failed.id}: ${failed.message}` });
-    },
-  };
-}
-
-function Failure({ failure }: { failure: Failed | null }) {
-  if (failure === null) return null;
-  return (
-    <p className="small error" role="alert">
-      <span className="code">{failure.code}</span> {failure.message}
-    </p>
-  );
-}
-
-function ModePicker(props: { label: string; mode: TakeMode; onChange: (mode: TakeMode) => void }) {
-  return (
-    <label className="field inline">
-      <span>{props.label}</span>
-      <select
-        value={props.mode}
-        onChange={(event) => props.onChange(event.target.value as TakeMode)}
-      >
-        <option value="studio">asset-studio</option>
-        <option value="ai">AI image (--ai)</option>
-      </select>
-    </label>
-  );
-}
-
-/** One new take of this asset from the renderer. It costs money at a paid provider, so it asks. */
-function RenderTake(props: {
-  ctx: StudioContext;
-  id: string;
-  picture: boolean;
-  isFinal: boolean;
-  confirm: (message: string) => boolean;
-}) {
-  const { ctx, id } = props;
-  const [mode, setMode] = useState<TakeMode>("studio");
-  const [final, setFinal] = useState(false);
-  const { failure, clear, report } = useFailure(ctx);
-
-  const render = () => {
-    const how = mode === "ai" ? "AI image mode" : "asset-studio";
-    if (
-      !props.confirm(
-        `Render a new take of ${id} with ${how}? A provider render can cost money. The take is saved as a draft.`,
-      )
-    ) {
-      return;
-    }
-    clear();
-    void ctx.run("render", async () => {
-      const body = await call<{ failed?: Failed; compile?: AutoCompile }>("/api/studio", "POST", {
-        pack: ctx.packId,
-        action: "renderAsset",
-        id,
-        mode,
-        confirm: "paid",
-        ...(props.isFinal ? { final } : {}),
-      });
-      if (body.failed) report(body.failed);
-      else ctx.afterWrite(body);
-    });
-  };
-
-  return (
-    <div className="render-take">
-      {props.picture && <ModePicker label="Render mode" mode={mode} onChange={setMode} />}
-      {props.isFinal && (
-        <label className="field inline">
-          <input
-            type="checkbox"
-            checked={final}
-            onChange={(event) => setFinal(event.target.checked)}
-          />
-          <span>Render over a final asset</span>
-        </label>
-      )}
-      <button type="button" disabled={ctx.busy || (props.isFinal && !final)} onClick={render}>
-        Render new take
-      </button>
-      <Failure failure={failure} />
-    </div>
-  );
-}
+/** Pictures on the easel get their takes there, in Create (#1251). */
+const ON_EASEL = new Set(["image", "portrait"]);
 
 type Glow = { file: string; pack: string; exists: boolean; status?: "draft" | "final" };
 
@@ -294,7 +204,6 @@ export function RowStudio(props: {
   const [draft, setDraft] = useState<PromptDraft | null>(null);
   const [count, setCount] = useState(3);
   const [ideas, setIdeas] = useState<VariantIdea[]>([]);
-  const [session, setSession] = useState("");
 
   if (row.section !== "assets") return null;
   const asset = isObject(row.value) ? row.value : {};
@@ -352,18 +261,6 @@ export function RowStudio(props: {
       setIdeas(body.variants);
     });
 
-  /** A new draft take from Gamefoundry's Concept Lab: never final (DEC-384). */
-  const pullConcept = () =>
-    ctx.run("concept sample", async () => {
-      ctx.afterWrite(
-        await askAi<{ compile?: AutoCompile }>(ctx, "concept", {
-          row: row.key,
-          session: session.trim(),
-        }),
-      );
-      setSession("");
-    });
-
   const addIdea = (idea: VariantIdea) =>
     void ctx
       .run("add variant", () =>
@@ -390,12 +287,12 @@ export function RowStudio(props: {
               <span className="muted"> · redo note: {asset.redo}</span>
             )}
           </p>
-          {props.editable && !row.id.startsWith("glow.") && (
+          {props.editable && !ON_EASEL.has(String(asset.kind)) && (
             <RenderTake
               key={row.key}
               ctx={ctx}
               id={row.id}
-              picture={PICTURES.has(String(asset.kind))}
+              picture={asset.kind === "mouth_set"}
               isFinal={isFinal}
               confirm={confirm}
             />
@@ -469,27 +366,6 @@ export function RowStudio(props: {
               >
                 Redo
               </button>
-            </div>
-          )}
-          {ai && props.editable && (
-            <div className="ai-concept">
-              <label className="field inline">
-                <span>Concept session</span>
-                <input
-                  type="text"
-                  value={session}
-                  placeholder="Concept Lab session id"
-                  onChange={(event) => setSession(event.target.value)}
-                />
-              </label>
-              <button
-                type="button"
-                disabled={ctx.busy || session.trim() === ""}
-                onClick={() => void pullConcept()}
-              >
-                Pull concept sample as draft
-              </button>
-              <span className="muted small">Saved as a draft take; you approve it (DEC-384).</span>
             </div>
           )}
           {ai && (

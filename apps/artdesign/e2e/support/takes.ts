@@ -17,13 +17,25 @@ export const picture = (background: string, width = 1600, height = 900): Promise
     .png()
     .toBuffer();
 
-/** Put a take of a story's piece on this computer. The page must be open. */
-export async function addTake(page: Page, row: string, name: string, buffer: Buffer) {
+/** One black dot: the smallest picture that opens. */
+export const DOT = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+  "base64",
+);
+
+/** Put a take of a piece on this computer. The page must be open. */
+export async function addTake(
+  page: Page,
+  row: string,
+  name: string,
+  buffer: Buffer,
+  pack = STORY_ID,
+) {
   const response = await page.request.post("/api/workbench", {
     headers: { origin: new URL(page.url()).origin },
     multipart: {
       action: "import",
-      pack: STORY_ID,
+      pack,
       row,
       file: { name, mimeType: "image/png", buffer },
     },

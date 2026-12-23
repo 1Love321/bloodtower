@@ -3,9 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { WriteResult } from "../lib/compile-report.ts";
 import type { Row } from "../lib/rows.ts";
 import type { candidates } from "../lib/server/candidates.ts";
-import type { GenerationState } from "../lib/server/generation.ts";
 import type { Pin } from "../lib/server/pair.ts";
-import type { Capability } from "../lib/server/providers.ts";
 import { asNotice, call } from "./api.ts";
 import { Gallery } from "./Gallery.tsx";
 
@@ -129,12 +127,13 @@ export function Workbench({
   pack,
   row,
   brief,
-  session,
+  onAdd,
   dirty,
 }: {
   expected: unknown;
   afterWrite: (result: WriteResult) => void;
-  session?: string;
+  /** Go to the one place takes are added (#1251). */
+  onAdd: () => void;
   dirty: () => boolean;
   pack: string;
   row: string;
@@ -142,63 +141,25 @@ export function Workbench({
 }) {
   const [adopted, setAdopted] = useState("");
   const [opened, setOpened] = useState<string | null>(null);
-  const [quote, setQuote] = useState<{ state: GenerationState; report: Capability } | null>(null);
-  const [ack, setAck] = useState(false);
-  const queue = useRef(Promise.resolve());
-  const submitted = useRef<string | null>(null);
-  async function prepare(report: Capability) {
-    setQuote(null);
-    setAck(false);
-    if (dirty())
-      throw {
-        code: "GF_NOT_EDITABLE",
-        message: "Save or discard editor changes before generating.",
-      };
-    const state = await post<GenerationState>({ action: "generation", pack, row, key: session });
-    if (state.brief !== brief)
-      throw { code: "GF_NOT_EDITABLE", message: "Reopen the image to see the latest saved brief." };
-    submitted.current = null;
-    setQuote({ state, report });
-  }
   const [items, setItems] = useState<Items>([]);
-  const [tools, setTools] = useState<Capability[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function run(task: () => Promise<void>) {
-    // File selection may finish while the initial gallery read is still pending.
-    // Keep it behind that read so neither result gets lost.
-    const previous = queue.current;
-    let release!: () => void;
-    const current = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    queue.current = current;
+  async function load() {
     setBusy(true);
-    await previous;
     setError("");
     try {
-      await task();
+      setItems(await post<Items>({ action: "list", pack, row }));
     } catch (e) {
       setError(message(e));
     } finally {
-      release();
-      if (queue.current === current) setBusy(false);
+      setBusy(false);
     }
-  }
-  async function load() {
-    setQuote(null);
-    const [list, reports] = await Promise.all([
-      post<Items>({ action: "list", pack, row }),
-      post<Capability[]>({ action: "tools", pack, row }),
-    ]);
-    setItems(list);
-    setTools(reports);
   }
   return (
     <details
       className="candidates"
       onToggle={(e) => {
-        if (e.target === e.currentTarget && e.currentTarget.open && !busy) void run(load);
+        if (e.target === e.currentTarget && e.currentTarget.open && !busy) void load();
       }}
     >
       <summary>Image candidates</summary>
@@ -208,29 +169,9 @@ export function Workbench({
           : "Explore alternatives here. The pack stays unchanged."}
       </p>
       {adopted && <p role="status">Saved {adopted} as a draft.</p>}
-      <label>
-        Import image
-        <input
-          type="file"
-          disabled={busy}
-          accept="image/png,image/jpeg,image/webp"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (!file) return;
-            const form = new FormData();
-            form.set("action", "import");
-            form.set("pack", pack);
-            form.set("row", row);
-            form.set("file", file);
-            void run(async () => {
-              const item = await post<Items[number]>(form);
-              setItems((old) => [item, ...old]);
-              setOpened(item.id);
-            });
-          }}
-        />
-      </label>
+      <button type="button" onClick={onAdd}>
+        Add a take
+      </button>
       {busy && <p role="status">Working…</p>}
       {error && <p role="alert">{error}</p>}
       <ul>
@@ -301,116 +242,6 @@ export function Workbench({
           brief={brief}
           close={() => setOpened(null)}
         />
-      )}
-      <h3>Image tools</h3>
-      {tools.map((t) => (
-        <div key={t.tool}>
-          <strong>
-            {t.tool} · {t.model || "No model selected"}
-          </strong>
-          <p>{t.note}</p>
-          <p>{t.cost}</p>
-          {t.state !== "unavailable" && (
-            <button
-              disabled={busy}
-              type="button"
-              onClick={() =>
-                run(async () => {
-                  setQuote(null);
-                  const reports = await post<Capability[]>({
-                    action: "check",
-                    pack,
-                    row,
-                    tool: t.tool,
-                  });
-                  const report = reports.find((item) => item.tool === t.tool);
-                  if (!report) throw new Error("Missing tool status.");
-                  setTools((previous) =>
-                    previous.map((item) => (item.tool === t.tool ? report : item)),
-                  );
-                  if (report.state !== "verified")
-                    setError(message({ code: "GF_AI_OFFLINE", message: report.note }));
-                })
-              }
-            >
-              Check {t.tool} connection
-            </button>
-          )}
-          {session && brief?.trim() && t.state === "verified" && (
-            <button type="button" disabled={busy} onClick={() => run(() => prepare(t))}>
-              Choose {t.tool}
-            </button>
-          )}
-        </div>
-      ))}
-      {session && !brief?.trim() && <p>Save a brief to generate a candidate.</p>}
-      {session && quote && (
-        <section aria-label="One image">
-          <h3>
-            {quote.report.tool} · {quote.report.model}
-          </h3>
-          <p>{quote.state.pictureKind === "portrait" ? "Portrait · 4:5" : "Landscape · 16:9"}</p>
-          <p>{quote.report.cost}</p>
-          <p>Only the saved brief and framing will be sent to {quote.report.tool}.</p>
-          <details>
-            <summary>Saved brief</summary>
-            <p style={{ whiteSpace: "pre-wrap" }}>{quote.state.brief}</p>
-          </details>
-          {quote.state.status === "uncertain" && (
-            <label role="alert">
-              <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} /> The
-              last {quote.state.previous?.tool} request may have been charged. I checked the gallery
-              and provider and want a new request.
-            </label>
-          )}
-          {quote.state.status === "busy" ? (
-            <p role="status">One request is in progress. Reopen Image candidates to refresh.</p>
-          ) : !quote.state.available.includes(quote.report.tool) ? (
-            <p>Connection verified. Generation is unavailable for this tool.</p>
-          ) : (
-            <button
-              type="button"
-              className="primary"
-              disabled={busy || (quote.state.status === "uncertain" && !ack)}
-              onClick={() => {
-                // Reject duplicates before run() can queue a second error reset.
-                const { state, report } = quote;
-                if (submitted.current === state.id) return;
-                submitted.current = state.id;
-                return run(async () => {
-                  if (dirty()) {
-                    submitted.current = null;
-                    throw {
-                      code: "GF_NOT_EDITABLE",
-                      message: "Save or discard editor changes before generating.",
-                    };
-                  }
-                  setQuote(null);
-                  const item = await post<Items[number]>({
-                    action: "generate",
-                    key: session,
-                    pack,
-                    row,
-                    tool: report.tool,
-                    model: report.model,
-                    cost: report.cost,
-                    confirm: true,
-                    id: state.id,
-                    pinId: state.pinId,
-                    pictureKind: state.pictureKind,
-                    brief: state.brief,
-                    revision: state.revision,
-                    acknowledge: ack ? state.previous?.id : null,
-                  });
-                  setItems((old) => [item, ...old]);
-                  setOpened(item.id);
-                });
-              }}
-            >
-              Generate one candidate
-            </button>
-          )}
-        </section>
       )}
     </details>
   );

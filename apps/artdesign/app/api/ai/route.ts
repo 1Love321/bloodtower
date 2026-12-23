@@ -1,9 +1,8 @@
 import { GfError } from "../../../lib/errors.ts";
 import { aiStatus, brainstormVariants, draftPrompt, identifyDrop } from "../../../lib/server/ai.ts";
 import { AI_DEFAULT_URL, loadConfig } from "../../../lib/server/config.ts";
-import { errorResponse, jsonBody, saved, stringField } from "../../../lib/server/http.ts";
+import { errorResponse, jsonBody, stringField } from "../../../lib/server/http.ts";
 import { openWorkspace } from "../../../lib/server/packs.ts";
-import { importConceptSample } from "./concept.ts";
 
 const aiConfig = () =>
   loadConfig().ai ?? { url: AI_DEFAULT_URL, healthTimeoutMs: 1500, timeoutMs: 60_000 };
@@ -30,8 +29,6 @@ export async function GET(request: Request): Promise<Response> {
  * - `prompt` { row, mood? }: an image prompt or TTS delivery style.
  * - `identify` { file: { name, type, size, image? } }: id, kind, tags and caption for a drop.
  * - `variants` { row, count? }: new variants for a pool.
- * - `concept` { row, session, reference? }: pull a Gamefoundry Concept Lab sample's pinned picture
- *   or sound into the row as a new draft take. The only task that writes; always a draft.
  */
 export async function POST(request: Request): Promise<Response> {
   try {
@@ -72,27 +69,8 @@ export async function POST(request: Request): Promise<Response> {
           variants: await brainstormVariants(ai, ws, stringField(body, "row"), count, options),
         });
       }
-      case "concept": {
-        // The one AI task that writes: a new draft take on the row, never final (DEC-384).
-        const reference = body.reference;
-        if (
-          reference !== undefined &&
-          typeof reference !== "number" &&
-          typeof reference !== "string"
-        ) {
-          throw new GfError("GF_BAD_REQUEST", '"reference" must be a Gamefoundry asset id.');
-        }
-        const asset = await importConceptSample(ai, ws, stringField(body, "row"), {
-          session: stringField(body, "session"),
-          reference,
-        });
-        return Response.json({ ...(await saved(config, stringField(body, "pack"))), asset });
-      }
       default:
-        throw new GfError(
-          "GF_BAD_REQUEST",
-          '"task" must be prompt, identify, variants or concept.',
-        );
+        throw new GfError("GF_BAD_REQUEST", '"task" must be prompt, identify or variants.');
     }
   } catch (error) {
     return errorResponse(error, "ai");

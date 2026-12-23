@@ -1,0 +1,95 @@
+.create-add,
+.create-paint {
+  display: grid;
+  gap: 10px;
+}
+.create-paint {
+  padding-top: 14px;
+}
+.create-drop {
+  position: relative;
+  display: grid;
+  min-height: 132px;
+  place-content: center;
+  border: 1.5px dashed #4a4a4e;
+  border-radius: 10px;
+  background: #1a1a1c;
+  text-align: center;
+  cursor: pointer;
+}
+.create-drop span + span {
+  color: #a3a3a0;
+  font-size: 14px;
+}
+.create-drop:hover,
+.create-drop[data-over] {
+  border-color: #fff;
+  background: #232326;
+}
+.create-drop:focus-within {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.create-drop input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.create-terms {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 10px;
+  background: #1a1a1c;
+  font-size: 14px;
+}
+.create-terms dl {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.create-terms dt {
+  color: #a3a3a0;
+  font-size: 13px;
+}
+.create-terms dd {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+.create-brief {
+  max-height: 30vh;
+  margin-top: 8px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.create-ack {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  color: var(--error);
+}
+.create-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.create-closed,
+.create-render {
+  color: #a3a3a0;
+  font-size: 14px;
+}
+.create-closed summary,
+.create-render summary {
+  padding: 8px 0;
+  cursor: pointer;
+}
+.create-render[open] {
+  display: grid;
+  gap: 10px;
+}
+.create-render button {
+  width: 100%;
+  margin-top: 8px;
+  background: #1a1a1c;
+}
