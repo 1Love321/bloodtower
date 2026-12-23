@@ -191,7 +191,6 @@ export function Foundry(props: Props) {
     setFresh({ ...fresh, [part]: fresh[part] + 1 });
   }
   // A refresh that failed brought nothing newer, so it drops nothing: not now, and not at a later reload.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when a reload ends.
   useEffect(() => {
     if (!reloading) setDiscard(null);
   }, [reloading]);
