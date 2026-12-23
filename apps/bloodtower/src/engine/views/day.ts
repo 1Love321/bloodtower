@@ -18,6 +18,12 @@ export const projectDayClock = (input: {
   effects: input.effects ?? [],
 });
 
+/** The words of a night with the Tower (DEC-1003): drop the skulls, then place them. */
+export const NIGHT_COPY = {
+  drop: (count: number) => `Drop ${count} ${count === 1 ? "skull" : "skulls"} into the Tower.`,
+  put: "Put each skull that came out on a building in that kingdom. If one stays inside, leave it.",
+} as const;
+
 /** Day loop phase to the panel the board paints. Null when no day panel applies. */
 export const dayPhaseView = (
   phase: string | undefined,
@@ -31,6 +37,7 @@ export const dayPhaseView = (
     case "groups":
       return "turn";
     case "skull-prompt":
+    case "skull-put":
     case "skull-place":
       return "skull";
     case "skull-sim":

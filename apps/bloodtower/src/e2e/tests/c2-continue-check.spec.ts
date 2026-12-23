@@ -159,7 +159,7 @@ const startTowerGameToDay1 = async (
   await passChapterCard(pad, waitClock);
 };
 
-/** Plays Day 1 with the mock tower to Day 2, recording any night skull on a building (never inside). */
+/** Plays Day 1 with the mock tower to Day 2; the night asks nothing about its skulls. */
 const playDay1ToDay2WithTower = async (
   pad: Page,
   board: Page,
@@ -172,15 +172,6 @@ const playDay1ToDay2WithTower = async (
     const before = JSON.stringify(table);
     if (table?.phase === "effects" && waitClock) {
       waitClock.advance(4_100);
-      await tableChanged(board, before);
-      continue;
-    }
-    // Prefer building skull records (never `inside`) so EV-01 has 0 trapped skulls.
-    const buildingRecord = deviceMain(pad)
-      .locator('button[data-action-id="record"]:not([data-prompt-id$="--inside"]):enabled')
-      .first();
-    if ((await buildingRecord.count()) > 0) {
-      await actOn(pad, buildingRecord);
       await tableChanged(board, before);
       continue;
     }

@@ -19,7 +19,7 @@ import {
   setBuildingSkulls,
 } from "../day/clock.ts";
 import type { DayResult } from "../day/loop.ts";
-import { skullRecordPromptId } from "../day/skull.ts";
+import { fellPromptId } from "../day/skull.ts";
 import { ensureQuests } from "../quest/store.ts";
 import type { ShellEffect } from "../session/effects.ts";
 import { PROVING_GROUNDS_PLAY } from "../session/playContent.ts";
@@ -364,7 +364,6 @@ describe("D1 EV-07 the game end runs once with the reason", () => {
       setBuildingSkulls(run.play, id, 4);
     }
     const fatal = spaceIn("W", 1);
-    setBuildingSkulls(run.play, fatal, 3);
     script = { 1: { done: ["herald", "ambush"] } };
     start(run);
     expect(gameResult(run)).toBeUndefined();
@@ -372,7 +371,8 @@ describe("D1 EV-07 the game end runs once with the reason", () => {
     if (!frame) throw new Error("no chapter frame");
     frame.local = handleChapterPress(
       frame.local as ChapterLocal,
-      skullRecordPromptId(run.play.dayNumber, fatal),
+      fellPromptId(run.play.dayNumber, fatal),
+      "record",
     );
     advance(run);
     passChapterBeats(run.runtime, run.play, () => advance(run));

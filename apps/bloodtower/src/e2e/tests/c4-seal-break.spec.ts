@@ -35,14 +35,15 @@ const BOARD_SIZE = { width: 1920, height: 1080 };
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
 const SEED = "c413-e2e~test-event:none";
 const HELP =
-  "Tick the rows on Set the table as an aid, then tap Done. Then pick a kingdom and a building for each freed skull and tap Place skull.";
+  "Tick the rows on Set the table as an aid, then tap Done. Then put the skulls that fell out on buildings and tap Done. If one took a building's 4th skull, tap A building fell.";
 const SEAL_LINES = [
   "The roads are clear, and a seal breaks like an old oath giving way. Ahead stands the Ruined Keep.",
   "The Keep gives up its dead, and a second seal cracks. The Tower waits.",
   "The last stand holds, and the third seal breaks. Only the Warden remains.",
 ];
 const KINGDOMS = ["Arisilon (N)", "Brynthia (E)", "Durnin (S)", "Zenon (W)"];
-const BUILDINGS = ["Citadel", "Sanctuary", "Village", "Bazaar", "Tavern"];
+const SKULLS_FREED =
+  "Put each skull that fell out of the Tower on a building in the kingdom where it landed.";
 
 type Host = Awaited<ReturnType<typeof startAcceptanceHost>>;
 type Table = {
@@ -371,14 +372,14 @@ const measure = (
   name: string,
 ) => measureMockup(browser, testInfo, page, { brief: "C4/13-seal-break-live", tab, device, name });
 
-const kingdomButtons = (pad: Page) => pad.locator("[data-skull-pick] button[data-skull-kingdom]");
-const buildingButtons = (pad: Page) => pad.locator("[data-skull-pick] button[data-skull-building]");
+/** The Done of the step where the table puts the freed skulls on the Board (DEC-1003). */
+const skullsDone = (pad: Page) => pad.locator('button[data-prompt-id^="seal-skulls--"]');
 
-/** One freed skull: a kingdom, the first building that takes it, Place skull. */
-const placeSkull = async (pad: Page) => {
-  await kingdomButtons(pad).nth(1).click();
-  await pad.locator("button[data-skull-building]:enabled").first().click();
-  await pad.locator("button[data-skull-place]").click();
+/** One Done for all the freed skulls: nothing asks how many, or where one landed. */
+const finishSkulls = async (pad: Page) => {
+  await expect(skullsDone(pad)).toBeVisible({ timeout: 20_000 });
+  await skullsDone(pad).click();
+  await expect(skullsDone(pad)).toHaveCount(0, { timeout: 20_000 });
 };
 
 test.describe("C4/13 the seal break live", { tag: "@ipad-only" }, () => {
@@ -423,7 +424,7 @@ test.describe("C4/13 the seal break live", { tag: "@ipad-only" }, () => {
 
       // Set the table (EV-13, EV-17, EV-18, EV-19).
       const rows = deviceMain(table.pad).locator("[data-set-table] [data-table-row]");
-      const words = ["The Road Seal", "Freed skulls: 2", "Quest tokens: The Barrow, The Shrine"];
+      const words = ["The Road Seal", "Freed skulls", "Quest tokens: The Barrow, The Shrine"];
       await expect(rows).toHaveText(words);
       await expect(table.board.locator("[data-set-table] [data-table-row]")).toHaveText(words);
       // The words must be seen, not only present: nothing on the board lies over them (SCR-014).
@@ -431,7 +432,7 @@ test.describe("C4/13 the seal break live", { tag: "@ipad-only" }, () => {
       await expectUncovered(table.board, "[data-set-table] [data-table-row]", words.length);
       await expect(table.pad.locator("[data-set-table]")).not.toContainText(/glyph|drum|traitor/i);
       await expect(deviceMain(table.pad).locator("button.bt-primary")).toHaveCount(1);
-      await expect(table.pad.locator("[data-skull-pick]")).toHaveCount(0);
+      await expect(skullsDone(table.pad)).toHaveCount(0);
       await expectToolbar(table.pad);
       await expectHelp(table, sent);
       table.clock.advance(30_000);
@@ -445,37 +446,33 @@ test.describe("C4/13 the seal break live", { tag: "@ipad-only" }, () => {
       }
       await table.pad.locator("button[data-table-done]").click();
 
-      // The freed skulls: kingdom, then building (EV-03, EV-12).
-      const pick = table.pad.locator("[data-skull-pick]");
-      await expect(pick).toHaveAttribute("data-skull-pick", "kingdom", { timeout: 20_000 });
-      await expect(kingdomButtons(table.pad)).toHaveText(KINGDOMS);
-      await expect(table.board.locator("main.bt-board")).toContainText(
-        "Skulls are freed. Choose a kingdom.",
+      // The freed skulls: the table puts them on the Board, then one Done (EV-03, EV-12).
+      await expect(skullsDone(table.pad)).toBeVisible({ timeout: 20_000 });
+      await expect(skullsDone(table.pad)).toHaveText("Done");
+      await expect(table.board.locator("main.bt-board")).toContainText(SKULLS_FREED);
+      await expect(deviceMain(table.pad)).toContainText(SKULLS_FREED);
+      await expect(table.pad.locator('button[data-action-id="record"]')).toHaveCount(0);
+      await expectToolbar(table.pad);
+      await expectHelp(table, sent);
+      await measure(browser, testInfo, table.board, "s=3", "board", "skulls-board");
+      await measure(browser, testInfo, table.pad, "s=3", "ipad", "skulls-ipad");
+      // The list for a fallen building opens and closes without telling the host anything.
+      await table.pad.locator("[data-fallen-open]").click();
+      await expect(table.pad.locator("button[data-fallen-kingdom]")).toHaveText(KINGDOMS);
+      await table.pad.locator("[data-fallen-back]").click();
+      await expect(table.board.locator("[data-fell]")).toHaveCount(0);
+      await table.pad.locator("[data-fallen-open]").click();
+      await table.pad.locator('button[data-fallen-kingdom="S"]').click();
+      await table.pad.locator('button[data-fallen-building="Citadel"]').click();
+      await table.pad.locator("button[data-fallen-confirm]").click();
+      await expect(table.board.locator("[data-fell]")).toHaveText(
+        "The Citadel in Durnin (S) falls.",
       );
-      await expectToolbar(table.pad);
-      await expectHelp(table, sent);
-      await measure(browser, testInfo, table.board, "s=3", "board", "skull-kingdom-board");
-      await measure(browser, testInfo, table.pad, "s=3", "ipad", "skull-kingdom-ipad");
-      await kingdomButtons(table.pad).nth(1).click();
-      await expect(pick).toHaveAttribute("data-skull-pick", "building");
-      await expect(buildingButtons(table.pad)).toHaveText(BUILDINGS);
-      await expectToolbar(table.pad);
-      await expectHelp(table, sent);
-      await measure(browser, testInfo, table.pad, "s=4", "ipad", "skull-building-ipad");
-      await table.pad.locator("button[data-skull-building]:enabled").first().click();
-      await table.pad.locator("button[data-skull-place]").click();
-      // The second skull starts again at the kingdom.
-      await expect(pick).toHaveAttribute("data-skull-pick", "kingdom", { timeout: 20_000 });
+      await table.board.screenshot({ path: testInfo.outputPath("seal-fell-board.png") });
 
-      // EV-14: quit after 1 of 2, Continue: the prompt for skull 2.
+      // EV-14: quit before Done, Continue: the same step, asked once.
       table = await restart(browser, testInfo, table);
-      await expect(table.pad.locator("[data-skull-pick]")).toHaveAttribute(
-        "data-skull-pick",
-        "kingdom",
-        { timeout: 20_000 },
-      );
-      await placeSkull(table.pad);
-      await expect(table.pad.locator("[data-skull-pick]")).toHaveCount(0, { timeout: 20_000 });
+      await finishSkulls(table.pad);
       await expect(deviceMain(table.pad)).not.toHaveAttribute("data-chapter-stage", /.+/);
 
       // EV-01, EV-17: each beat once, in order; one table.done; the skulls last.
@@ -508,19 +505,12 @@ test.describe("C4/13 the seal break live", { tag: "@ipad-only" }, () => {
       await chapterOneToClose(table);
       await closeToReveal(table);
       await revealToTable(table, 1);
-      await expect(table.pad.locator('[data-table-row="skulls"]')).toHaveText("Freed skulls: 2");
+      await expect(table.pad.locator('[data-table-row="skulls"]')).toHaveText("Freed skulls");
       // EV-24 (a): no row ticked; Done is enabled and one press ends the step.
       const done = table.pad.locator("button[data-table-done]");
       await expect(done).toBeEnabled();
       await done.click();
-      await expect(table.pad.locator("[data-skull-pick]")).toBeVisible({ timeout: 20_000 });
-      await placeSkull(table.pad);
-      await expect(table.pad.locator("[data-skull-pick]")).toHaveAttribute(
-        "data-skull-pick",
-        "kingdom",
-      );
-      await placeSkull(table.pad);
-      await expect(table.pad.locator("[data-skull-pick]")).toHaveCount(0, { timeout: 20_000 });
+      await finishSkulls(table.pad);
       expect(savedChapters(table.host.databasePath).sealBroken).toBeUndefined();
 
       // EV-20: chapter 2's win: stamp, Scroll, The Tower's card, then the Keep Seal.
@@ -541,11 +531,11 @@ test.describe("C4/13 the seal break live", { tag: "@ipad-only" }, () => {
       await table.pad.locator('[data-table-tick="tokens"]').click();
       await table.pad.locator("button[data-table-done]").click();
       await expect(table.pad.locator("[data-set-table]")).toHaveCount(0, { timeout: 20_000 });
-      // However many the seal freed (the draw is seeded): place until the picker is gone.
-      const pick = table.pad.locator("[data-skull-pick]");
+      // One Done, however many the seal freed.
+      const done2 = skullsDone(table.pad);
       await expect(async () => {
-        if ((await pick.count()) > 0) await placeSkull(table.pad);
-        await expect(pick).toHaveCount(0, { timeout: 2_000 });
+        if ((await done2.count()) > 0) await done2.click();
+        await expect(done2).toHaveCount(0, { timeout: 2_000 });
       }).toPass({ timeout: 60_000 });
       expect(savedChapters(table.host.databasePath).sealBroken).toBeUndefined();
 
@@ -558,8 +548,8 @@ test.describe("C4/13 the seal break live", { tag: "@ipad-only" }, () => {
         timeout: 20_000,
       });
       await expect(async () => {
-        if ((await pick.count()) > 0) await placeSkull(table.pad);
-        await expect(pick).toHaveCount(0, { timeout: 2_000 });
+        if ((await done2.count()) > 0) await done2.click();
+        await expect(done2).toHaveCount(0, { timeout: 2_000 });
       }).toPass({ timeout: 60_000 });
       await expect(deviceMain(table.pad)).toHaveAttribute("data-screen", "play");
       await expect(table.pad.locator("[data-outcome-stage]")).toHaveCount(0);
@@ -573,7 +563,8 @@ test.describe("C4/13 the seal break live", { tag: "@ipad-only" }, () => {
         await expect(deviceMain(table.pad)).toHaveAttribute("data-outcome-stage", stage, {
           timeout: 20_000,
         });
-        await expect(table.pad.locator("[data-set-table], [data-skull-pick]")).toHaveCount(0);
+        await expect(table.pad.locator("[data-set-table]")).toHaveCount(0);
+        await expect(skullsDone(table.pad)).toHaveCount(0);
         // The closing has a packed line, so it waits for that line's end; the others for 4 s.
         if (stage === "closing") await hear(table, "finale-win.shattered~vo-01");
         else table.clock.advance(4_000);
@@ -714,7 +705,7 @@ test.describe("C4/13 the seal break live", { tag: "@ipad-only" }, () => {
     }
   });
 
-  test("EV-25: a freed skull that fells the fourth building ends the game at once", async ({
+  test("EV-25: a freed skull that fells the fourth building, once reported, ends the game at once", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(300_000);
@@ -729,14 +720,15 @@ test.describe("C4/13 the seal break live", { tag: "@ipad-only" }, () => {
         "~test-skulls:S-southern-wastes=4,S-howling-desert=4,W-anza=4,W-akartus=3",
       );
       await table.pad.locator("button[data-table-done]").click();
-      await expect(table.pad.locator("[data-skull-pick]")).toBeVisible({ timeout: 20_000 });
-      await table.pad.locator('button[data-skull-kingdom="W"]').click();
-      await table.pad.locator('button[data-skull-building="Sanctuary"]').click();
-      await table.pad.locator("button[data-skull-place]").click();
+      await expect(skullsDone(table.pad)).toBeVisible({ timeout: 20_000 });
+      await table.pad.locator("[data-fallen-open]").click();
+      await table.pad.locator('button[data-fallen-kingdom="W"]').click();
+      await table.pad.locator('button[data-fallen-building="Sanctuary"]').click();
+      await table.pad.locator("button[data-fallen-confirm]").click();
       await expect(deviceMain(table.pad)).toHaveAttribute("data-outcome-stage", /.+/, {
         timeout: 20_000,
       });
-      await expect(table.pad.locator("[data-skull-pick]")).toHaveCount(0);
+      await expect(skullsDone(table.pad)).toHaveCount(0);
       const saved = savedChapters(table.host.databasePath);
       expect(times(saved.events, "skulls.placed:2")).toBe(0);
     } finally {

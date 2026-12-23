@@ -279,7 +279,7 @@ test.describe("C3/15 the chapter card and the chapter end", { tag: "@ipad-only" 
       await expectHelp(pad, "chapter-card", HELP_CARD, "close");
       // The finale's close breaks no seal and asks for no skull.
       await expect(board.locator('[data-chapter-beat="reveal"], [data-set-table]')).toHaveCount(0);
-      await expect(pad.locator('button[data-prompt-id^="skull-record--"]')).toHaveCount(0);
+      await expect(pad.locator('button[data-prompt-id^="seal-skulls--"]')).toHaveCount(0);
       clock.advance(4_000);
       // C5/09: the finale's outcome (the flag's line -> scene -> summary) follows the close Scroll.
       for (const stage of ["closing", "scene", "summary"]) {
@@ -391,7 +391,7 @@ test.describe("C3/15 the chapter card and the chapter end", { tag: "@ipad-only" 
     }
   });
 
-  test("EV-02, EV-04, EV-17a, EV-22, EV-24: with the tower: Reveal, then the seal and tokens rows", async ({
+  test("EV-02, EV-04, EV-17a, EV-22, EV-24: with the tower: Reveal, then the seal, skulls and tokens rows", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(240_000);
@@ -421,12 +421,14 @@ test.describe("C3/15 the chapter card and the chapter end", { tag: "@ipad-only" 
       clock.advance(4_000);
       await stageIs(table, "table");
       const rows = deviceMain(pad).locator("[data-set-table] [data-table-row]");
-      await expect(rows).toHaveCount(2);
+      await expect(rows).toHaveCount(3);
       await expect(rows.nth(0)).toHaveAttribute("data-table-row", "seal");
       await expect(rows.nth(0)).toHaveText(/^(The Road Seal|The Keep Seal|The Warden's Seal)$/);
-      await expect(rows.nth(1)).toHaveText("Quest tokens: The Barrow, The Shrine");
+      // The Tower may hold skulls nobody reported, so the row names no number (DEC-1003).
+      await expect(rows.nth(1)).toHaveText("Freed skulls");
+      await expect(rows.nth(2)).toHaveText("Quest tokens: The Barrow, The Shrine");
       await expectUncovered(board, "[data-set-table] [data-table-title]", 1);
-      await expectUncovered(board, "[data-set-table] [data-table-row]", 2);
+      await expectUncovered(board, "[data-set-table] [data-table-row]", 3);
       await shot(board, testInfo, "board-set-table");
       await shot(pad, testInfo, "ipad-set-table");
       // EV-24 (b): tick only the tokens row; Done stays enabled and one press ends the step.
@@ -440,8 +442,11 @@ test.describe("C3/15 the chapter card and the chapter end", { tag: "@ipad-only" 
       await expect(deviceMain(pad)).not.toHaveAttribute("data-chapter-stage", "table", {
         timeout: 20_000,
       });
-      // No skulls were held, so none were freed: no skull prompt after Done either.
-      await expect(pad.locator('button[data-prompt-id^="skull-record--"]')).toHaveCount(0);
+      // Then the table puts down whatever fell out, and one Done ends it, none included.
+      const skullsDone = pad.locator('button[data-prompt-id^="seal-skulls--"]');
+      await expect(skullsDone).toBeVisible({ timeout: 20_000 });
+      await skullsDone.click();
+      await expect(skullsDone).toHaveCount(0, { timeout: 20_000 });
     } finally {
       await table.close();
     }

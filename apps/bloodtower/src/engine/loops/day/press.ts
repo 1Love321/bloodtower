@@ -2,7 +2,7 @@ import { playState } from "../chapter/playState.ts";
 import { eventOptions, eventTuningFrom, refreshLedger } from "../event/index.ts";
 import { isGameLost } from "./clock.ts";
 import { type DayLocal, parseEventChoicePrompt } from "./loop.ts";
-import { applySkullRecord, parseSkullRecordPrompt } from "./skull.ts";
+import { applyFellPress, applySkullRecord, parseSkullRecordPrompt } from "./skull.ts";
 
 /**
  * Presses the day loop understands. The day start asks nothing (PT-18): Split and Rejoin are
@@ -26,11 +26,15 @@ export const handleDayPress = (local: DayLocal, promptId: string, actionId: stri
     }
     return local;
   }
-  if (local.phase === "skull-prompt" && actionId === "continue") {
-    return { ...local, awaitingPress: true };
-  }
-  if (local.phase === "skull-sim" && actionId === "continue") {
+  const skullStep =
+    local.phase === "skull-prompt" || local.phase === "skull-put" || local.phase === "skull-sim";
+  if (skullStep && actionId === "continue") {
     return { ...local, awaitingPress: true, skullPlaced: true };
+  }
+  if ((local.phase === "skull-put" || local.phase === "skull-sim") && actionId === "record") {
+    if (!applyFellPress(promptId)) return local;
+    // The step stays up, for a second building; the fourth ends it, and the game (DEC-915).
+    return { ...local, awaitingPress: false, skullPlaced: isGameLost(playState()) };
   }
   if (local.phase === "skull-place" && actionId === "record") {
     // The game is lost: no further skull is recorded (DEC-905, DEC-676).

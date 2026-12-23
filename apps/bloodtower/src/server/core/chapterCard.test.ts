@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { openChapterWait, tryChapters } from "../../engine/loops/chapter/chapters.ts";
 import type { PlayState } from "../../engine/loops/chapter/playState.ts";
+import { ensureClock } from "../../engine/loops/day/clock.ts";
 import { ensureQuests } from "../../engine/loops/quest/store.ts";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
 import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
@@ -478,11 +479,13 @@ describe("C3/15 Set the table after the next chapter's card (PT-21)", () => {
     game.session.narrationEnded("seal-break.01~vo-01");
     await game.session.whenIdle();
     const rows = beat(game)?.table?.rows ?? [];
-    expect(rows.map((row) => row.id)).toEqual(["seal", "tokens"]);
-    expect(rows[0]?.label).toBe("The Road Seal");
-    expect(rows[1]?.label).toBe("Quest tokens: The Barrow, The Shrine");
-    // No skulls were held, so none are freed: no row, and no skull prompt before or after Done.
-    expect(chapters(game).skullsToPlace).toBe(0);
+    // A skull went into the Tower on day 1 and may still be inside, so the seal can let it out.
+    expect(rows.map((row) => row.id)).toEqual(["seal", "skulls", "tokens"]);
+    expect(rows.map((row) => row.label)).toEqual([
+      "The Road Seal",
+      "Freed skulls",
+      "Quest tokens: The Barrow, The Shrine",
+    ]);
     // The iPad draws one Done; the seal row's tick is a press of its own, kept by the host (EV-05).
     expect(beat(game)?.table?.sealTick).toEqual({ promptId: "table-seal--2", ticked: false });
     expect(pressable(game).map((a) => `${a.promptId}:${a.label}`)).toEqual([
@@ -495,7 +498,10 @@ describe("C3/15 Set the table after the next chapter's card (PT-21)", () => {
     await game.act("table-done--2", "done");
     expect(beat(game)).toBeNull();
     expect(chapters(game).sealBroken).toEqual([1]);
-    expect(pressable(game).some((a) => a.promptId.startsWith("skull-record--"))).toBe(false);
+    // One press says the freed skulls are on the Board; nothing asks where (DEC-1003).
+    expect(pressable(game).filter((a) => a.actionId === "continue")).toMatchObject([
+      { promptId: "seal-skulls--2", label: "Done" },
+    ]);
     expect(shellLog(game)).toEqual([
       "chapter-card-1:timeout",
       "chapter-stamp-1:timeout",
@@ -523,46 +529,46 @@ describe("C3/15 Set the table after the next chapter's card (PT-21)", () => {
     expect(chapters(again).table?.sealTicked).toBe(true);
   });
 
-  it("C4/13 EV-03, EV-12: after Done each freed skull is a kingdom, then a building", async () => {
+  it("C4/13 EV-03, EV-12, DEC-1003: after Done the freed skulls are placed, and a fallen building is reported", async () => {
     const game = await realGame(`${SEED}~test-seals`, { tower: true });
-    await game.session.applyTestSeed("~test-inside:2");
     await toTable(game);
     await game.tick(4_000);
     game.session.narrationEnded("seal-break.01~vo-01");
     await game.session.whenIdle();
     const table = () => game.session.projectDevice(game.pad).table;
-    // Nothing to pick before Done (DEC-933).
-    expect(table()?.freedSkull ?? null).toBeNull();
-    expect(beat(game)?.table?.rows.map((row) => row.id)).toContain("skulls");
+    const reserve = ensureClock(playOf(game)).supply;
+    // Nothing to place before Done (DEC-933).
+    expect(table()?.fallenPick ?? null).toBeNull();
+    expect(table()?.skullsNote ?? null).toBeNull();
     await game.act("table-done--2", "done");
-    const kingdoms = () => table()?.freedSkull?.kingdoms ?? [];
+    expect(table()?.skullsNote).toBe(
+      "Put each skull that fell out of the Tower on a building in the kingdom where it landed.",
+    );
+    const kingdoms = () => table()?.fallenPick?.kingdoms ?? [];
     expect(kingdoms().map((row) => row.label)).toEqual([
       "Arisilon (N)",
       "Brynthia (E)",
       "Durnin (S)",
       "Zenon (W)",
     ]);
-    for (const row of kingdoms()) {
-      expect(row.buildings.map((b) => b.name)).toEqual([
-        "Citadel",
-        "Sanctuary",
-        "Village",
-        "Bazaar",
-        "Tavern",
-      ]);
-      // The board has no Tavern, so that button never takes a skull.
-      expect(row.buildings.at(-1)?.promptId).toBeNull();
-    }
-    // A freed skull is placed on a building: "stayed inside" is not offered.
-    expect(pressable(game).some((a) => a.promptId.endsWith("--inside"))).toBe(false);
-    const total = chapters(game).skullsToPlace;
-    expect(total).toBeGreaterThan(0);
-    for (let placed = 0; placed < total; placed += 1) {
-      const target = kingdoms()[1]?.buildings.find((b) => b.promptId)?.promptId;
-      if (!target) throw new Error("No building takes the skull.");
-      await game.act(target, "record");
-    }
-    expect(table()?.freedSkull ?? null).toBeNull();
+    const first = () => kingdoms()[1]?.buildings[0];
+    const press = first()?.promptId;
+    if (!press) throw new Error("No building can be reported.");
+    await game.act(press, "record");
+    // The step stays up, and the fallen building is no longer a choice.
+    expect(first()).toMatchObject({ promptId: null });
+    // The TV names it too, and nothing from last night with it.
+    const tv = game.session.projectBoard({
+      code: "000000",
+      url: "http://x",
+      reachable: true,
+    }).table;
+    expect(tv?.skullsFell).toEqual([`The ${first()?.name} in Brynthia (E)`]);
+    expect(ensureClock(playOf(game)).supply).toBe(reserve);
+    await game.act("seal-skulls--2", "continue");
+    expect(table()?.fallenPick ?? null).toBeNull();
+    expect(table()?.skullsNote ?? null).toBeNull();
+    expect(Object.values(ensureClock(playOf(game)).skulls)).toEqual([4]);
   });
 
   it("C4/07 EV-08: after a restart on the close Scroll, chapter 2 is still entered", async () => {

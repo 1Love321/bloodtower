@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { gainCorruption } from "../../rules/corruption/index.ts";
+import { playPorts } from "../battle/ports.ts";
 import { initPlayState, type PlayState } from "../chapter/playState.ts";
 import { PROVING_GROUNDS_PLAY } from "../session/playContent.ts";
 import {
@@ -16,16 +17,20 @@ import {
   configureDayClock,
   dayTrace,
   ensureClock,
+  forgetLandings,
+  isFallen,
+  knownSkulls,
   rebuildClock,
   recordBuildingDrop,
-  recordHeldSkull,
+  reportFallen,
   restoreClock,
   setBuildingSkulls,
   setHeroSheet,
+  spendTowerSkulls,
 } from "./clock.ts";
 import { type DayLocal, type DayResult, dayLoop } from "./loop.ts";
 import { handleDayPress } from "./press.ts";
-import { applySkullRecord, skullRecordPromptId } from "./skull.ts";
+import { fellPromptId, simulateSkullDrop } from "./skull.ts";
 
 /*
  * D1 / 01-skull-loss-dispatch: a skull that empties the supply or fells the fourth building loses
@@ -124,12 +129,10 @@ const press = (h: Harness, offer: Offer): Status => {
 };
 
 type Drive = {
-  /** Stop when the tower's placement prompts are open. */
-  stopAtRecord?: boolean;
+  /** Stop while the table puts the skulls from the Tower on the Board. */
+  stopAtPut?: boolean;
   /** Stop when the no-tower skull line is up, before its Continue press. */
   stopAtSim?: boolean;
-  /** The building each placement press picks, by order; absent: the first offered. */
-  place?: (index: number) => string | undefined;
   onTurn?: (groupId: string, index: number) => void;
 };
 
@@ -143,7 +146,6 @@ const drive = (h: Harness, opts: Drive = {}, from?: Status): Status | "stopped" 
     status = pump(h);
   }
   let turns = 0;
-  let placed = 0;
   for (let guard = 0; guard < 64 && status !== "done"; guard++) {
     if (status === "child") {
       const groupId = h.child as string;
@@ -175,17 +177,10 @@ const drive = (h: Harness, opts: Drive = {}, from?: Status): Status | "stopped" 
       status = press(h, sim);
       continue;
     }
-    if (h.offers.some((offer) => offer.actionId === "record")) {
-      if (opts.stopAtRecord) return "stopped";
-      const target = opts.place?.(placed);
-      placed += 1;
-      const offer = h.offers.find((row) =>
-        target
-          ? row.promptId.endsWith(`--${target}`)
-          : row.actionId === "record" && !row.promptId.endsWith("--inside"),
-      );
-      if (!offer) throw new Error(`No record offer for ${target ?? "any building"}.`);
-      status = press(h, offer);
+    const put = h.offers.find((offer) => offer.promptId.startsWith("skull-put-day-"));
+    if (put) {
+      if (opts.stopAtPut) return "stopped";
+      status = press(h, put);
       continue;
     }
     throw new Error(`Unhandled offers: ${h.offers.map((offer) => offer.promptId).join(", ")}`);
@@ -263,23 +258,21 @@ describe("D1 skull loss dispatch", () => {
     expect(ensureClock(h.play).seedKingdoms).toEqual(["E"]);
   });
 
-  it("EV-02 with the tower: no placement prompt after the fatal skull", () => {
+  it("EV-02 with the tower: the fourth report ends the night, and a late one changes nothing", () => {
     const h = boot("d1-ev02", true);
     fixture(h, 10);
-    const north = inKingdom(h, "N");
-    fall(h, north.slice(0, 3));
-    const fourth = inKingdom(h, "E")[0] as string;
-    const other = inKingdom(h, "E")[1] as string;
-    setBuildingSkulls(h.play, fourth, 3);
-    expect(drive(h, { stopAtRecord: true })).toBe("stopped");
-    h.local = handleDayPress(h.local, skullRecordPromptId(1, fourth), "record");
+    fall(h, inKingdom(h, "N").slice(0, 3));
+    const [fourth, other] = inKingdom(h, "E") as [string, string];
+    expect(drive(h, { stopAtPut: true })).toBe("stopped");
+    h.local = handleDayPress(h.local, fellPromptId(1, fourth), "record");
     expect(ensureClock(h.play).outcome).toEqual({ lost: true, reason: "buildings" });
     expect(pump(h)).toBe("done");
-    expect(h.offers.filter((offer) => offer.promptId.startsWith("skull-record--"))).toEqual([]);
+    expect(h.offers).toEqual([]);
     const before = skullSnapshot(h);
-    // A second press is refused: it changes no skull count and no supply.
-    h.local = handleDayPress(h.local, skullRecordPromptId(1, other), "record");
-    expect(applySkullRecord(1, other)).toBe(false);
+    // The report itself takes nothing from the reserve: both skulls left it when they went in.
+    expect(before.supply).toBe(8);
+    h.local = handleDayPress(h.local, fellPromptId(1, other), "record");
+    expect(reportFallen(h.play, other)).toBe(false);
     expect(skullSnapshot(h)).toEqual(before);
     expect(h.phases.has("effects")).toBe(false);
     expect(dayLoop.resultUp(h.local, dayCtx(h)).lost).toEqual({ reason: "buildings" });
@@ -295,35 +288,26 @@ describe("D1 skull loss dispatch", () => {
     expect(ensureClock(sim.play).nightDrops).toHaveLength(1);
     clearShellState();
 
-    // (b) tower, placed on a building; (c) tower, kept inside
-    for (const target of ["building", "inside"] as const) {
-      const h = boot(`d1-ev03-${target}`, true);
-      fixture(h, 1);
-      expect(drive(h, { stopAtRecord: true })).toBe("stopped");
-      const spaceId = target === "inside" ? "inside" : (inKingdom(h, "N")[0] as string);
-      h.local = handleDayPress(h.local, skullRecordPromptId(1, spaceId), "record");
-      expect(ensureClock(h.play).outcome).toEqual({ lost: true, reason: "skulls" });
-      expect(ensureClock(h.play).supply).toBe(0);
-      expect(pump(h)).toBe("done");
-      expect(h.offers).toEqual([]);
-      expect(h.phases.has("effects")).toBe(false);
-      expect(dayLoop.resultUp(h.local, dayCtx(h)).lost).toEqual({ reason: "skulls" });
-      clearShellState();
-    }
+    // (b) with the Tower: it is lost when it goes in, before anyone places it.
+    const h = boot("d1-ev03b", true);
+    fixture(h, 1);
+    expect(drive(h)).toBe("done");
+    expect(ensureClock(h.play).outcome).toEqual({ lost: true, reason: "skulls" });
+    expect(ensureClock(h.play).supply).toBe(0);
+    expect(h.offers).toEqual([]);
+    expect(h.phases.has("effects")).toBe(false);
+    expect(dayLoop.resultUp(h.local, dayCtx(h)).lost).toEqual({ reason: "skulls" });
   });
 
   it("EV-04 one loss, one reason", () => {
-    // (i) the last skull empties the supply and fells the fourth building: skulls first.
+    // (i) the last skull ends the game at once, so its building is never reported: skulls first.
     const h = boot("d1-ev04i", true);
     fixture(h, 1);
     fall(h, inKingdom(h, "N").slice(0, 3));
     const fourth = inKingdom(h, "E")[0] as string;
-    setBuildingSkulls(h.play, fourth, 3);
-    expect(drive(h, { stopAtRecord: true })).toBe("stopped");
-    h.local = handleDayPress(h.local, skullRecordPromptId(1, fourth), "record");
+    expect(finish(h).lost).toEqual({ reason: "skulls" });
+    expect(reportFallen(h.play, fourth)).toBe(false);
     expect(ensureClock(h.play).outcome).toEqual({ lost: true, reason: "skulls" });
-    expect(pump(h)).toBe("done");
-    expect(dayLoop.resultUp(h.local, dayCtx(h)).lost).toEqual({ reason: "skulls" });
     clearShellState();
 
     // (ii) a third corruption first: no skull prompt follows, and a skull does not overwrite it.
@@ -339,16 +323,17 @@ describe("D1 skull loss dispatch", () => {
     expect(ensureClock(c.play).nightDrops).toEqual([]);
     const spaceId = inKingdom(c, "N")[0] as string;
     expect(recordBuildingDrop(c.play, spaceId, "N")).toBe(false);
-    expect(recordHeldSkull(c.play)).toBe(false);
+    expect(spendTowerSkulls(c.play, 1)).toBe(0);
+    expect(reportFallen(c.play, spaceId)).toBe(false);
     expect(ensureClock(c.play).outcome).toEqual({ lost: true, reason: "corruption" });
     expect(ensureClock(c.play).supply).toBe(1);
   });
 
   it("EV-06 no early loss", () => {
     const places = [
-      { name: "supply 2, one skull leaves it", due: 1, supply: 2, fallen: 0, at: 0 },
-      { name: "two fallen, a skull fells a third", due: 2, supply: 10, fallen: 2, at: 3 },
-      { name: "three fallen, a skull on a building at 2", due: 2, supply: 10, fallen: 3, at: 2 },
+      { name: "supply 2, one skull leaves it", due: 1, supply: 2, fallen: 0, report: false },
+      { name: "two fallen, a third is reported", due: 2, supply: 10, fallen: 2, report: true },
+      { name: "three fallen, nothing is reported", due: 2, supply: 10, fallen: 3, report: false },
     ];
     for (const row of places) {
       const h = boot(`d1-ev06-${row.fallen}-${row.supply}`, true);
@@ -357,17 +342,15 @@ describe("D1 skull loss dispatch", () => {
         supply: row.supply,
       });
       fall(h, inKingdom(h, "N").slice(0, row.fallen));
-      const target = inKingdom(h, "E")[0] as string;
-      setBuildingSkulls(h.play, target, row.at);
-      expect(drive(h, { stopAtRecord: true }), row.name).toBe("stopped");
-      h.local = handleDayPress(h.local, skullRecordPromptId(1, target), "record");
-      expect(ensureClock(h.play).outcome, row.name).toBeNull();
-      const status = pump(h);
-      if (row.due > 1) {
-        expect(status, row.name).toBe("prompt");
-        expect(h.offers.some((offer) => offer.actionId === "record")).toBe(true);
+      expect(drive(h, { stopAtPut: true }), row.name).toBe("stopped");
+      expect(ensureClock(h.play).supply, row.name).toBe(row.supply - row.due);
+      if (row.report) {
+        const target = inKingdom(h, "E")[0] as string;
+        h.local = handleDayPress(h.local, fellPromptId(1, target), "record");
       }
-      expect(drive(h, {}, status), row.name).toBe("done");
+      expect(ensureClock(h.play).outcome, row.name).toBeNull();
+      h.local = { ...h.local, awaitingPress: false };
+      expect(drive(h, {}, pump(h)), row.name).toBe("done");
       expect(dayLoop.resultUp(h.local, dayCtx(h)).lost, row.name).toBeNull();
       expect(dayTrace(h.play).nodes).toContain("MEC-033.11");
       clearShellState();
@@ -383,45 +366,30 @@ describe("D1 skull loss dispatch", () => {
     expect(ensureClock(h.play).supply).toBe(8);
   });
 
-  it("EV-10 Continue mid-night keeps the fatal skull fatal", () => {
+  it("EV-10 Continue mid-night keeps the fatal report fatal, and spends no skull twice", () => {
     const setup = () => {
       const h = boot("d1-ev10", true);
       fixture(h, 10);
       fall(h, inKingdom(h, "N").slice(0, 3));
-      setBuildingSkulls(h.play, inKingdom(h, "E")[0] as string, 3);
       return h;
     };
-    // Uninterrupted run.
-    const straight = setup();
-    const target = inKingdom(straight, "E")[0] as string;
-    drive(straight, { stopAtRecord: true });
-    straight.local = handleDayPress(straight.local, skullRecordPromptId(1, target), "record");
-    pump(straight);
-    const want = { snapshot: skullSnapshot(straight), outcome: ensureClock(straight.play).outcome };
-    clearShellState();
-
-    // Save with the first prompt open, restore into a fresh process, then press.
     const first = setup();
-    drive(first, { stopAtRecord: true });
+    drive(first, { stopAtPut: true });
     expect(ensureClock(first.play).outcome).toBeNull();
     const savedClock = captureClock(first.play);
     const savedLocal = structuredClone(first.local);
-    const savedSeq = first.play.rngSeq;
-    const savedDay = first.play.dayNumber;
     clearShellState();
 
     const again = boot("d1-ev10", true);
     restoreClock(again.play, savedClock as never);
-    again.play.dayNumber = savedDay;
-    again.play.rngSeq = savedSeq;
+    again.play.dayNumber = 1;
     again.local = savedLocal;
-    expect(ensureClock(again.play).outcome).toBeNull();
-    again.local = handleDayPress(again.local, skullRecordPromptId(1, target), "record");
+    const target = inKingdom(again, "E")[0] as string;
+    again.local = handleDayPress(again.local, fellPromptId(1, target), "record");
     expect(ensureClock(again.play).outcome).toEqual({ lost: true, reason: "buildings" });
     expect(pump(again)).toBe("done");
-    expect(again.offers.filter((offer) => offer.promptId.startsWith("skull-record--"))).toEqual([]);
-    expect(skullSnapshot(again)).toEqual(want.snapshot);
-    expect(ensureClock(again.play).outcome).toEqual(want.outcome);
+    expect(again.offers).toEqual([]);
+    expect(skullSnapshot(again).supply).toBe(8);
     expect(dayLoop.resultUp(again.local, dayCtx(again)).lost).toEqual({ reason: "buildings" });
   });
 
@@ -443,16 +411,63 @@ describe("D1 skull loss dispatch", () => {
     expect(clockA.supply).toBe(9);
     clearShellState();
 
-    // EV-03 (b): the last skull, placed on a building.
+    // With the Tower: the log says a skull left the reserve and which building fell, not where one landed.
     const b = boot("d1-ev12b", true);
-    fixture(b, 1);
-    finish(b, { place: () => inKingdom(b, "N")[0] as string });
+    fixture(b, 5);
+    drive(b, { stopAtPut: true });
+    const fell = inKingdom(b, "N")[0] as string;
+    b.local = handleDayPress(b.local, fellPromptId(1, fell), "record");
     const clockB = ensureClock(b.play);
-    const rebuilt = rebuildClock({ ...clockB.tuning, supply: 1 }, clockLog(b.play));
-    expect(rebuilt).toEqual(clockSnapshot(b.play));
-    expect(rebuilt.supply).toBe(0);
     expect(clockLog(b.play)).toEqual([
-      { kind: "drop", spaceId: inKingdom(b, "N")[0], kingdom: "N" },
+      { kind: "tower-drop" },
+      { kind: "tower-drop" },
+      { kind: "fallen", spaceId: fell },
     ]);
+    expect(rebuildClock({ ...clockB.tuning, supply: 5 }, clockLog(b.play))).toEqual({
+      supply: 3,
+      skulls: { [fell]: 4 },
+    });
+    expect(clockSnapshot(b.play)).toEqual({ supply: 3, skulls: { [fell]: 4 } });
+  });
+});
+
+describe("DEC-1003 skulls nobody reports", () => {
+  it("a battle's skull with the Tower only lowers the reserve, and the last one loses", () => {
+    const h = boot("dec1003-battle", true);
+    fixture(h, 2);
+    const [space] = inKingdom(h, "E") as [string];
+    setBuildingSkulls(h.play, space, 2);
+    const ports = playPorts(h.play, h.shell.seed);
+    expect(ports.dropSkull?.("magic")).toEqual({ spaceId: null, lost: false });
+    const clock = ensureClock(h.play);
+    expect(clock.supply).toBe(1);
+    expect(clock.nightDrops).toEqual([]);
+    // The app was not told where it landed, so every standing count is unknown, not the old one.
+    expect(knownSkulls(clock, space)).toBeNull();
+    expect(ports.dropSkull?.("magic")).toEqual({ spaceId: null, lost: true });
+    expect(clock.outcome).toEqual({ lost: true, reason: "skulls" });
+  });
+
+  it("a drop without the Tower names a standing building with some counts missing", () => {
+    const h = boot("dec1003-partial", false);
+    fixture(h, 12);
+    const clock = ensureClock(h.play);
+    const [fallen, counted, ...rest] = inKingdom(h, "E") as [string, string, ...string[]];
+    forgetLandings(clock);
+    setBuildingSkulls(h.play, fallen, 4);
+    // A group's answer on entering makes one count known again; the others stay unknown.
+    setBuildingSkulls(h.play, counted, 1);
+    const named = new Set<string>();
+    for (let at = 0; at < 8; at += 1) {
+      const drop = simulateSkullDrop(h.shell.seed, () => "E");
+      if (!drop.landed) throw new Error("A standing building was there to name.");
+      expect(isFallen(h.play, drop.spaceId)).toBe(false);
+      named.add(drop.spaceId);
+      setBuildingSkulls(h.play, counted, 1);
+    }
+    expect(clock.supply).toBe(4);
+    // Not only the one with a known count: an unknown count is not treated as more or fewer.
+    expect(rest.some((id) => named.has(id))).toBe(true);
+    for (const id of rest) expect(knownSkulls(clock, id)).toBeNull();
   });
 });

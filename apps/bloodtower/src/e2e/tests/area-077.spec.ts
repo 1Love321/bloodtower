@@ -335,11 +335,9 @@ test("AREA-077 cold start plays, enters every place, and leaves the session", as
         await settle(device, before);
         continue;
       }
-      const record = device.locator('button[data-action-id="record"]');
-      if ((await record.count()) > 0) {
-        const inside = device.locator('button[data-prompt-id$="--inside"]');
-        if ((await inside.count()) > 0) await actOn(device, inside);
-        else await actOn(device, record);
+      const put = device.locator('button[data-prompt-id^="skull-put-day-"]');
+      if ((await put.count()) > 0) {
+        await actOn(device, put);
         await settle(device, before);
         continue;
       }

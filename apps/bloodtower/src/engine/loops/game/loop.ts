@@ -138,9 +138,10 @@ const startOutcome = (end: GameEnd): OutcomeState => {
   const play = shell.play;
   const days = play?.dayNumber ?? 0;
   const questsDone = play ? ensureQuests(play).done.length : 0;
-  const skullsOnBoard = play
-    ? Object.values(ensureClock(play).skulls).reduce((sum, count) => sum + count, 0)
-    : 0;
+  const clock = play ? ensureClock(play) : null;
+  const skullsOnBoard = clock?.landingsUnknown
+    ? null
+    : Object.values(clock?.skulls ?? {}).reduce((sum, count) => sum + count, 0);
   // The outcome comes after the Tower's end hook and the finale flag (DEC-689, EV-06).
   if (play) ensureQuests(play).log.push(`game-end:${end.outcome}`);
   const flags = new Set(play ? ensureQuests(play).flags : []);

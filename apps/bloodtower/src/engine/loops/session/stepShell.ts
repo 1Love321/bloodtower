@@ -1278,6 +1278,10 @@ export const refreshOffersAfterRestore = (state: ShellState): ShellEffect[] => {
       // Set the table's Done or a freed skull's prompt is offered again (C3/15, EV-23).
       const local = frame.local as ChapterLocal;
       frame.local = { ...local, awaitingPress: false };
+    } else if (frame.loopId === "day") {
+      // A night's skull step is offered again; it never goes on without its press.
+      const local = frame.local as DayLocal;
+      if (local.phase.startsWith("skull-")) frame.local = { ...local, awaitingPress: false };
     } else if (frame.loopId === "game" && openingActiveIndex(state.openingIndex)) {
       const local = frame.local as GameLocal;
       frame.local = { ...local, awaitingPress: false, playStarted: false };

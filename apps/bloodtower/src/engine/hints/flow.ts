@@ -17,7 +17,7 @@ export const resetHints = (state: ShellState): void => {
   state.hintQueue = [];
 };
 
-const SKULL_PHASES = new Set(["skull-prompt", "skull-place", "skull-sim"]);
+const SKULL_PHASES = new Set(["skull-prompt", "skull-put", "skull-place", "skull-sim"]);
 
 const dayPhase = (state: ShellState): string | null => {
   const frame = state.loops.stack.find((row) => row.loopId === "day");

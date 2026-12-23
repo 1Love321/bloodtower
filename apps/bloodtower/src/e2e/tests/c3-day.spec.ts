@@ -63,8 +63,6 @@ type WireTable = {
   phase?: string | null;
   rolls?: WireRoll[];
   skull?: {
-    kingdomLabel: string | null;
-    buildings: { spaceId: string; skulls: number }[];
     lines?: string[];
   } | null;
 };
@@ -381,11 +379,10 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       await expect(board.locator("[data-hero-corruptions]")).toHaveCount(0);
       await expect(boardMain(board).locator("button")).toHaveCount(0);
 
-      // Night 1 without the tower: the board names the kingdom the engine drew (EV-10).
+      // Night 1 without the tower: the board names the building the engine drew (EV-10).
       await playUntil(pad, board, atPhase(board, "skull-sim", 1), "the night 1 skull");
       const night1 = await wireTable(board);
-      const kingdom = night1?.skull?.kingdomLabel;
-      expect(kingdom).toBeTruthy();
+      expect(night1?.skull?.lines?.length).toBeGreaterThan(0);
       const panel = board.locator("#skull");
       await expect(panel).toBeVisible();
       await expect(panel).toContainText("Night falls");
@@ -457,7 +454,7 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       // The night's skull panel before the quit, seeded, for the skull half after Continue.
       await playUntil(pad, board, atPhase(board, "skull-sim", 3), "day 3's skull");
       const before = (await wireTable(board))?.skull;
-      expect(before?.buildings.length).toBeGreaterThan(0);
+      expect(before?.lines?.length).toBeGreaterThan(0);
       const leftAtSkull = await band.locator("[data-days-left]").textContent();
 
       await pad.locator('[data-action="menu"]').click();
@@ -482,13 +479,9 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
         await playUntil(pad, board, atPhase(board, "turn", 3), "day 3's turn after Continue");
         await expect(band.locator("[data-days-left]")).toHaveText(leftBefore ?? "");
       }
-      // The same seeded night: same kingdom, same buildings, same skulls on each.
+      // The same seeded night: the same skulls on the same buildings.
       await playUntil(pad, board, atPhase(board, "skull-sim", 3), "day 3's skull after Continue");
       await expect(band.locator("[data-days-left]")).toHaveText(leftAtSkull ?? "");
-      const after = (await wireTable(board))?.skull;
-      expect(after?.kingdomLabel).toBe(before?.kingdomLabel);
-      expect(after?.buildings).toEqual(before?.buildings);
-      // The no-tower panel shows the lines only (CU/03); the counts ride the wire.
       expect((await wireTable(board))?.skull?.lines).toEqual(before?.lines);
     } finally {
       await context.close();
@@ -829,7 +822,7 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
     }
   });
 
-  test("EV-09: a seeded drop into a kingdom with a 3-skull building, placed on the iPad, makes it fall", async ({
+  test("DEC-1003: with the Tower a night asks nothing about the skulls; a fallen building is reported once", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(420_000);
@@ -837,10 +830,9 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       (space) => space.building && space.kingdom === "E",
     );
     const target = inE[0];
-    const other = inE[1];
-    if (!target || !other) throw new Error("The test board needs two buildings in E.");
-    // Four heroes: night 1 drops one skull, night 2 drops two. Night 1 goes to E and so does night
-    // 2's first; the second skull of night 2 shows the building that fell.
+    if (!target?.building) throw new Error("The test board needs a building in E.");
+    const kind = `${target.building.charAt(0).toUpperCase()}${target.building.slice(1)}`;
+    // Four heroes: night 1 drops one skull, night 2 drops two.
     const { session, context, pad, board } = await startGame(
       browser,
       testInfo,
@@ -849,55 +841,57 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       false,
       false,
       true,
-      { fakeWait: true, markers: `~test-skulls:${target.id}=3~test-kingdom:E+E` },
+      { fakeWait: true, markers: "~test-kingdom:E+E" },
     );
-    const record = (day: number, spaceId: string) =>
-      pad.locator(
-        `button[data-prompt-id="skull-record--${day}--${spaceId}"][data-action-id="record"]`,
-      );
-    const padBuildings = async () =>
-      (
-        await pad
-          .locator('button[data-action-id="record"]')
-          .evaluateAll((buttons) =>
-            buttons.map((button) => button.getAttribute("data-prompt-id") ?? ""),
-          )
-      )
-        .map((id) => id.split("--").slice(2).join("--"))
-        .filter((id) => id !== "inside")
-        .sort();
-    const standingInE = inE.map((space) => space.id).sort();
+    const done = (day: number) => pad.locator(`button[data-prompt-id="skull-put-day-${day}"]`);
+    const note = board.locator("#skull [data-skull-note]");
     try {
-      // Night 1: the board names E and the iPad lists only E's standing buildings.
-      await playUntil(pad, board, atPhase(board, "skull", 1), "day 1's skull placement");
-      const first = await wireTable(board);
-      expect(first?.skull?.kingdomLabel).toContain("(E)");
-      expect((first?.skull?.buildings ?? []).map((row) => row.spaceId).sort()).toEqual(standingInE);
+      // Night 1: one press to drop, one Done. No kingdom, no building and no "stayed inside".
+      await playUntil(pad, board, atPhase(board, "skull", 1), "day 1's skull");
+      await expect(note).toHaveText("Drop 1 skull into the Tower.");
+      await board.screenshot({ path: testInfo.outputPath("drop-board.png") });
+      await pad.screenshot({ path: testInfo.outputPath("drop-ipad.png") });
       await actByAction(pad, "continue");
-      await expect(record(1, other.id)).toBeVisible({ timeout: 20_000 });
-      expect(await padBuildings()).toEqual(standingInE);
-      // Through `actOn`, so the press waits for the host's ack and the new view. A bare click
-      // returns at once, and `playUntil` would then press a night-1 button the iPad is about to
-      // drop (#823).
-      await actOn(pad, record(1, other.id));
+      await expect(done(1)).toHaveText("Done", { timeout: 20_000 });
+      await expect(pad.locator('button[data-action-id="record"]')).toHaveCount(0);
+      await expect(note).toHaveText(
+        "Put each skull that came out on a building in that kingdom. If one stays inside, leave it.",
+      );
+      await board.screenshot({ path: testInfo.outputPath("put-board.png") });
+      await pad.screenshot({ path: testInfo.outputPath("put-ipad.png") });
+      await actOn(pad, done(1));
 
-      // Night 2, first skull: E again, with the 3-skull building listed and not auto-advanced.
-      await playUntil(pad, board, atPhase(board, "skull", 2), "day 2's skull placement");
+      // Night 2: both skulls in one step, and it waits for the table.
+      await playUntil(pad, board, atPhase(board, "skull", 2), "day 2's skulls");
+      await expect(note).toHaveText("Drop 2 skulls into the Tower.");
       await actByAction(pad, "continue");
-      await expect(record(2, target.id)).toBeVisible({ timeout: 20_000 });
-      expect(await padBuildings()).toEqual(standingInE);
+      await expect(done(2)).toBeVisible({ timeout: 20_000 });
       session.waitClock?.advance(5_000);
       await holdsFor(300, async () => expect((await wireTable(board))?.phase).toBe("skull"));
-      const seeded = (await wireTable(board))?.skull?.buildings.find(
-        (row) => row.spaceId === target.id,
-      );
-      expect(seeded?.skulls).toBe(3);
 
-      // The press makes it fall: the board names it, and it leaves the iPad's list.
-      await actOn(pad, record(2, target.id));
-      await expect(board.locator("[data-fell]").first()).toBeVisible({ timeout: 20_000 });
-      await expect(record(2, target.id)).toHaveCount(0);
-      expect((await padBuildings()).includes(target.id)).toBe(false);
+      // The report: a kingdom, a building, then the press that says it. Back sends nothing.
+      await pad.locator("[data-fallen-open]").click();
+      await pad.locator('button[data-fallen-kingdom="E"]').click();
+      await pad.screenshot({ path: testInfo.outputPath("fallen-ipad.png") });
+      await expect(pad.locator("[data-fallen-confirm]")).toBeDisabled();
+      await pad.locator(`button[data-fallen-building="${kind}"]`).click();
+      await expect(pad.locator("[data-fallen-confirm]")).toHaveText(`${kind} fell`);
+      await pad.locator("[data-fallen-confirm]").click();
+      await expect(board.locator(`[data-fell^="The ${kind} in "]`)).toBeVisible({
+        timeout: 20_000,
+      });
+      await board.screenshot({ path: testInfo.outputPath("fell-board.png") });
+
+      // It is closed, so it cannot be reported twice; the step still ends on Done.
+      await pad.locator("[data-fallen-open]").click();
+      await pad.locator('button[data-fallen-kingdom="E"]').click();
+      await expect(pad.locator(`button[data-fallen-building="${kind}"]`)).toBeDisabled();
+      await pad.locator("[data-fallen-back]").click();
+      await pad.locator("[data-fallen-back]").click();
+      await actOn(pad, done(2));
+      await expect
+        .poll(async () => (await wireTable(board))?.phase, { timeout: 20_000 })
+        .not.toBe("skull");
     } finally {
       await context.close();
       await session.host.close();

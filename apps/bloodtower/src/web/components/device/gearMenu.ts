@@ -54,7 +54,7 @@ export const HELP_LINES: Record<string, string> = {
     "Tick the rows that show as an aid, then tap Done. You do not have to tick them all.",
   // C4/13 Copy `help.seal-break-live`: the close Scroll through the freed skulls, with the tower.
   "seal-break-live":
-    "Tick the rows on Set the table as an aid, then tap Done. Then pick a kingdom and a building for each freed skull and tap Place skull.",
+    "Tick the rows on Set the table as an aid, then tap Done. Then put the skulls that fell out on buildings and tap Done. If one took a building's 4th skull, tap A building fell.",
   "outcome-scene": "The chapter is over. See how it ended; the game stats come next.",
   // C5/09 Copy `help.finale-and-endings`: the last choice and the ending it plays.
   "finale-and-endings":

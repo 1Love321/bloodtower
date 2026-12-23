@@ -295,7 +295,8 @@ describe("C3/16 outcome scene (win or loss)", () => {
     expect(outcomeOf(game)).toMatchObject({
       stage: "summary",
       sceneId: "loss-skulls",
-      summary: "1 days. 0 quests done. 1 skulls on the board.",
+      // The table placed that skull or left it inside: the app does not know, so it does not say.
+      summary: "1 days. 0 quests done.",
       cue: null,
     });
     expect(pressable(game)).toEqual([]);
@@ -314,6 +315,29 @@ describe("C3/16 outcome scene (win or loss)", () => {
       how: "skulls",
       sceneId: "loss-skulls",
     });
+  });
+
+  it("DEC-1003, DEC-915: with the Tower the fourth building the table reports ends the game", async () => {
+    const east = PROVING_GROUNDS_PLAY.board.spaces.filter((s) => s.kingdom === "E" && s.building);
+    const fallen = east.slice(0, 3).map((s) => `${s.id}=4`);
+    const game = await realGame(`${SEED}~test-skulls:${fallen.join(",")}`, { tower: true });
+    const press = async (start: string) => {
+      const row = pressable(game).find((a) => a.promptId.startsWith(start));
+      if (!row) throw new Error(`Nothing starts with ${start}.`);
+      await game.act(row.promptId, row.actionId);
+    };
+    await press("end-turn--");
+    await press("skull-drop-day-1");
+    expect(outcomeOf(game)).toBeNull();
+    // A building that has fallen is not on the list, so the press is a fourth one.
+    expect(pressable(game).some((a) => a.promptId.endsWith(east[0]?.id ?? ""))).toBe(false);
+    await press("skull-fell--1--");
+    expect(outcomeOf(game)).toMatchObject({
+      outcome: "lost",
+      reason: "buildings",
+      sceneId: "loss-buildings",
+    });
+    expect(pressable(game)).toEqual([]);
   });
 
   it("EV-02: third corruption in a scene reaches loss-corruption at once, before day end", async () => {
@@ -669,9 +693,6 @@ describe("C3/16 outcome scene (win or loss)", () => {
       const dropPrompt = pressable(skullsGame).find((a) => a.actionId === "continue");
       if (!dropPrompt) throw new Error("Expected skull drop continue action.");
       await skullsGame.act(dropPrompt.promptId, dropPrompt.actionId);
-      const skullTarget = pressable(skullsGame).find((a) => a.actionId === "record");
-      if (!skullTarget) throw new Error("Expected skull record action.");
-      await skullsGame.act(skullTarget.promptId, skullTarget.actionId);
 
       expect(skullsGame.session.state().hint).toBeNull();
       expect(skullsGame.session.state().hintHold).toBeNull();

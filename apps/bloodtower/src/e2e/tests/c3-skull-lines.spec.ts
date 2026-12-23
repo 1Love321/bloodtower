@@ -132,7 +132,7 @@ const expectStacked = async (board: Page, lines: string[]) => {
   const panel = board.locator("#skull");
   await expect(panel).toBeVisible({ timeout: 20_000 });
   await expect(panel.locator("[data-skull-heading]")).toHaveText("Night falls");
-  await expect(panel.locator("[data-skull-kingdom], [data-skull-buildings]")).toHaveCount(0);
+  await expect(panel.locator("[data-skull-note]")).toHaveCount(0);
   const items = panel.locator("[data-skull-line]");
   await expect(items).toHaveCount(lines.length);
   expect(await items.allTextContents()).toEqual(lines);
@@ -249,17 +249,14 @@ test.describe("CU/03 stacked skull lines", () => {
     const withTower = await startGame(browser, testInfo, { tower: true, rewrite: null });
     try {
       await playUntil(withTower.pad, withTower.board, "skull", "the tower-on skull prompt");
-      // The table rolls the kingdom die and says so; only then do the building prompts open.
+      // The table drops it and puts it on the Board; the app asks nothing about where (DEC-1003).
       await actByAction(withTower.pad, "continue");
-      const records = withTower.pad.locator(
-        'main.bt-device button[data-action-id="record"][data-prompt-id^="skull-record--"]',
-      );
-      await expect(records.first()).toBeEnabled({ timeout: 20_000 });
-      const ids = await records.evaluateAll((nodes) =>
-        nodes.map((node) => node.getAttribute("data-prompt-id") ?? ""),
-      );
-      const buildings = ids.filter((id) => !id.endsWith("--inside"));
-      expect(buildings).toHaveLength(16);
+      await expect(
+        withTower.pad.locator('main.bt-device button[data-prompt-id="skull-put-day-1"]'),
+      ).toBeEnabled({ timeout: 20_000 });
+      await expect(
+        withTower.pad.locator('main.bt-device button[data-action-id="record"]'),
+      ).toHaveCount(0);
       // The app picked none: no line, and the phase waits on the table.
       const table = await wireTable(withTower.board);
       expect(table?.phase).toBe("skull");

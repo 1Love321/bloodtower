@@ -18,12 +18,12 @@ import { SetTheTableDevice } from "../board/SetTheTable.tsx";
 import { DeviceErrorBanner, type DeviceErrorBannerModel } from "../errors/DeviceErrorBanner.tsx";
 import { ChromeBar } from "./ChromeBar.tsx";
 import { EventChoices, eventSceneFor, isEventChoice, isFightEvent } from "./EventChoices.tsx";
+import { FallenPicker } from "./FallenPicker.tsx";
 import { helpScreenFor, type MenuContext } from "./gearMenu.ts";
 import { FallenNote, PlaceMenu } from "./PlaceMenu.tsx";
 import { EndTick, RewardTaker, showsBattleEnd, showsRewardTaker } from "./RewardTaker.tsx";
 import { battleHelpFor, battleSceneFor, isBattleButton, RoundPicker } from "./RoundPicker.tsx";
 import { SettingsPicker } from "./SettingsPicker.tsx";
-import { SkullPlacer } from "./SkullPlacer.tsx";
 import { Standby } from "./Standby.tsx";
 import { isTombButton, TombPicker, tombSceneFor } from "./TombPicker.tsx";
 import { FightTowerMark, TowerMark } from "./TowerMark.tsx";
@@ -1083,6 +1083,8 @@ export function CoreDeviceScreen({
 }) {
   // A hint is on the Story board: this iPad keeps its prior screen, every control greyed (CU/09).
   const live = connected && !view.held;
+  /** The skull step "A building fell" was opened on, by its Done press; null while it is closed. */
+  const [fellStep, setFellStep] = useState<string | null>(null);
   const volumes = view.actions.filter((action) => action.actionId === "volume-play");
   const keep = view.actions.find((action) => action.actionId === "volume-keep");
   const tryAnother = view.actions.find((action) => action.actionId === "volume-again");
@@ -1109,7 +1111,7 @@ export function CoreDeviceScreen({
       action.actionId !== "build" &&
       !action.promptId.startsWith("table-done--") &&
       !action.promptId.startsWith("table-seal--") &&
-      !(view.table?.freedSkull && action.actionId === "record"),
+      !action.promptId.startsWith("skull-fell--"),
   );
   // The chapter's beats (C3/15): no Next on the card, stamp, close or Reveal; Set the table has Done.
   const beat = view.screen === "play" ? (view.table?.chapterBeat ?? null) : null;
@@ -1339,8 +1341,13 @@ export function CoreDeviceScreen({
   // The building menu is the whole screen (UI-043): the move heading, roster and hero lines step aside.
   const inBuilding = view.screen === "play" && Boolean(view.table?.building);
   // An event that offers Fight draws its own head, so the same lines step aside for it (C4/14).
-  // The freed-skull pick draws its own head too (C4/13 mockup tabs 3 and 4).
-  const freedSkull = view.screen === "play" ? (view.table?.freedSkull ?? null) : null;
+  // While skulls are placed the table can say that a building fell (DEC-1003). The list belongs to
+  // the step it was opened on, so it never opens by itself on a later night.
+  const fallenPick = view.screen === "play" ? (view.table?.fallenPick ?? null) : null;
+  const skullStep = pinned[0]?.promptId ?? null;
+  const reportingFall = fallenPick !== null && skullStep !== null && fellStep === skullStep;
+  const skullNote =
+    view.screen === "play" ? (view.table?.skullsNote ?? view.table?.skull?.note ?? null) : null;
   // The last seal break's card is its own head too (C4/13 mockup `#final-seal`).
   const finalSeal = beat?.seal?.heading != null;
   // Set the table draws its own head too (C4/13 mockup `#set-table-seal`).
@@ -1353,7 +1360,7 @@ export function CoreDeviceScreen({
     lastChoice !== null ||
     battleScene !== null ||
     isFightEvent(view) ||
-    freedSkull !== null ||
+    reportingFall ||
     setTable ||
     finalSeal;
   const panel = ownsPanel(view);
@@ -1552,8 +1559,13 @@ export function CoreDeviceScreen({
               ) : null}
             </section>
           )
-        ) : freedSkull ? (
-          <SkullPlacer pick={freedSkull} live={live} onAct={onAct} />
+        ) : fallenPick && reportingFall ? (
+          <FallenPicker
+            pick={fallenPick}
+            live={live}
+            onAct={onAct}
+            onClose={() => setFellStep(null)}
+          />
         ) : onSessionScreen ? (
           <>
             <p
@@ -1592,11 +1604,9 @@ export function CoreDeviceScreen({
                   ? purseLine(view.chance)
                   : view.shows}
             </p>
-            {view.table?.phase === "skull" ? (
+            {skullNote ? (
               <p className="mt-2 text-lg" data-day-step="skull">
-                {view.table.skull?.kingdomLabel
-                  ? `A skull falls in ${view.table.skull.kingdomLabel}. Where does it land?`
-                  : "A skull falls. Where does it land?"}
+                {skullNote}
               </p>
             ) : null}
             {pickParty ? (
@@ -1798,11 +1808,24 @@ export function CoreDeviceScreen({
             {scrolling.length > 0 ? (
               <div className="mt-6 flex flex-col gap-3">{scrolling.map(renderAction)}</div>
             ) : null}
+            {fallenPick ? (
+              <div className="mt-6 flex flex-col gap-3">
+                <button
+                  type="button"
+                  className="bt-secondary"
+                  data-fallen-open=""
+                  disabled={!live}
+                  onClick={() => setFellStep(skullStep)}
+                >
+                  A building fell
+                </button>
+              </div>
+            ) : null}
           </>
         )}
       </div>
       {/* @bt-visual-ignore: the pinned buttons follow the screen's part, `part` in meta */}
-      {panel || outcome || onSessionScreen || pinned.length === 0 ? null : (
+      {panel || outcome || onSessionScreen || reportingFall || pinned.length === 0 ? null : (
         <div className="bt-pinned flex flex-col gap-3">{pinned.map(renderAction)}</div>
       )}
       <ChromeBar

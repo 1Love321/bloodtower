@@ -22,13 +22,20 @@ import {
   heroCount,
   noteNode,
   recordSkippedDrop,
+  spendTowerSkulls,
   takeSeedKingdom,
 } from "./clock.ts";
 import { requestDayStartCue } from "./cues.ts";
 import { applyRegroupQueue, regroupQueue } from "./regroup.ts";
 import { setDayMoves } from "./roll.ts";
 import { dropsThisNight, kingdomFromD4 } from "./rules.ts";
-import { offerSkullPlacement, simulateSkullDrop } from "./skull.ts";
+import {
+  offerFallen,
+  offerSkullPlacement,
+  recordsLandings,
+  simulateSkullDrop,
+  stopRecording,
+} from "./skull.ts";
 import { type EffectsWait, effectsWaitFor, eventWaitFor, movesWaitFor } from "./wait.ts";
 
 export type DayPhase =
@@ -36,6 +43,9 @@ export type DayPhase =
   | "roll"
   | "groups"
   | "skull-prompt"
+  /** The skulls are out of the Tower: the table puts them on the Board and reports nothing. */
+  | "skull-put"
+  /** Only from before #1222: the table recorded where each skull landed. */
   | "skull-place"
   | "skull-sim"
   | "effects"
@@ -48,8 +58,9 @@ export type DayLocal = {
   groupIndex: number;
   awaitingPress: boolean;
   awaitingChild: boolean;
-  /** Set by a skull-record press. The body spends it and asks for the next skull. */
+  /** Set by the press that ends a skull step. The body spends it. */
   skullPlaced: boolean;
+  /** Skulls due tonight that have not left the reserve yet. */
   skullsLeft: number;
   /**
    * The wait of the day's moves, an event's result or the effects panel, as data (C3/20): the
@@ -70,6 +81,9 @@ export type DayLocal = {
   /** The event's Fight started the battle loop, which is on the stack now (C4/02). */
   battleChild?: boolean;
 };
+
+/** Done, once the night's skulls are on the Board (DEC-1003). It uses the action `continue`. */
+export const skullPutPromptId = (day: number): string => `skull-put-day-${day}`;
 
 /** Prompt id of one event choice (C3/12). The choice list is the same for any event. */
 export const EVENT_CHOICE_PREFIX = "event-choice--";
@@ -162,8 +176,8 @@ const leaveRegroup = (local: DayLocal): DayLocal => {
   };
 };
 
-/** Adds a game's skull-drop count the way a recorded drop does (SCR-019 slice). */
-const countSimulatedSkull = (day: number): void => {
+/** Adds the night to the game's count of nights with a drop, once (SCR-019 slice). */
+const countNightDrop = (day: number): void => {
   const tally = shellState().tally;
   if (day === tally.skullDay) return;
   tally.skulls = (tally.skulls ?? 0) + 1;
@@ -203,7 +217,7 @@ const simulateDrops = (
       break;
     }
   }
-  if (landed > 0) countSimulatedSkull(play.dayNumber);
+  if (landed > 0) countNightDrop(play.dayNumber);
   return {
     ...local,
     phase: "skull-sim",
@@ -212,6 +226,13 @@ const simulateDrops = (
     skullPlaced: false,
     skullsLeft: 0,
   };
+};
+
+/** The skulls due tonight went into the Tower: each leaves the reserve, once (DEC-1003). */
+const spendNight = (local: DayLocal): DayLocal => {
+  const play = playState();
+  if (spendTowerSkulls(play, local.skullsLeft) > 0) countNightDrop(play.dayNumber);
+  return { ...local, skullsLeft: 0 };
 };
 
 const startClose = (local: DayLocal, effects: LoopContext<DayLocal>["effects"]): DayLocal => {
@@ -237,7 +258,7 @@ const startClose = (local: DayLocal, effects: LoopContext<DayLocal>["effects"]):
   noteNode(play, ".11");
   clock.pendingKingdoms = [];
   clock.expectKingdom = null;
-  const seeded = takeSeedKingdom(clock);
+  const seeded = recordsLandings() ? takeSeedKingdom(clock) : null;
   if (seeded) {
     clock.pendingKingdoms = [seeded];
     clock.expectKingdom = seeded;
@@ -395,6 +416,7 @@ export const dayLoop: LoopDefinition<DayLocal, DayResult> = {
     clock.shifts = {};
     clock.turns = [];
     clock.nightDrops = [];
+    clock.nightFallen = [];
     clock.pendingKingdoms = [];
     clock.expectKingdom = null;
     clock.outcome = null;
@@ -487,6 +509,13 @@ export const dayLoop: LoopDefinition<DayLocal, DayResult> = {
 
     if (local.phase === "event") return eventScene(local, ctx);
 
+    // A save from before #1222 stopped while its skulls were being recorded. They are out of the
+    // Tower, so the table puts them on the Board; Done takes the ones still due from the reserve.
+    if (local.phase === "skull-place" && !recordsLandings()) {
+      stopRecording(play);
+      local = { ...local, phase: "skull-put", awaitingPress: false, skullPlaced: false };
+    }
+
     // The tower went on without mid-night (Go on without): the rest of the night is drawn.
     if (
       !shell.towerLinked &&
@@ -500,6 +529,10 @@ export const dayLoop: LoopDefinition<DayLocal, DayResult> = {
       // The press sets `skullPlaced`; a step that is not a press leaves the board's line standing.
       if (!local.skullPlaced) {
         if (!local.awaitingPress) {
+          // With no counts the app cannot tell a 4th skull from the first: the table says (DEC-1003).
+          if (clock.landingsUnknown && clock.outcome?.lost !== true) {
+            offerFallen(play.dayNumber, ctx);
+          }
           const promptId = `skull-sim-day-${play.dayNumber}`;
           ctx.offerPrompt(promptId, "continue");
           recordOffer(promptId, "continue");
@@ -511,13 +544,39 @@ export const dayLoop: LoopDefinition<DayLocal, DayResult> = {
     }
 
     if (local.phase === "skull-prompt") {
-      if (!local.awaitingPress) {
-        const promptId = `skull-drop-day-${play.dayNumber}`;
-        ctx.offerPrompt(promptId, "continue");
-        recordOffer(promptId, "continue");
+      const recorded = recordsLandings();
+      if (!local.awaitingPress || (!recorded && !local.skullPlaced)) {
+        if (!local.awaitingPress) {
+          const promptId = `skull-drop-day-${play.dayNumber}`;
+          ctx.offerPrompt(promptId, "continue");
+          recordOffer(promptId, "continue");
+        }
         return { local: { ...local, awaitingPress: true }, passComplete: false };
       }
-      local = { ...local, phase: "skull-place", awaitingPress: false, skullPlaced: false };
+      local = {
+        ...(recorded ? local : spendNight(local)),
+        phase: recorded ? "skull-place" : "skull-put",
+        awaitingPress: false,
+        skullPlaced: false,
+      };
+      // The last skull of the reserve ends the game before anyone places it (DEC-905).
+      if (clock.outcome?.lost === true) return dayLoop.body(local, ctx);
+    }
+
+    if (local.phase === "skull-put") {
+      if (!local.skullPlaced) {
+        if (!local.awaitingPress) {
+          offerFallen(play.dayNumber, ctx);
+          // Done last: it is the one a save names as the open prompt.
+          ctx.offerPrompt(skullPutPromptId(play.dayNumber), "continue");
+          recordOffer(skullPutPromptId(play.dayNumber), "continue");
+        }
+        return { local: { ...local, awaitingPress: true }, passComplete: false };
+      }
+      local = { ...spendNight(local), awaitingPress: false, skullPlaced: false };
+      if (clock.outcome?.lost === true) return dayLoop.body(local, ctx);
+      noteNode(play, ".33");
+      local = { ...local, phase: "check" };
     }
 
     if (local.phase === "skull-place") {

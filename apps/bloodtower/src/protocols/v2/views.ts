@@ -218,17 +218,10 @@ export const hintViewSchema = z.strictObject({
 });
 export type HintView = z.infer<typeof hintViewSchema>;
 
-const skullBuildingSchema = z.strictObject({
-  spaceId: z.string().min(1).max(80),
-  name: z.string().min(1).max(80),
-  skulls: z.number().int().min(0).max(99),
-  fallen: z.boolean(),
-});
-
-/** Skull placement (DEC-092) and the simulated drop (DEC-305): the kingdom and its buildings. */
+/** The night's skulls: what the table does with the Tower (DEC-1003), or the simulated drop (DEC-305). */
 const daySkullSchema = z.strictObject({
-  kingdomLabel: z.string().min(1).max(40).nullable(),
-  buildings: z.array(skullBuildingSchema).max(64),
+  /** Drop them, or place them. Null without the Tower: `lines` say it. */
+  note: z.string().min(1).max(120).nullable(),
   /** Buildings that fell tonight, named for the board (DEC-093). */
   fell: z.array(z.string().min(1).max(80)).max(16),
   /** The simulated drop, one line per skull in drop order, never cut or merged (PT-07). */
@@ -390,7 +383,8 @@ const buildingPanelSchema = z.strictObject({
     })
     .nullable(),
   holdMs: z.number().int().min(1).max(60_000),
-  skulls: z.number().int().min(0).max(99),
+  /** Null: the app does not know the count. Never shown as 0. */
+  skulls: z.number().int().min(0).max(99).nullable(),
   movesLeft: z.number().int().min(0).max(99).nullable(),
   /** The quest scene, only while the group is inside a quest (C3/14). */
   quest: questSceneSchema.nullable().optional(),
@@ -1103,8 +1097,9 @@ const tableBandSchema = z.strictObject({
   lastChoice: lastChoiceSceneSchema.nullable().optional(),
   /** The board's line while a broken seal's freed skulls wait to be placed (C4/13). */
   skullsNote: z.string().min(1).max(120).nullable().optional(),
-  /** The iPad's freed-skull pick, kingdom then building (C4/13). */
-  freedSkull: z
+  skullsFell: z.array(z.string().min(1).max(120)).max(16).optional(),
+  /** The iPad's "A building fell" list, kingdom then building (DEC-1003). */
+  fallenPick: z
     .strictObject({
       kingdoms: z
         .array(
@@ -1114,11 +1109,11 @@ const tableBandSchema = z.strictObject({
             buildings: z
               .array(
                 z.strictObject({
-                  name: z.string().min(1).max(40),
+                  name: z.string().min(1).max(80),
                   promptId: z.string().min(1).max(120).nullable(),
                 }),
               )
-              .max(8),
+              .max(64),
           }),
         )
         .max(4),
@@ -1421,6 +1416,8 @@ export const pieceCheckViewSchema = z.strictObject({
     )
     .max(64)
     .optional(),
+  /** Skulls landed that nobody reported (DEC-1003): a building not listed is not known, never 0. */
+  skullCounts: z.literal("unavailable").optional(),
   foes: z
     .array(
       z.strictObject({

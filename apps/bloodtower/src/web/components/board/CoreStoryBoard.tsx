@@ -411,6 +411,11 @@ export function CoreStoryBoard({
             <p className="bt-freed-skulls__line" data-skulls-note="" data-dialog-line="">
               {table.skullsNote}
             </p>
+            {(table.skullsFell ?? []).map((name) => (
+              <p key={name} className="bt-freed-skulls__line" data-fell={name}>
+                {name} falls.
+              </p>
+            ))}
           </DialogFrame>
         ) : null}
         {showMove &&

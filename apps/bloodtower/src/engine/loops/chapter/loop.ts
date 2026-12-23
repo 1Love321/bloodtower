@@ -2,7 +2,17 @@ import { AUTO_ADVANCE_MS } from "../../../protocols/v2/views.ts";
 import type { LoopDefinition } from "../../loop/types.ts";
 import { type DayLoss, ensureClock, isGameLost, noteNode } from "../day/clock.ts";
 import type { DayResult } from "../day/loop.ts";
-import { applySkullRecord, offerSkullPlacement, parseSkullRecordPrompt } from "../day/skull.ts";
+import {
+  applyFellPress,
+  applySkullRecord,
+  offerFallen,
+  offerSkullPlacement,
+  parseFellPrompt,
+  parseSkullRecordPrompt,
+  recordsLandings,
+  skullsMayBeInside,
+  stopRecording,
+} from "../day/skull.ts";
 import { ensureQuests } from "../quest/store.ts";
 import { recordOffer, requestCheckpoint, shellState } from "../session/shellRef.ts";
 import { towerTriggerFired } from "../tower/unlock.ts";
@@ -86,6 +96,9 @@ export const tableSealOpenPromptId = (chapter: number, ticked: boolean): string 
  */
 export const sealContinuePromptId = (chapter: number): string => `seal-continue--${chapter}`;
 export const SEAL_CONTINUE_ACTION = "continue";
+
+/** Done, once the skulls a broken seal let out are on the Board (DEC-1003). Action `continue`. */
+export const sealSkullsPromptId = (chapter: number): string => `seal-skulls--${chapter}`;
 
 const parseTablePress = (
   promptId: string,
@@ -221,8 +234,9 @@ const questsAllDone = (play: PlayState, store: ChapterStore, chapter: number): b
 
 /**
  * MEC-033 close, with the tower: the chapter's seal breaks (seal N at chapter N, else the first
- * still whole). With `consequences`, its glyph's boon takes effect and the skulls it frees go back
- * on the board (DEC-303, DEC-409, PT-21). The last break of a game that ends at chapter 3 has
+ * still whole). With `consequences`, its glyph's boon takes effect and the table places the skulls
+ * that fall out (DEC-303, DEC-409, PT-21). They left the reserve when they went in, so it does not
+ * change, and nobody says how many there were (DEC-1003). The last break of a game that ends at chapter 3 has
  * neither (C4/08 EV-07).
  */
 const breakSeal = (
@@ -246,6 +260,15 @@ const breakSeal = (
   if (!consequences) return seal;
   store.boons.push(seal.boon);
   store.rollBonus = (store.rollBonus ?? 0) + (seal.moves ?? 0);
+  if (!recordsLandings()) {
+    store.placing = skullsMayBeInside(play);
+    if (store.placing) {
+      stopRecording(play);
+      // The TV names the buildings this break fells, not last night's.
+      clock.nightFallen = [];
+    }
+    return seal;
+  }
   const min = Math.min(store.plan.sealBreakMin, clock.held);
   const freed = nextPlayRng(seed, play).int(min, clock.held);
   // A held skull already left the supply; placing it again must not spend it twice.
@@ -260,7 +283,10 @@ type Step = { local: ChapterLocal; passComplete: boolean };
 
 const waiting = (local: ChapterLocal): Step => ({ local, passComplete: false });
 
-/** MEC-033 .25 to .29: freed skulls go back on the board, one prompt at a time (DEC-409). */
+/**
+ * MEC-033 .25 to .29: the table puts the freed skulls on the Board, then Done (DEC-1003). It reports
+ * only a building that fell. A replay from before #1222 records them one at a time (DEC-409).
+ */
 const placeStep = (
   local: ChapterLocal,
   store: ChapterStore,
@@ -285,7 +311,7 @@ const placeStep = (
       passComplete: true,
     };
   }
-  if (store.skullsToPlace < 1) {
+  if (!store.placing && store.skullsToPlace < 1) {
     if (store.pending?.toTower) store.towerUnlocked = true;
     store.pending = null;
     goTo(store, "days");
@@ -294,7 +320,13 @@ const placeStep = (
   }
   if (local.awaitingPress) return waiting(local);
   note(store, ".25");
-  offerSkullPlacement(play.dayNumber, ctx, { stayedInside: false });
+  if (store.placing) {
+    offerFallen(play.dayNumber, ctx);
+    ctx.offerPrompt(sealSkullsPromptId(local.chapter), "continue");
+    recordOffer(sealSkullsPromptId(local.chapter), "continue");
+  } else {
+    offerSkullPlacement(play.dayNumber, ctx, { stayedInside: false });
+  }
   return waiting({ ...local, awaitingPress: true });
 };
 
@@ -304,7 +336,7 @@ const showTable = (play: PlayState, store: ChapterStore, chapter: number): void 
   store.table = {
     chapter,
     seal: store.pending?.seal ?? null,
-    skulls: store.skullsToPlace,
+    skulls: store.placing === true || store.skullsToPlace,
     quests: chapterDef(store, chapter).quests.map((q) => q.id),
   };
   note(store, `table.shown:${chapter}`);
@@ -383,6 +415,15 @@ const beatStep = (
   play: PlayState,
   ctx: BodyCtx,
 ): Step | null => {
+  // A save from before #1222 put the freed skulls back in the reserve until each was recorded. They
+  // left it when they went into the Tower, so they come out again, once, and the table places them.
+  if (store.skullsToPlace > 0 && !recordsLandings()) {
+    ensureClock(play).supply -= store.skullsToPlace;
+    store.skullsToPlace = 0;
+    store.placing = true;
+    stopRecording(play);
+    local = { ...local, awaitingPress: false };
+  }
   const stage = store.stage ?? "days";
   const chapter = local.chapter;
   // The finale is won only by the Tower. A finale on a won beat without that win is a save from
@@ -568,7 +609,7 @@ export const chapterLoop: LoopDefinition<ChapterLocal, ChapterResult> = {
 
 /**
  * A chapter press (routed by the press router with the chapter frame's local): Set the table's
- * Done (PT-21), or a freed skull placed (MEC-033 .25 to .29). Returns the new local.
+ * Done (PT-21), or the freed skulls placed (MEC-033 .25 to .29). Returns the new local.
  */
 export const handleChapterPress = (
   local: ChapterLocal,
@@ -609,7 +650,7 @@ export const handleChapterPress = (
       store.sealBroken = [...(store.sealBroken ?? []), number];
     }
     store.table = null;
-    if (store.skullsToPlace > 0) {
+    if (store.placing || store.skullsToPlace > 0) {
       goTo(store, "place");
     } else {
       store.pending = null;
@@ -617,6 +658,20 @@ export const handleChapterPress = (
     }
     checkpoint(play);
     return { ...local, awaitingPress: false };
+  }
+  if (store.stage === "place" && store.placing) {
+    if (actionId === "continue" && promptId === sealSkullsPromptId(local.chapter)) {
+      store.placing = false;
+      logEvent(store, "skulls.placed", local.chapter);
+      noteNode(play, ".29");
+      note(store, ".29");
+      return { ...local, awaitingPress: false };
+    }
+    if (actionId === "record" && parseFellPrompt(promptId) && applyFellPress(promptId)) {
+      checkpoint(play);
+      return { ...local, awaitingPress: false };
+    }
+    return local;
   }
   const record = parseSkullRecordPrompt(promptId);
   if (local.phase !== "place" || !record) return local;

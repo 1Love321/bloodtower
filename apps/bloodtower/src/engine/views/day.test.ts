@@ -53,7 +53,8 @@ describe("day phase", () => {
     expect(dayPhaseView("regroup", false)).toBe("regroup");
     expect(dayPhaseView("roll", false)).toBe("roll");
     expect(dayPhaseView("groups", false)).toBe("turn");
-    expect(dayPhaseView("skull-place", false)).toBe("skull");
+    expect(dayPhaseView("skull-prompt", false)).toBe("skull");
+    expect(dayPhaseView("skull-put", false)).toBe("skull");
     expect(dayPhaseView("skull-sim", false)).toBe("skull-sim");
     expect(dayPhaseView("check", true)).toBe("effects");
     expect(dayPhaseView("check", false)).toBe("turn");

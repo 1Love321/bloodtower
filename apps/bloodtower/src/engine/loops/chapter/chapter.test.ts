@@ -7,10 +7,16 @@ import {
   startRootLoop,
 } from "../../loop/runtime.ts";
 import type { LoopDefinition, LoopRegistry } from "../../loop/types.ts";
-import { checkChapter, ensureClock, markQuestWon, setBuildingSkulls } from "../day/clock.ts";
+import {
+  checkChapter,
+  ensureClock,
+  markQuestWon,
+  reportFallen,
+  setBuildingSkulls,
+} from "../day/clock.ts";
 import type { DayResult } from "../day/loop.ts";
 import { type SplitMoveShift, setDayMoves, splitShiftOf } from "../day/roll.ts";
-import { skullRecordPromptId } from "../day/skull.ts";
+import { fellPromptId, skullRecordPromptId, withRecordedLandings } from "../day/skull.ts";
 import { openMenu } from "../encounter/picks.ts";
 import { groupTurnLoop } from "../group-turn/loop.ts";
 import { openQuestAt } from "../quest/quest.ts";
@@ -31,6 +37,7 @@ import {
   type ChapterResult,
   chapterLoop,
   handleChapterPress,
+  sealSkullsPromptId,
   TABLE_DONE_ACTION,
   TABLE_SEAL_ACTION,
   tableDonePromptId,
@@ -189,6 +196,21 @@ const pressTableDone = (run: Run): void => {
   resume(run);
 };
 
+/** One press on the chapter frame, then the loops run on. */
+const pressChapter = (run: Run, promptId: string, actionId: string): void => {
+  const frame = chapterFrame(run);
+  if (!frame) throw new Error("no chapter frame");
+  frame.local = handleChapterPress(frame.local as ChapterLocal, promptId, actionId);
+  // Clear the open prompt, so a prompt offered after this press is the only one left to see.
+  run.runtime.prompt = null;
+  resume(run);
+};
+const reportFell = (run: Run, spaceId: string): void =>
+  pressChapter(run, fellPromptId(run.play.dayNumber, spaceId), "record");
+/** Done, once the skulls that fell out with the seal are on the Board. */
+const pressPlaced = (run: Run): void =>
+  pressChapter(run, sealSkullsPromptId(ensureChapters(run.play).current), "continue");
+
 const chapterResult = (run: Run): ChapterResult | undefined => {
   const end = run.effects.find((e) => e.kind === "loop-end" && e.loopId === "chapter");
   return end && "result" in end ? (end.result as ChapterResult) : undefined;
@@ -252,15 +274,22 @@ describe("chapter loop (MEC-033)", () => {
   it("EV-04: with the tower a won chapter breaks a seal; its skulls go back after Set the table", () => {
     const run = setup({ tower: true });
     ensureClock(run.play).held = 2;
+    ensureClock(run.play).nightFallen = ["last-night"];
+    const supplyBefore = ensureClock(run.play).supply;
     script = { 1: { done: ["herald", "ambush"] } };
     start(run);
     const store = ensureChapters(run.play);
     expect(store.brokenSeals).toHaveLength(1);
+    // The TV names only what this break fells.
+    expect(ensureClock(run.play).nightFallen).toEqual([]);
     // Seal N breaks at chapter N.
     const sealed = { ...PLAN.seals[0], number: 1 };
     expect(store.brokenSeals).toEqual(["seal-a"]);
     expect(store.boons).toEqual([sealed.boon]);
-    expect(store.skullsToPlace).toBe(2);
+    // The skulls inside left the reserve when they went in: the break does not change it (DEC-1003).
+    expect(store.placing).toBe(true);
+    expect(store.skullsToPlace).toBe(0);
+    expect(ensureClock(run.play).supply).toBe(supplyBefore);
     // C3/15 (PT-21): the story first. Chapter 1 closes won, and no skull prompt shows yet.
     expect(chapterResult(run)).toMatchObject({ outcome: "won", chapter: 1, last: false });
     expect(store.entered).toEqual([1]);
@@ -272,51 +301,65 @@ describe("chapter loop (MEC-033)", () => {
     expect(store.entered).toEqual([1, 2]);
     const beats = ["card:2", "reveal:2", "table.shown:2"].map((n) => store.nodes.indexOf(n));
     expect(beats.every((at, k) => at >= 0 && (k === 0 || at > (beats[k - 1] ?? 0)))).toBe(true);
-    expect(store.table).toEqual({ chapter: 2, seal: sealed, skulls: 2, quests: ["c2-a"] });
+    expect(store.table).toEqual({ chapter: 2, seal: sealed, skulls: true, quests: ["c2-a"] });
     expect(two.runtime.prompt?.promptId).toBe("table-done--2");
 
-    // Only after Done: the two freed-skull prompts (DEC-409).
+    // Only after Done: the table puts what fell out on the Board, and says no more than Done.
     pressTableDone(two);
     expect(store.table).toBeNull();
-    expect(two.runtime.prompt?.promptId).toContain("skull-record--");
-    const supplyBefore = ensureClock(run.play).supply;
-    const building = spaceIn("N", 0);
-    for (let i = 0; i < 2; i++) {
-      const frame = chapterFrame(two);
-      if (!frame) throw new Error("no chapter frame");
-      const prompt = skullRecordPromptId(run.play.dayNumber, building);
-      frame.local = handleChapterPress(frame.local as ChapterLocal, prompt);
-      resume(two);
-    }
-    expect(store.skullsToPlace).toBe(0);
-    expect(ensureClock(run.play).skulls[building]).toBe(2);
-    // The freed skulls came back from the tower; the supply is spent once, not twice.
-    expect(ensureClock(run.play).supply).toBe(supplyBefore - 2);
+    expect(two.runtime.prompt?.promptId).toBe("seal-skulls--2");
+    pressPlaced(two);
+    expect(store.placing).toBe(false);
+    expect(ensureClock(run.play).supply).toBe(supplyBefore);
+    expect(ensureClock(run.play).landingsUnknown).toBe(true);
     // Then chapter 2's first day.
     expect(two.runtime.stack.map((f) => f.loopId)).toEqual(["chapter", "day"]);
     expect(store.pending).toBeNull();
   });
 
-  it("EV-04b: a freed skull that stayed inside is consumed like a placement", () => {
+  it("EV-04b: a building that takes its 4th freed skull is reported, once, and the step stays up", () => {
     const run = setup({ tower: true });
     ensureClock(run.play).held = 2;
+    const supply = ensureClock(run.play).supply;
     script = { 1: { done: ["herald", "ambush"] } };
     start(run);
-    const store = ensureChapters(run.play);
-    expect(store.skullsToPlace).toBe(2);
     const two = nextChapter(run);
-    for (let i = 0; i < 2; i++) {
-      const frame = chapterFrame(two);
-      if (!frame) throw new Error("no chapter frame");
-      const inside = skullRecordPromptId(run.play.dayNumber, "inside");
-      const next = handleChapterPress(frame.local as ChapterLocal, inside);
-      expect(next.awaitingPress).toBe(false);
-      expect(store.skullsToPlace).toBe(1 - i);
-      frame.local = next;
-      resume(two);
-    }
-    expect(store.skullsToPlace).toBe(0);
+    const fell = spaceIn("N", 0);
+    reportFell(two, fell);
+    expect(reportFallen(run.play, fell)).toBe(false);
+    expect(ensureClock(run.play).skulls).toEqual({ [fell]: 4 });
+    expect(ensureClock(run.play).supply).toBe(supply);
+    expect(two.runtime.prompt?.promptId).toBe("seal-skulls--2");
+    pressPlaced(two);
     expect(two.runtime.stack.map((f) => f.loopId)).toEqual(["chapter", "day"]);
+  });
+
+  it("a seal that breaks with nothing inside the Tower asks for nothing", () => {
+    const run = setup({ tower: true });
+    script = { 1: { done: ["herald", "ambush"] } };
+    start(run);
+    const two = nextChapter(run);
+    expect(ensureChapters(run.play).brokenSeals).toHaveLength(1);
+    expect(two.runtime.stack.map((f) => f.loopId)).toEqual(["chapter", "day"]);
+  });
+
+  it("a log from before #1222 still frees a number and records each skull", () => {
+    const run = setup({ tower: true });
+    ensureClock(run.play).held = 2;
+    const supply = ensureClock(run.play).supply;
+    script = { 1: { done: ["herald", "ambush"] } };
+    withRecordedLandings(() => {
+      start(run);
+      const two = nextChapter(run);
+      expect(ensureChapters(run.play).skullsToPlace).toBe(2);
+      expect(ensureClock(run.play).supply).toBe(supply + 2);
+      for (const target of [spaceIn("N", 0), "inside"]) {
+        pressChapter(two, skullRecordPromptId(run.play.dayNumber, target), "record");
+      }
+      expect(two.runtime.stack.map((f) => f.loopId)).toEqual(["chapter", "day"]);
+    });
+    expect(ensureClock(run.play)).toMatchObject({ supply, held: 1 });
+    expect(ensureClock(run.play).skulls[spaceIn("N", 0)]).toBe(1);
   });
 
   it("EV-05: without the tower the seals drop out", () => {
@@ -443,17 +486,9 @@ describe("chapter loop (MEC-033)", () => {
     script = { 1: { done: ["herald", "ambush"] } };
     start(run);
     const two = nextChapter(run);
-    const building = spaceIn("N", 0);
-    const frame = chapterFrame(two);
-    if (!frame) throw new Error("no chapter frame");
-    frame.local = handleChapterPress(
-      frame.local as ChapterLocal,
-      skullRecordPromptId(run.play.dayNumber, building),
-    );
-    resume(two);
     const saved = snapshotChapters(run.play);
     const savedDay = run.play.dayNumber;
-    expect(ensureChapters(run.play).skullsToPlace).toBe(1);
+    expect(ensureChapters(run.play).placing).toBe(true);
 
     // A new process: the store comes from the save, then the loop starts again.
     const again = setup({ tower: true });
@@ -461,21 +496,15 @@ describe("chapter loop (MEC-033)", () => {
     const store = restoreChapters(again.play, saved);
     script = { 2: { done: ["c2-a"] } };
     start(again);
-    // Still placing the last freed skull: no day ran, no card or table again, no second enter.
+    // Still placing: no day ran, no card or table again, no second enter.
     expect(again.play.dayNumber).toBe(savedDay);
     expect(store.entered).toEqual([1, 2]);
     expect(store.nodes.filter((n) => n === "table.done:2")).toHaveLength(1);
-    expect(again.runtime.prompt?.promptId).toContain("skull-record--");
+    expect(again.runtime.prompt?.promptId).toBe("seal-skulls--2");
     expect(chapterResult(again)).toBeUndefined();
 
-    const resumedFrame = chapterFrame(again);
-    if (!resumedFrame) throw new Error("no chapter frame");
-    resumedFrame.local = handleChapterPress(
-      resumedFrame.local as ChapterLocal,
-      skullRecordPromptId(again.play.dayNumber, building),
-    );
-    resume(again);
-    expect(store.skullsToPlace).toBe(0);
+    pressPlaced(again);
+    expect(store.placing).toBe(false);
     // Chapter 2 entered once, and its day plays on to a win.
     expect(store.nodes.filter((n) => n === "enter:2")).toHaveLength(1);
     expect(again.play.dayNumber).toBe(savedDay + 1);
@@ -486,10 +515,10 @@ describe("chapter loop (MEC-033)", () => {
 
 /*
  * D1 / 01-skull-loss-dispatch: a freed skull that fells the fourth building loses the game at once
- * (DEC-905 as amended by DEC-933, DEC-938). The C3/09 EV-04 fixture: tower, held 2, the break frees 2.
+ * (DEC-905 as amended by DEC-933, DEC-938). The table reports the building (DEC-1003).
  */
 describe("D1 a freed skull that loses the game", () => {
-  /** Three buildings fallen (south and west) and one at 3, then the won chapter breaks a seal. */
+  /** Three buildings fallen (south and west), then the won chapter breaks a seal. */
   const toBreak = (): { run: Run; fatal: string } => {
     const run = setup({ tower: true });
     ensureClock(run.play).held = 2;
@@ -497,30 +526,15 @@ describe("D1 a freed skull that loses the game", () => {
       setBuildingSkulls(run.play, id, 4);
     }
     const fatal = spaceIn("W", 1);
-    setBuildingSkulls(run.play, fatal, 3);
     script = { 1: { done: ["herald", "ambush"] } };
     start(run);
     // C3/15 (PT-21): the freed skulls are asked after chapter 2's card and Set the table's Done.
     return { run: nextChapter(run), fatal };
   };
 
-  const pressFreed = (run: Run, target: string): void => {
-    const frame = chapterFrame(run);
-    if (!frame) throw new Error("no chapter frame");
-    frame.local = handleChapterPress(
-      frame.local as ChapterLocal,
-      skullRecordPromptId(run.play.dayNumber, target),
-    );
-    // Clear the open prompt, so a prompt offered after this press is the only one left to see.
-    run.runtime.prompt = null;
-    resume(run);
-  };
-
-  const expectLostAtFirstFreedSkull = (run: Run, dayBefore: number): void => {
+  const expectLostAtReport = (run: Run, dayBefore: number): void => {
     const store = ensureChapters(run.play);
     expect(ensureClock(run.play).outcome).toEqual({ lost: true, reason: "buildings" });
-    // The second freed skull is never asked and never counted.
-    expect(store.skullsToPlace).toBe(1);
     expect(run.runtime.prompt).toBeNull();
     // The record names the chapter that closed (DEC-938), not the one whose card showed.
     expect(chapterResult(run)).toMatchObject({
@@ -536,52 +550,36 @@ describe("D1 a freed skull that loses the game", () => {
     expect(run.runtime.stack).toEqual([]);
   };
 
-  it("EV-05: the first freed skull fells the fourth building; the rest are never asked", () => {
+  it("EV-05: the fourth building reported ends the game at once", () => {
     const { run, fatal } = toBreak();
-    const store = ensureChapters(run.play);
     const day = run.play.dayNumber;
-    expect(store.skullsToPlace).toBe(2);
-    expect(run.runtime.prompt?.promptId).toContain("skull-record--");
-    pressFreed(run, fatal);
-    expectLostAtFirstFreedSkull(run, day);
-    // A second press on any standing building changes nothing.
-    const before = { ...ensureClock(run.play).skulls };
-    const frame = chapterFrame(run);
-    const other = spaceIn("N", 2);
-    if (frame) {
-      handleChapterPress(
-        frame.local as ChapterLocal,
-        skullRecordPromptId(run.play.dayNumber, other),
-      );
-    }
-    expect(ensureClock(run.play).skulls).toEqual(before);
-    expect(store.skullsToPlace).toBe(1);
+    expect(run.runtime.prompt?.promptId).toBe("seal-skulls--2");
+    reportFell(run, fatal);
+    expectLostAtReport(run, day);
+    expect(Object.keys(ensureClock(run.play).skulls)).toHaveLength(4);
   });
 
-  it("EV-11: Continue mid freed-skull placement, then the fatal skull loses the same way", () => {
+  it("EV-11: Continue while placing, then the fatal report loses the same way", () => {
     const first = toBreak();
     const saved = snapshotChapters(first.run.play);
     const savedDay = first.run.play.dayNumber;
-    expect(ensureChapters(first.run.play).skullsToPlace).toBe(2);
 
-    // A new process: the store comes from the save; the board's skulls come back too.
+    // A new process: the store comes from the save; the fallen buildings come back too.
     const again = setup({ tower: true });
     again.play.dayNumber = savedDay;
     for (const id of [spaceIn("S", 0), spaceIn("S", 1), spaceIn("W", 0)]) {
       setBuildingSkulls(again.play, id, 4);
     }
-    setBuildingSkulls(again.play, first.fatal, 3);
     const store = restoreChapters(again.play, saved);
     script = { 2: { done: ["c2-a"] } };
     start(again);
-    // Still placing: no seal broke again, no skulls freed again, chapter 2 not entered twice.
+    // Still placing: no seal broke again, chapter 2 not entered twice.
     expect(store.brokenSeals).toHaveLength(1);
-    expect(store.skullsToPlace).toBe(2);
     expect(store.entered).toEqual([1, 2]);
-    expect(again.runtime.prompt?.promptId).toContain("skull-record--");
+    expect(again.runtime.prompt?.promptId).toBe("seal-skulls--2");
 
-    pressFreed(again, first.fatal);
-    expectLostAtFirstFreedSkull(again, savedDay);
+    reportFell(again, first.fatal);
+    expectLostAtReport(again, savedDay);
   });
 });
 
@@ -599,18 +597,6 @@ describe("C4 chapters 2 and 3: seals, boons and the log (C4/07, C4/13)", () => {
 
   const events = (run: Run): string[] =>
     (ensureChapters(run.play).events ?? []).map((row) => `${row.event}:${row.chapter}`);
-
-  const placeFreed = (run: Run, times: number): void => {
-    for (let i = 0; i < times; i++) {
-      const frame = chapterFrame(run);
-      if (!frame) throw new Error("no chapter frame");
-      frame.local = handleChapterPress(
-        frame.local as ChapterLocal,
-        skullRecordPromptId(run.play.dayNumber, spaceIn("N", 0)),
-      );
-      resume(run);
-    }
-  };
 
   const confirmSeal = (run: Run, ticked: boolean): void => {
     const press = (promptId: (chapter: number) => string, actionId: string) => {
@@ -631,7 +617,7 @@ describe("C4 chapters 2 and 3: seals, boons and the log (C4/07, C4/13)", () => {
     start(run);
     const two = nextChapter(run, { stopAtTable: true });
     confirmSeal(two, true);
-    placeFreed(two, 2);
+    pressPlaced(two);
     expect(events(two)).toEqual([
       "chapter.card:1",
       "chapter.stamp:1",
@@ -662,7 +648,7 @@ describe("C4 chapters 2 and 3: seals, boons and the log (C4/07, C4/13)", () => {
     const two = nextChapter(run, { stopAtTable: true });
     confirmSeal(two, false);
     expect(ensureChapters(run.play).sealBroken).toBeUndefined();
-    expect(two.runtime.prompt?.promptId).toContain("skull-record--");
+    expect(two.runtime.prompt?.promptId).toContain("seal-skulls--");
   });
 
   it("two iPads ticking the seal row leave it ticked, and Done records the seal", () => {
@@ -705,7 +691,7 @@ describe("C4 chapters 2 and 3: seals, boons and the log (C4/07, C4/13)", () => {
     start(run);
     const store = ensureChapters(run.play);
     expect(store.rollBonus).toBe(1);
-    expect(store.skullsToPlace).toBe(2);
+    expect(store.placing).toBe(true);
 
     setDayMoves(run.play, run.seed);
     const first = Object.values(ensureClock(run.play).shifts);
@@ -737,9 +723,9 @@ describe("C4 chapters 2 and 3: seals, boons and the log (C4/07, C4/13)", () => {
     expect(store.brokenSeals).toEqual(["seal-c"]);
     expect(store.towerUnlocked).toBe(false);
     passChapterBeats(run.runtime, run.play, () => advance(run));
-    expect(run.runtime.prompt?.promptId).toContain("skull-record--");
+    expect(run.runtime.prompt?.promptId).toContain("seal-skulls--");
     expect(store.towerUnlocked).toBe(false);
-    placeFreed(run, 2);
+    pressPlaced(run);
     expect(store.towerUnlocked).toBe(true);
     expect(store.table).toBeNull();
     expect(run.runtime.stack.map((f) => f.loopId)).toEqual(["chapter", "day"]);
@@ -807,7 +793,7 @@ describe("C4 chapters 2 and 3: seals, boons and the log (C4/07, C4/13)", () => {
     expect(store.nodes).not.toContain("won");
     // The seal broke live as the Tower unlocked; its freed skulls are placed before the Tower opens.
     expect(store.pending).toMatchObject({ from: 3, toTower: true });
-    expect(store.skullsToPlace).toBe(2);
+    expect(store.placing).toBe(true);
   });
 });
 

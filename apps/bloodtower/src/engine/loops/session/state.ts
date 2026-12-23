@@ -19,7 +19,7 @@ import type { ShellScreen } from "./screens.ts";
 import type { TowerSnapshot } from "./tower.ts";
 import { TOWER_DISCONNECTED } from "./tower.ts";
 
-export const SHELL_ENGINE_VERSION = "0.0.0-enter-count";
+export const SHELL_ENGINE_VERSION = "0.0.0-skulls-placed";
 
 /** Engines that rolled the day's moves (before #1220). A day in their log is replayed with its roll. */
 export const ROLLED_MOVES_VERSIONS: readonly string[] = ["0.0.0-c3-08"];
@@ -30,13 +30,19 @@ export const UNASKED_SKULLS_VERSIONS: readonly string[] = [
   "0.0.0-day-moves",
 ];
 
+/** Engines from before #1222: the table recorded where each skull landed. */
+export const RECORDED_LANDINGS_VERSIONS: readonly string[] = [
+  ...UNASKED_SKULLS_VERSIONS,
+  "0.0.0-enter-count",
+];
+
 /**
  * Checkpoints written by these engines still load. C3-08 stores corruptions by ID, and a save with
  * only counts is refused, not migrated (DEC-895): every earlier version is gone from this list.
  */
 export const SUPPORTED_CHECKPOINT_VERSIONS: readonly string[] = [
   SHELL_ENGINE_VERSION,
-  ...UNASKED_SKULLS_VERSIONS,
+  ...RECORDED_LANDINGS_VERSIONS,
 ];
 
 export type PauseCause = "disconnect" | "tower-lost";

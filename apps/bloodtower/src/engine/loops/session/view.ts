@@ -28,14 +28,15 @@ import { BASE_PURSE_WHEEL, isPurseAmount, poolSides, seatOrder } from "../../rul
 import { virtueName } from "../../rules/virtues/index.ts";
 import {
   buildChapterBeat,
+  buildingTitle,
   CHAPTER_COPY,
   CHAPTER_COPY_LINES,
-  freedSkullPick,
+  fallenPick,
   freedSkullsLine,
   isSealBreakBeat,
   SEAL_BREAK_HELP_SCREEN,
 } from "../../views/chapter.ts";
-import { comingDrop, dayPhaseView, rollView } from "../../views/day.ts";
+import { comingDrop, dayPhaseView, NIGHT_COPY, rollView } from "../../views/day.ts";
 import { buildOutcomeView, type OutcomeView } from "../../views/outcome.ts";
 import { questItemName } from "../../views/questItems.ts";
 import type {
@@ -57,7 +58,7 @@ import { foeEntry } from "../battle/foes.ts";
 import { BATTLE_ACTION, type BattleLocal, battleLabel, battleSceneOf } from "../battle/play.ts";
 import { type CompassSlot, slottedNeighborsOf } from "../chapter/board.ts";
 import { tryChapters } from "../chapter/chapters.ts";
-import { heroCount, heroSheet, isFallen, peekClock } from "../day/clock.ts";
+import { heroCount, heroSheet, isFallen, menuSkulls, peekClock } from "../day/clock.ts";
 import { type DayLocal, eventChoicePromptId, parseEventChoicePrompt } from "../day/loop.ts";
 import { publicMood } from "../day/mood.ts";
 import { partyIsSplit, regroupPicks, regroupQueue } from "../day/regroup.ts";
@@ -164,9 +165,6 @@ const SETUP_SCREENS = new Set(["pick-story", "game-settings", "claim-heroes", "s
 
 const isSetupScreen = (screen: ViewState["screen"]): boolean => SETUP_SCREENS.has(screen);
 
-const buildingTitle = (building: string): string =>
-  building.charAt(0).toUpperCase() + building.slice(1);
-
 /**
  * The words of an event choice (Copy table, C3/12): hazard.cost.hp.label, choice.go-around and
  * choice.pay-off. The lose-a-turn cost has no line in the Copy table yet, so it reads a plain
@@ -243,9 +241,8 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
     return (state.play ? tryChapters(state.play)?.table?.seal?.name : undefined) ?? "Seal";
   }
   if (actionId === "record") {
-    // Skull placement (DEC-092): one button per standing building, or the skull stayed inside (DEC-064).
+    // The building that took its 4th skull (DEC-1003), or a virtue's pick.
     const target = promptId.split("--").slice(2).join("--");
-    if (target === "inside") return "The skull stayed inside";
     return state.play?.content.board.spaceById.get(target)?.name ?? "Record";
   }
   if (promptId.startsWith("continue-pick-story-")) {
@@ -257,6 +254,8 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
   if (actionId === SPIN_ACTION) {
     return towerSpins(state) ? "Roll on the TV only" : "Roll for gold";
   }
+  // The skulls are on the Board (DEC-1003): after a night's drop, and after a seal breaks.
+  if (actionId === "continue" && /^(skull-put-day|seal-skulls)-/.test(promptId)) return "Done";
   if (actionId === "continue") return "Continue";
   if (actionId === "back") return "Back";
   if (actionId === "new-game") return "New game";
@@ -329,6 +328,19 @@ export const heroName = (state: ShellState, heroId: string): string => {
  * Without the tower the board names where each skull landed, one line per skull in drop order,
  * so the table can place it (DEC-305, PT-07). No line is cut, joined or dropped.
  */
+/** "The Bazaar in Brynthia (E)" for each building, once. */
+const fallenNames = (
+  board: NonNullable<ShellState["play"]>["content"]["board"],
+  ids: string[],
+): string[] =>
+  [...new Set(ids)].map((id) => {
+    const space = board.spaceById.get(id);
+    if (!space?.building) return space?.name ?? id;
+    const kingdom = board.kingdoms.find((row) => row.id === space.kingdom)?.label;
+    const building = `The ${buildingTitle(space.building)}`;
+    return kingdom ? `${building} in ${kingdom}` : building;
+  });
+
 const simulatedSkullLines = (state: ShellState): string[] => {
   const play = state.play;
   if (!play) return [];
@@ -440,31 +452,18 @@ const buildDayPanels = (
   let skull: DaySkullView | null = null;
   if (phase === "skull" || phase === "skull-sim") {
     const board = play.content.board;
-    const last = clock.nightDrops.at(-1);
-    const space = last ? board.spaceById.get(last.spaceId) : undefined;
-    const kingdomId =
-      phase === "skull-sim" ? last?.kingdom : (clock.expectKingdom ?? clock.pendingKingdoms[0]);
-    const kingdomLabel = kingdomId
-      ? (board.kingdoms.find((row) => row.id === kingdomId)?.label ?? kingdomId)
-      : null;
-    const buildings = board.spaces
-      .filter((row) => row.building && (!kingdomId || row.kingdom === kingdomId))
-      .map((row) => ({
-        spaceId: row.id,
-        name: row.name,
-        skulls: clock.skulls[row.id] ?? 0,
-        fallen: isFallen(play, row.id),
-      }));
-    const fell = clock.nightDrops
-      .filter((drop) => isFallen(play, drop.spaceId))
-      .map((drop) => board.spaceById.get(drop.spaceId)?.name ?? drop.spaceId);
+    const fallen = [
+      ...clock.nightDrops.map((drop) => drop.spaceId).filter((id) => isFallen(play, id)),
+      ...(clock.nightFallen ?? []),
+    ];
     skull = {
-      kingdomLabel:
-        phase === "skull-sim" && space
-          ? (board.kingdoms.find((row) => row.id === space.kingdom)?.label ?? space.kingdom)
-          : kingdomLabel,
-      buildings,
-      fell,
+      note:
+        phase === "skull-sim"
+          ? null
+          : local?.phase === "skull-prompt"
+            ? NIGHT_COPY.drop(Math.min(local.skullsLeft, clock.supply))
+            : NIGHT_COPY.put,
+      fell: fallenNames(board, fallen),
       ...(phase === "skull-sim" ? { lines: simulatedSkullLines(state) } : {}),
     };
   }
@@ -713,7 +712,7 @@ const buildBuilding = (state: ShellState): BuildingPanelView | null => {
       })),
     result,
     holdMs: AUTO_ADVANCE_MS,
-    skulls: group ? (peekClock(play)?.skulls[group.spaceId] ?? 0) : 0,
+    skulls: group ? menuSkulls(play, group.spaceId) : null,
     movesLeft: local.movesLeft ?? null,
     quest: buildQuestScene(play, local, model),
   };
@@ -1044,6 +1043,7 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
   const rolled = actingHeroId ? play.dayRolls[actingHeroId] : undefined;
   const dayPanels = buildDayPanels(state);
   const leads = ending ? [] : questLeads(play, actingHeroId);
+  const skullsNote = outcome ? null : freedSkullsLine(play, state.loops.stack.at(-1)?.loopId);
 
   return {
     chapter,
@@ -1076,12 +1076,12 @@ const buildTable = (state: ShellState, chapter: string): TableBand | null => {
     chapterBeat: outcome
       ? null
       : buildChapterBeat(play, state.loops.stack.at(-1)?.loopId, state.towerLinked),
-    skullsNote: outcome ? null : freedSkullsLine(play, state.loops.stack.at(-1)?.loopId),
-    freedSkull: outcome
+    skullsNote,
+    ...(skullsNote ? { skullsFell: fallenNames(board, clock?.nightFallen ?? []) } : {}),
+    fallenPick: outcome
       ? null
-      : freedSkullPick(
+      : fallenPick(
           play,
-          state.loops.stack.at(-1)?.loopId,
           shownActions(state)
             .filter((action) => action.actionId === "record" && action.open)
             .map((action) => action.promptId),

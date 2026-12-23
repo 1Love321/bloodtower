@@ -117,7 +117,7 @@ const findOffer = (h: Harness, test: (offer: Offer) => boolean, what: string): O
   return found;
 };
 
-/** One whole day. `prompts` counts the tower's skull placement presses. */
+/** One whole day. `prompts` counts the nights the table put skulls from the Tower on the Board. */
 const runDay = (
   h: Harness,
   opts?: { questWin?: boolean; prompts?: { count: number } },
@@ -160,12 +160,10 @@ const runDay = (
       status = pressOffer(h, simulated);
       continue;
     }
-    if (h.offers.some((offer) => offer.actionId === "record")) {
+    const put = h.offers.find((offer) => offer.promptId.startsWith("skull-put-day-"));
+    if (put) {
       if (opts?.prompts) opts.prompts.count += 1;
-      status = pressOffer(
-        h,
-        findOffer(h, (o) => o.actionId === "record" && !o.promptId.endsWith("--inside"), "record"),
-      );
+      status = pressOffer(h, put);
       continue;
     }
     throw new Error(`Unhandled offers: ${h.offers.map((o) => o.promptId).join(", ")}`);
@@ -242,7 +240,9 @@ describe("D6 01 drop counter", () => {
     const prompts = { count: 0 };
     ensureClock(linked.play).nightsCounted = 1;
     runDay(linked, { prompts });
-    expect(prompts.count).toBe(2);
+    // Two skulls, one step: the table puts both on the Board (DEC-1003).
+    expect(prompts.count).toBe(1);
+    expect(ensureClock(linked.play).supply).toBe(22 - 2);
     expect(counter(linked)).toBe(2);
     closeHarness();
 

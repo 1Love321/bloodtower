@@ -44,7 +44,8 @@ const COPY = {
   help: "The chapter is over. See how it ended; the game stats come next.",
 } as const;
 
-const SUMMARY_RE = /^\d+ days\. \d+ quests done\. \d+ skulls on the board\.$/;
+/** After a Tower drop nobody has counted the skulls on the Board, so the line leaves them out. */
+const SUMMARY_RE = /^\d+ days\. \d+ quests done\.$/;
 
 type Space = { id: string; kingdom: string; building: string | null };
 const EAST_BUILDINGS = (
@@ -386,7 +387,7 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
       await expect(summary.locator("[data-painting]")).toHaveCount(0);
       const summaryText = (await summary.locator("[data-outcome-summary]").innerText()).trim();
       expect(summaryText).toMatch(SUMMARY_RE);
-      expect(summaryText).toBe("1 days. 0 quests done. 1 skulls on the board.");
+      expect(summaryText).toBe("1 days. 0 quests done.");
       await expectNoNext(pad);
 
       // EV-08 & EV-10: toolbar + Help on summary line.
@@ -429,7 +430,9 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
       await expect(scene.locator("[data-outcome-caption]")).toHaveText(COPY.lossBuildings);
       table.clock.advance(4_000);
       await outcomeStageIs(table, "summary");
-      await expect(table.board.locator("[data-outcome-summary]")).toHaveText(SUMMARY_RE);
+      await expect(table.board.locator("[data-outcome-summary]")).toHaveText(
+        "1 days. 0 quests done. 16 skulls on the board.",
+      );
     } finally {
       await table.close();
     }
@@ -458,7 +461,7 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
       await expect(scene.locator("[data-painting]")).toBeVisible();
       await expect(scene.locator("[data-outcome-caption]")).toHaveText(COPY.lossCorruption);
       await expect(board.locator(".bt-place-still")).toHaveCount(0);
-      await expect(pad.locator('button[data-prompt-id^="skull-record--"]')).toHaveCount(0);
+      await expect(pad.locator('button[data-prompt-id^="skull-"]')).toHaveCount(0);
     } finally {
       await table.close();
     }
@@ -522,9 +525,7 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
       // EV-05: summary line third.
       clock.advance(4_000);
       await outcomeStageIs(table, "summary");
-      await expect(board.locator("[data-outcome-summary]")).toHaveText(
-        "1 days. 2 quests done. 1 skulls on the board.",
-      );
+      await expect(board.locator("[data-outcome-summary]")).toHaveText("1 days. 2 quests done.");
       await expectNoNext(pad);
       await expectToolbar(pad);
       await expectHelp(pad, "summary", "win");
@@ -954,14 +955,11 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
     try {
       const { pad, board, clock } = skullsTable;
       await act(pad, "end-turn--hero-a", "end-turn");
-      // First skull-drop hint runs on the 4 s real timer; wait until skull-drop continue enables,
-      // then record the skull landing.
+      // First skull-drop hint runs on the 4 s real timer; wait until skull-drop continue enables.
+      // The last skull is spent when the table drops it, so the loss follows with no other press.
       const dropBtn = pad.locator('button[data-action-id="continue"]').first();
       await expect(dropBtn).toBeEnabled({ timeout: 20_000 });
       await dropBtn.click();
-      const recordBtn = pad.locator('button[data-action-id="record"]').first();
-      await expect(recordBtn).toBeEnabled({ timeout: 20_000 });
-      await recordBtn.click();
 
       await outcomeStageIs(skullsTable, "scene");
       await expect(boardMain(board)).not.toHaveAttribute("data-hint-hold", "true");
