@@ -326,7 +326,14 @@ export class BoardAudio {
       .then(use)
       .catch((error: unknown) => {
         this.buffers.delete(file.url);
-        console.warn("[bloodtower] audio unavailable", file.url, error);
+        void reportPageLog({
+          level: "warn",
+          code: "audio-unavailable",
+          message: `Audio unavailable ${file.url}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+          source: "board",
+        });
       });
   }
 

@@ -8,6 +8,7 @@ import {
   shouldToggleBoardCaptionsFromKeyboard,
   writeBoardCaptionsEnabled,
 } from "../../lib/boardCaptions.ts";
+import { reportPageLog } from "../../lib/pageLog.ts";
 import { AssetIdLabel } from "./AssetIdLabel.tsx";
 import { KeeperBoardCaption } from "./KeeperBoardCaption.tsx";
 import {
@@ -70,7 +71,16 @@ export function KeeperScene({
         preloadMouths(parsed, KEEPER_BASE_URL);
         setManifest(parsed);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        void reportPageLog({
+          level: "error",
+          code: "keeper-manifest",
+          message: `The Keeper manifest could not be read. ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+          source: "board",
+          screen: "board",
+        });
         if (!cancelled) setFailed(true);
       });
     return () => {

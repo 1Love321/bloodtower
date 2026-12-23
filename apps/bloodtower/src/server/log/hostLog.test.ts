@@ -322,4 +322,16 @@ describe("host error log", () => {
     log.error("window-error", "after");
     expect(seen).toEqual(["page-error"]);
   });
+
+  it("keeps every stored line in memory for the error report", () => {
+    const dataDir = makeDir();
+    const log = createHostLogger({
+      dataDir,
+      mirror: false,
+      now: () => new Date("2026-10-23T12:00:00.000Z"),
+    });
+    log.info("host-start", "listening");
+    log.error("page-error", "shown");
+    expect(log.entries().map((entry) => entry.code)).toEqual(["host-start", "page-error"]);
+  });
 });

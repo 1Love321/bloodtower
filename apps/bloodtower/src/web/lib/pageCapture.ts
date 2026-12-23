@@ -1,4 +1,10 @@
-import { PAGE_ERROR_CODE, UNHANDLED_REJECTION_CODE, WINDOW_ERROR_CODE } from "./pageLogCodes.ts";
+import {
+  CONSOLE_ERROR_CODE,
+  CONSOLE_WARN_CODE,
+  PAGE_ERROR_CODE,
+  UNHANDLED_REJECTION_CODE,
+  WINDOW_ERROR_CODE,
+} from "./pageLogCodes.ts";
 
 /**
  * Page capture (decision 0003). A render error, `window.onerror` and `unhandledrejection`
@@ -89,5 +95,68 @@ export const installPageCapture = (
   return () => {
     target.removeEventListener("error", onWindow);
     target.removeEventListener("unhandledrejection", onRejection);
+  };
+};
+
+const CONSOLE_SKIP = /^(log-ship:|log-listen:|log-write:)/;
+
+const formatConsoleArgs = (args: unknown[]): string => {
+  const text = args
+    .map((arg) => {
+      if (typeof arg === "string") return arg;
+      if (arg instanceof Error) return describeThrown(arg);
+      try {
+        return JSON.stringify(arg);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        return detail.trim() === "" ? String(arg) : `${String(arg)} (${detail})`;
+      }
+    })
+    .join(" ")
+    .trim();
+  return text === "" ? "The page wrote an empty console line." : text;
+};
+
+export interface ConsoleCaptureTarget {
+  console: Pick<Console, "error" | "warn">;
+}
+
+/**
+ * Safety net for `console.error` and `console.warn` (decision 0003). Page code that already
+ * ships a line still shows in the console; this records anything that only reached the console,
+ * including third-party code. `log-ship` is skipped: that line is the failed ship itself.
+ */
+export const installConsoleCapture = (
+  target: ConsoleCaptureTarget,
+  onLine: (captured: CapturedPageError & { level: "error" | "warn" }) => void,
+): (() => void) => {
+  const originalError = target.console.error.bind(target.console);
+  const originalWarn = target.console.warn.bind(target.console);
+  let reporting = false;
+
+  const wrap =
+    (level: "error" | "warn", original: (...args: unknown[]) => void) =>
+    (...args: unknown[]) => {
+      original(...args);
+      if (reporting) return;
+      const message = formatConsoleArgs(args);
+      if (CONSOLE_SKIP.test(message)) return;
+      reporting = true;
+      try {
+        onLine({
+          level,
+          code: level === "error" ? CONSOLE_ERROR_CODE : CONSOLE_WARN_CODE,
+          message,
+        });
+      } finally {
+        reporting = false;
+      }
+    };
+
+  target.console.error = wrap("error", originalError);
+  target.console.warn = wrap("warn", originalWarn);
+  return () => {
+    target.console.error = originalError;
+    target.console.warn = originalWarn;
   };
 };
