@@ -18,6 +18,7 @@ import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
 import { loadStoryCatalog } from "./loadStories.ts";
 import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
+import { enterAgain } from "./tableKit.ts";
 
 /** C4 / 04 EV-04, EV-05: the test pack's Ambush and Last Stand, played in a hosted game. */
 
@@ -121,6 +122,7 @@ const hostGame = async (name: string): Promise<Game> => {
     await boot();
     session.rememberAutosave({ gameId: autosave.gameId, packId: autosave.packId, day: 1 });
     if (!(await session.resumeSession())) throw new Error("The save was not resumed.");
+    await enterAgain(session, act);
     await act("continue-saved-game", "continue");
     for (const heroId of HEROES) {
       if (session.state().holdings[heroId] == null) await act("hero-hold", "take", { heroId });

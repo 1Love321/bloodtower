@@ -8,6 +8,7 @@ import {
 } from "@playwright/test";
 import {
   enterWithoutTower,
+  enterWithoutTowerKeepSound,
   finishPieceCheck,
   holdHeroesFromTest,
   installSessionSocketHook,
@@ -338,9 +339,8 @@ test.describe("CU/16 Continue re-pick", { tag: "@ipad-only" }, () => {
     const { restarted, contexts, rig } = await restart(browser, testInfo, databasePath);
     try {
       const pad3 = await rig.open();
-      await expect(deviceMain(pad3)).toHaveAttribute("data-screen", "pick-story", {
-        timeout: 20_000,
-      });
+      // The restart begins the night again: the Board and the Tower first, then Continue (#1255).
+      await enterWithoutTowerKeepSound(pad3);
       const pad4 = await rig.open();
       await act(pad3, "continue-saved-game", "continue");
       for (const pad of [pad3, pad4]) {
@@ -360,9 +360,8 @@ test.describe("CU/16 Continue re-pick", { tag: "@ipad-only" }, () => {
     try {
       // iPad 1 comes back as the same device (its token); iPad 2 does not.
       const pad1 = await rig.open({ token });
-      await expect(deviceMain(pad1)).toHaveAttribute("data-screen", "pick-story", {
-        timeout: 20_000,
-      });
+      // The restart begins the night again: the Board and the Tower first, then Continue (#1255).
+      await enterWithoutTowerKeepSound(pad1);
       const pad3 = await rig.open();
       await act(pad3, "continue-saved-game", "continue");
       await expectOpenPick(pad1, { a: "this iPad", b: "unclaimed" }, "1 of 2 picked");
@@ -389,9 +388,8 @@ test.describe("CU/16 Continue re-pick", { tag: "@ipad-only" }, () => {
     const second = await restart(browser, testInfo, databasePath);
     try {
       const pad3 = await second.rig.open();
-      await expect(deviceMain(pad3)).toHaveAttribute("data-screen", "pick-story", {
-        timeout: 20_000,
-      });
+      // The restart begins the night again: the Board and the Tower first, then Continue (#1255).
+      await enterWithoutTowerKeepSound(pad3);
       const pad4 = await second.rig.open();
       await act(pad3, "continue-saved-game", "continue");
       for (const pad of [pad3, pad4]) {
@@ -406,9 +404,8 @@ test.describe("CU/16 Continue re-pick", { tag: "@ipad-only" }, () => {
     const third = await restart(browser, testInfo, databasePath);
     try {
       const pad3 = await third.rig.open();
-      await expect(deviceMain(pad3)).toHaveAttribute("data-screen", "pick-story", {
-        timeout: 20_000,
-      });
+      // The restart begins the night again: the Board and the Tower first, then Continue (#1255).
+      await enterWithoutTowerKeepSound(pad3);
       const pad4 = await third.rig.open();
       await act(pad3, "continue-saved-game", "continue");
       for (const pad of [pad3, pad4]) {

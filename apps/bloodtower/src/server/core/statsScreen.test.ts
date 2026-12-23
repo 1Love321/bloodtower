@@ -24,6 +24,7 @@ import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
 import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
+import { enterAgain } from "./tableKit.ts";
 
 /**
  * C3/17 (SCR-019, DEC-116, PT-03, PT-04, PT-10): the stats screen reads the stored record, the
@@ -386,6 +387,9 @@ describe("the game stats screen reads the stored record (C3/17)", () => {
     const restarted = await boot();
     expect(await restarted.resumeSession()).toBe(true);
     const again = await padFor(restarted);
+    // The night begins again after a restart (#1255); tonight's games wait on the session screen.
+    await enterAgain(restarted, again.act);
+    expect(restarted.state().screen).toBe("session");
     await again.act("session-game-1", "open-game");
     expect(boardStats(restarted)).toEqual(before);
   });

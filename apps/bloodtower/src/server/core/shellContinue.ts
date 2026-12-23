@@ -119,6 +119,7 @@ const shellEventsAfter = (store: EventStore, gameId: string, afterSeq: number): 
 const endsSittingReplay = (event: ShellEvent): boolean =>
   event.kind === "press" &&
   (event.actionId === "quit-story" ||
+    event.actionId === "abandon-game" ||
     (event.promptId === "session-done-confirm" && event.actionId === "done-for-tonight"));
 
 /** A save from when the opening waited for a press per moment: that press reads as the clock's end. */
@@ -313,21 +314,16 @@ export const continueShellFromCheckpoint = (
   return { state, versionChangedLogged };
 };
 
-export const LOBBY_RESUME = new Set(["game-settings", "claim-heroes", "setup"]);
-
 /**
- * The state the last session left, when its Enter had finished and the evening had not ended.
- * A checkpoint from before C2/05 has no Enter state, so it is not one (the Enter runs again).
- * A party setup saved before play comes back with it (W4).
+ * What a restart keeps of the last night (#1255): the state its latest checkpoint holds, for
+ * tonight's list and the focused Pick story door only. Null when the night was ended on purpose or
+ * nothing was written. The game, the Tower and the Enter are never seated again from it.
  */
-export const readSessionResume = (store: EventStore): ShellState | null => {
+export const readLastNight = (store: EventStore): ShellState | null => {
   const row = store.latestCheckpoint();
   if (!row) return null;
-  const raw = JSON.parse(row.stateJson) as { enter?: unknown };
-  if (raw.enter !== null) return null;
-  const saved = parseShellCheckpoint(raw);
-  if (saved.sessionEnded || saved.towerChoice === "undecided") return null;
-  return saved;
+  const saved = parseShellCheckpoint(JSON.parse(row.stateJson));
+  return saved.sessionEnded ? null : saved;
 };
 
 /** The last night was ended on purpose, so nothing of it is seated again: not even its iPads (#1195). */

@@ -134,7 +134,7 @@ describe("the day's moves on a live host (#1220)", () => {
       expect(cues(t.towers)).toHaveLength(1);
       if (waitOver) expect(await t.endWait(first)).toBe("moves-day-1");
       const second = await t.boot();
-      await goOn(second);
+      await goOn(second, {}, true);
       // The restarted game is really in play with a connected Tower, so a repeated cue would be heard.
       expect(second.state().screen).toBe("play");
       expect(second.state().tower.connection).toBe("connected");

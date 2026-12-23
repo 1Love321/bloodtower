@@ -17,6 +17,7 @@ import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
 import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
 import { parseShellCheckpoint } from "./shellCheckpoint.ts";
+import { enterAgain } from "./tableKit.ts";
 
 const dirs: string[] = [];
 const closers: Array<() => void> = [];
@@ -193,23 +194,21 @@ describe("a tower lost mid-game", () => {
     expect(first.session.state().screen).toBe("session");
     expect(store.getAutosave()).not.toBeNull();
 
-    // A new host with a tower that is up: the saved game still goes on without it.
+    // A new host with a tower that is up: the night begins again, nothing of last night's choice is
+    // assumed (#1255), and the table says without the Tower again. The saved game goes on without it.
     const second = await boot();
     second.tower.connect();
     second.tower.calibrate();
     const sentBefore = second.tower.sent().length;
     expect(await second.session.resumeSession()).toBe(true);
-    const state = second.session.state();
-    expect(state.towerChoice).toBe("without");
+    expect(second.session.state().towerChoice).toBe("undecided");
     const saved = store.getAutosave();
     if (!saved) throw new Error("No autosave.");
     second.session.rememberAutosave({ gameId: saved.gameId, packId: saved.packId, day: 1 });
     const pad2 = await joinPad(second.session);
     const act2 = pressWith(second.session, pad2);
-    // A tower snapshot rebuilds the session screen's offers, so Continue is offered (the hero
-    // picks that used to do this now come after Continue).
-    second.session.syncTowerSnapshot();
-    await second.session.whenIdle();
+    await enterAgain(second.session, act2);
+    expect(second.session.state().towerChoice).toBe("without");
     await act2("continue-saved-game", "continue");
     // Continue seats the saved party on the iPads joined now (CU/16): pick the unheld heroes.
     for (const heroId of ["hero-a", "hero-b", "hero-c", "hero-d"]) {

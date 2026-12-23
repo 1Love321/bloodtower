@@ -529,7 +529,9 @@ describe("a format 3 autosave (C3-01 EV-07)", () => {
     const again = await startAt(databasePath, second.log);
     expect(second.calls.filter((call) => call.code === "save-skipped")).toEqual([]);
     const pad = await helloDevice(again.port, { formFactor: "ipad", joinCode: again.joinCode });
-    // The restart resumes tonight's Enter, so Pick story offers Continue straight away.
+    // The restart begins the night again with the Board and the Tower; then Continue is on offer (#1255).
+    await press(pad, "base-board-done", "board-set-up");
+    await press(pad, "play-without-tower", "play-without-tower");
     await press(pad, "continue-saved-game", "continue");
     await until(pad.inbox, pad.log, () => {
       const view = [...pad.log].reverse().find((m) => m.type === "deviceView");

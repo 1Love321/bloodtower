@@ -438,6 +438,8 @@ test("without the tower: two games newest first, New game replaces the save only
     next.push(board.context);
     const pad = await openPad(browser, restarted.baseURL, restarted.host.joinCode);
     next.push(pad.context);
+    // #1255: a restart starts the night again with the Board and the Tower; tonight's games wait after.
+    await enterWithoutTowerKeepSound(pad.page);
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "session", {
       timeout: 30_000,
     });
@@ -487,6 +489,8 @@ test("a restart during play: Pick story with Continue above the stories, no Ente
     next.push(board.context);
     const pad = await openPad(browser, restarted.baseURL, restarted.host.joinCode);
     next.push(pad.context);
+    // #1255: the Board and the Tower are set up again by presses before Continue is offered.
+    await enterWithoutTowerKeepSound(pad.page);
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "pick-story", {
       timeout: 30_000,
     });
@@ -628,7 +632,7 @@ const emptyTonight = (databasePath: string) =>
     store.clearAutosave();
   });
 
-test("a fresh evening: No games yet tonight., no Continue, no delete (EV-15)", async ({
+test("a fresh evening after a restart: Pick story, no Continue, no delete (EV-15)", async ({
   browser,
 }, testInfo) => {
   test.setTimeout(300_000);
@@ -653,17 +657,19 @@ test("a fresh evening: No games yet tonight., no Continue, no delete (EV-15)", a
     next.push(board.context);
     const pad = await openPad(browser, restarted.baseURL, restarted.host.joinCode);
     next.push(pad.context);
-    await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "session", {
+    // #1255: a restart sets up the Board and the Tower again. With no game tonight and no save
+    // the evening opens on Pick story: no Continue, nothing to delete.
+    await enterWithoutTowerKeepSound(pad.page);
+    await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "pick-story", {
       timeout: 30_000,
     });
-    await expect(boardMain(board.page)).toHaveAttribute("data-screen", "session");
+    await expect(boardMain(board.page)).toHaveAttribute("data-screen", "pick-story");
 
     for (const [name, page] of [
       ["board", board.page],
       ["ipad", pad.page],
     ] as const) {
       const screen = page.locator("[data-screen]").first();
-      await expect(screen.getByText("No games yet tonight.")).toBeVisible();
       await expect(screen.getByText("Continue", { exact: true })).toHaveCount(0);
       await expect(page.getByRole("button", { name: /delete|remove/i })).toHaveCount(0);
       expect(
@@ -678,9 +684,6 @@ test("a fresh evening: No games yet tonight., no Continue, no delete (EV-15)", a
       ).toBe(0);
       await shot(page, `fresh-${name}`, testInfo);
     }
-    // Board: no buttons at all. iPad: body buttons are New game and Done for tonight only.
-    await noButtons(boardMain(board.page));
-    expect(await bodyLabels(pad.page)).toEqual(["New game", "Done for tonight"]);
     expect(await bodyLabels(pad.page)).not.toContain("Continue");
   } finally {
     await closeAll(next);

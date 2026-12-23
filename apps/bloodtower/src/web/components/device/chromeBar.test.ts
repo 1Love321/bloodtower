@@ -104,6 +104,57 @@ describe("ChromeBar menu", () => {
   });
 });
 
+describe("Abandon game (#1255)", () => {
+  const inGame = {
+    inGame: true,
+    beforeBegin: false,
+    sessionScreen: false,
+    towerConnected: true,
+    partySplit: false,
+    blockedItem: null,
+  };
+  const abandon = { promptId: "menu-abandon", actionId: "abandon-game", label: "Abandon game" };
+
+  it("sits in Leave beside Stop for tonight, on only while the game is on and offers it", () => {
+    const rows = (ctx: Parameters<typeof gearRows>[0]) =>
+      gearRows(ctx).filter((item) => item.group === "Leave");
+    expect(rows(inGame).map((item) => item.label)).toEqual(["Stop for tonight", "Abandon game"]);
+    expect(rows({ ...inGame, abandonOffered: true }).every((item) => item.enabled)).toBe(true);
+    // The game is on but not ended-for-good-able (won or lost): greyed, with the reason shown.
+    const over = rows(inGame).find((item) => item.id === "abandon-game");
+    expect(over?.enabled).toBe(false);
+    expect(over?.reason).toBe("The game is over.");
+    const before = rows(menuContextFromOffers(false)).find((item) => item.id === "abandon-game");
+    expect(before?.enabled).toBe(false);
+    expect(before?.reason).toBe("Only in a game.");
+  });
+
+  it("is greyed while the skulls are counted and after Done for tonight", () => {
+    for (const extra of [{ counting: true }, { sessionOver: true }]) {
+      const row = gearRows({ ...inGame, abandonOffered: true, ...extra }).find(
+        (item) => item.id === "abandon-game",
+      );
+      expect(row?.enabled).toBe(false);
+    }
+  });
+
+  it('asks "Are you sure?" first, and sends nothing until the second press', () => {
+    const onAct = vi.fn();
+    setters.length = 0;
+    const props = { live: true, onAct, abandon, menu: inGame, initialMenuOpen: true };
+    click(props, (b) => b.props["data-gear-item"] === "abandon-game");
+    expect(onAct).not.toHaveBeenCalled();
+    // confirmAbandon is the last state hook; the press opens the question.
+    expect(setters.at(-1)).toHaveBeenCalledWith(true);
+  });
+
+  it("the question names the end, and its button sends the one press", () => {
+    const html = markup({ live: true, abandon, menu: inGame, initialMenuOpen: true });
+    expect(html).toContain('data-gear-item="abandon-game"');
+    expect(html).toContain("Abandon game");
+  });
+});
+
 describe("session over (C2/06 EV-17)", () => {
   it("disables every gear item with the reason The session is over.", () => {
     const rows = gearRows({

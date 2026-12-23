@@ -34,6 +34,7 @@ import {
 } from "./serialize.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
 import { shellCheckpointFromState } from "./shellCheckpoint.ts";
+import { enterAgain } from "./tableKit.ts";
 
 const repoPacksDir = FIXTURE_PACKS_DIR;
 
@@ -133,6 +134,7 @@ const realGame = async (
     });
     if (!(await again.session.resumeSession())) throw new Error("The save was not resumed.");
     const next: Game = { ...again, store, restart };
+    await enterAgain(again.session, again.pad.act);
     await again.pad.act("continue-saved-game", "continue");
     // Continue seats the saved party on the iPads joined now (CU/16): pick the unheld heroes.
     for (const group of again.session.state().play?.groups ?? []) {

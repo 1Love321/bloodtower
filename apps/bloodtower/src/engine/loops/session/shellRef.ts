@@ -1,5 +1,6 @@
 import type { PromptSlot } from "../../loop/runtime.ts";
 import { bindPlayState } from "../chapter/playState.ts";
+import { isOnOutcome } from "../game/loop.ts";
 import { facingOffers } from "./facing.ts";
 import { isChoosing } from "./screens.ts";
 import type { ShellState } from "./state.ts";
@@ -142,5 +143,12 @@ export const ensurePlayMenuOffers = (state: ShellState): void => {
   if (state.screen !== "play" || state.pause || state.stage !== "playing") return;
   if (!state.offered.some((offer) => offer.promptId === "menu-quit")) {
     state.offered.push({ promptId: "menu-quit", actionId: "quit-story", open: true });
+  }
+  // Abandon game sits beside it, offered only while a game is on (#1255), never on its outcome.
+  if (
+    !isOnOutcome(state.loops.stack) &&
+    !state.offered.some((offer) => offer.promptId === "menu-abandon")
+  ) {
+    state.offered.push({ promptId: "menu-abandon", actionId: "abandon-game", open: true });
   }
 };

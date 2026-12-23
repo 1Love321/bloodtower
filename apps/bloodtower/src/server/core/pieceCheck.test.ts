@@ -26,6 +26,7 @@ import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
 import { parseShellCheckpoint } from "./shellCheckpoint.ts";
 import { continueShellFromCheckpoint, shellEngineVersion } from "./shellContinue.ts";
+import { enterAgain } from "./tableKit.ts";
 
 const dirs: string[] = [];
 const closers: Array<() => void> = [];
@@ -127,6 +128,39 @@ const playAndQuitWithSeed = async (session: CoreSession, markers: string) => {
   if (!gameId) throw new Error("No game id.");
   await act("menu-quit", "quit-story");
   return { pad, act, gameId };
+};
+
+/**
+ * A restart begins the night again (#1255): the iPad joins, the Board and the Tower are set up, and
+ * Continue picks the game up. The piece check it opens is where the log left it.
+ */
+const continueAfterRestart = async (
+  session: CoreSession,
+  store: ReturnType<typeof createEventStore>,
+  options: { tower?: boolean; token?: string; from?: CoreSession } = {},
+) => {
+  // The same iPad comes back with its saved token, as it does after a host restart.
+  const saved = options.from?.roster().devices[0];
+  if (saved) {
+    session.restoreDevices([
+      { deviceId: saved.id, token: saved.token, formFactor: saved.formFactor },
+    ]);
+  }
+  const token = options.token ?? saved?.token;
+  // As the host does on every start.
+  const row = store.getAutosave();
+  if (row && !session.state().autosave) {
+    session.rememberAutosave({ gameId: row.gameId, packId: row.packId, day: 1 });
+  }
+  const rejoined = token ? session.rejoin(token) : null;
+  await session.whenIdle();
+  const pad = rejoined?.ok ? rejoined.deviceId : await joinPad(session);
+  const act = actWith(session, pad);
+  await enterAgain(session, act, options.tower ?? true);
+  session.syncTowerSnapshot();
+  await session.whenIdle();
+  await act("continue-saved-game", "continue");
+  return { pad, act };
 };
 
 const board = (session: CoreSession) =>
@@ -292,9 +326,9 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     second.session.restoreDevices(
       roster.map((d) => ({ deviceId: d.id, token: d.token, formFactor: d.formFactor })),
     );
-    second.tower.connect();
-    second.tower.calibrate();
     expect(await second.session.resumeSession()).toBe(true);
+    expect(second.session.state().screen).toBe("table-join");
+    const again = await continueAfterRestart(second.session, store, { token: savedDevice.token });
     expect(second.session.state().screen).toBe("piece-check");
     expect(board(second.session).pieceCheck?.stepId).toBe("drums");
 
@@ -303,10 +337,7 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     expect(read2.drumsJson).toBe(read1.drumsJson);
 
     // Skip drums and trapped skulls without pressing Turn the drums.
-    const rejoined = second.session.rejoin(savedDevice.token);
-    await second.session.whenIdle();
-    if (!rejoined.ok) throw new Error("rejoin refused");
-    const act2 = actWith(second.session, rejoined.deviceId);
+    const act2 = again.act;
     await act2(pieceCheckPromptId("drums"), "skip");
     expect(board(second.session).pieceCheck?.stepId).toBe("trapped-skulls");
     await act2(pieceCheckPromptId("trapped-skulls"), "skip");
@@ -344,6 +375,7 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     // Also verify full host restart via resumeSession().
     const second = await boot();
     expect(await second.session.resumeSession()).toBe(true);
+    await continueAfterRestart(second.session, store, { from: first.session });
     expect(board(second.session).screen).toBe("piece-check");
     expect(board(second.session).pieceCheck?.stepId).toBe("skulls");
     expect(second.session.state().pieceCheck?.confirmed).toEqual(["hero-minis"]);
@@ -371,13 +403,13 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
 
     const second = await boot();
     expect(await second.session.resumeSession()).toBe(true);
-    expect(board(second.session).pieceCheck?.stepId).toBe("skulls");
+    // The restart keeps the last answer to be offered, unconfirmed, and sends nothing to the Tower.
     expect(second.session.state().facing).toEqual({ kingdom: "E", confirmed: false });
     expect(second.tower.sent()).toEqual([]);
   });
 
   it("EV-24: restart on the quest-tokens step resumes there with minis, skulls, foes, and seals confirmed", async () => {
-    const { boot } = harness();
+    const { boot, store } = harness();
     const first = await boot();
     const space = PROVING_GROUNDS_PLAY.board.spaces[1];
     if (!space) throw new Error("Expected space.");
@@ -401,6 +433,7 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     // Restart and rebuild from the log.
     const second = await boot();
     expect(await second.session.resumeSession()).toBe(true);
+    await continueAfterRestart(second.session, store, { from: first.session });
     expect(board(second.session).screen).toBe("piece-check");
     expect(board(second.session).pieceCheck?.stepId).toBe("quest-tokens");
     expect(board(second.session).pieceCheck?.stepNumber).toBe("4a");
@@ -452,9 +485,8 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     second.session.restoreDevices(
       roster.map((d) => ({ deviceId: d.id, token: d.token, formFactor: d.formFactor })),
     );
-    second.tower.connect();
-    second.tower.calibrate();
     expect(await second.session.resumeSession()).toBe(true);
+    const again2 = await continueAfterRestart(second.session, store, { token: savedDevice.token });
     expect(second.session.state().screen).toBe("piece-check");
     expect(board(second.session).pieceCheck?.stepId).toBe("drums");
     expect(second.session.state().pieceCheck?.drumsTurning).toBe(false);
@@ -462,10 +494,7 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     // Tower safety: zero automatic rotate commands on restart.
     expect(second.tower.sent().filter((s) => s.type === "rotate-drum")).toHaveLength(0);
 
-    const rejoined = second.session.rejoin(savedDevice.token);
-    await second.session.whenIdle();
-    if (!rejoined.ok) throw new Error("rejoin refused");
-    const pad2 = rejoined.deviceId;
+    const pad2 = again2.pad;
     const actions2 = second.session.projectDevice(pad2).actions;
     expect(actions2.find((a) => a.actionId === "turn-drums")?.open).toBe(true);
     expect(actions2.find((a) => a.actionId === "skip")?.open).toBe(true);
@@ -504,19 +533,15 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     third.session.restoreDevices(
       roster.map((d) => ({ deviceId: d.id, token: d.token, formFactor: d.formFactor })),
     );
-    third.tower.connect();
-    third.tower.calibrate();
     expect(await third.session.resumeSession()).toBe(true);
+    const again3 = await continueAfterRestart(third.session, store, { token: savedDevice.token });
     expect(third.session.state().pieceCheck?.drumsTurning).toBe(false);
     expect(third.session.state().pieceCheck?.drumsTurned).toBe(false);
     expect(third.session.state().pieceCheck?.drumActual).toEqual({ top: 2, middle: 0, bottom: 0 });
     expect(third.tower.sent().filter((s) => s.type === "rotate-drum")).toHaveLength(0);
 
-    const rejoined3 = third.session.rejoin(savedDevice.token);
-    await third.session.whenIdle();
-    if (!rejoined3.ok) throw new Error("rejoin refused");
-    const act3 = actWith(third.session, rejoined3.deviceId);
-    const actions3 = third.session.projectDevice(rejoined3.deviceId).actions;
+    const act3 = again3.act;
+    const actions3 = third.session.projectDevice(again3.pad).actions;
     expect(actions3.find((a) => a.actionId === "turn-drums")?.open).toBe(true);
     expect(actions3.find((a) => a.actionId === "skip")?.open).toBe(true);
     expect(actions3.find((a) => a.actionId === "confirm")?.open).toBe(false);
@@ -575,7 +600,11 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
       second.session.rememberAutosave({ gameId, packId: "test", day: 1 });
       second.session.syncTowerSnapshot();
       await second.session.whenIdle();
-      expect(second.session.state().pause).toEqual({ cause: "tower-lost", returnTo: "pick-story" });
+      // The restart lets go of the Tower and trusts nothing: the night begins with the full setup,
+      // and the Tower is asked about at its own step, not on the way (#1255).
+      expect(second.session.state().pause).toBeNull();
+      expect(second.session.state().screen).toBe("table-join");
+      expect(second.session.state().towerChoice).toBe("undecided");
 
       const rejoined = second.session.rejoin(savedDevice.token);
       await second.session.whenIdle();
@@ -583,7 +612,7 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
       const act2 = actWith(second.session, rejoined.deviceId);
 
       if (resolution === "go-on-without") {
-        await act2(pauseGoWithoutPrompt(second.session.state().pauseSerial), "go-on-without");
+        await enterAgain(second.session, act2, false);
         expect(second.session.state().screen).toBe("pick-story");
         await act2("continue-saved-game", "continue");
         expect(second.session.state().screen).toBe("piece-check");
@@ -593,11 +622,7 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
         expect(second.session.state().screen).toBe("play");
         expect(second.session.state().pieceCheck).toBeNull();
       } else {
-        await act2(pauseReconnectPrompt(second.session.state().pauseSerial), "reconnect");
-        expect(second.session.state().screen).toBe("tower-wake");
-        await act2("tower-calibrate", "tower-calibrate");
-        await act2("tower-facing-light", "tower-light-side");
-        await act2("tower-facing-N", "tower-facing");
+        await enterAgain(second.session, act2, true);
         expect(second.session.state().screen).toBe("pick-story");
         await act2("continue-saved-game", "continue");
         expect(second.session.state().screen).toBe("piece-check");
@@ -609,11 +634,12 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
           "drums",
           "trapped-skulls",
         ]);
-        // Confirm step 1 and verify piece-check-start was persisted so a restart survives on skulls.
+        // Confirm step 1 and verify piece-check-start was persisted: another restart, then Continue, is on skulls.
         await act2(pieceCheckPromptId("hero-minis"), "confirm");
         expect(board(second.session).pieceCheck?.stepId).toBe("skulls");
         const third = await boot();
         expect(await third.session.resumeSession()).toBe(true);
+        await continueAfterRestart(third.session, store, { from: second.session });
         expect(third.session.state().screen).toBe("piece-check");
         expect(board(third.session).pieceCheck?.stepId).toBe("skulls");
         expect(store.listEvents(gameId).length).toBeGreaterThan(0);
@@ -624,8 +650,8 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     await runFromPickStory("reconnect");
   });
 
-  it("quitting from a pause mid-check clears pieceCheck so restart stays on session and next Continue starts at step 1", async () => {
-    const { boot } = harness();
+  it("quitting from a pause mid-check clears pieceCheck so a restart cannot hijack into it and next Continue starts at step 1", async () => {
+    const { boot, store } = harness();
     const first = await boot();
     const { act } = await playAndQuitWithSeed(first.session, "");
 
@@ -646,42 +672,21 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     expect(first.session.state().screen).toBe("session");
     expect(first.session.state().pieceCheck).toBeNull();
 
-    // (a) Host restart from session screen must stay on session, never hijacking into piece-check.
-    const roster = first.session.roster().devices;
-    const savedDevice = roster[0];
-    if (!savedDevice) throw new Error("Expected saved device.");
+    // (a) Host restart begins the night again, never hijacking into the piece check.
     const second = await boot();
-    second.session.restoreDevices(
-      roster.map((d) => ({ deviceId: d.id, token: d.token, formFactor: d.formFactor })),
-    );
-    second.tower.connect();
-    second.tower.calibrate();
     expect(await second.session.resumeSession()).toBe(true);
-    expect(second.session.state().screen).toBe("session");
+    expect(second.session.state().screen).toBe("table-join");
     expect(second.session.state().pieceCheck).toBeNull();
 
-    // (b) Pressing Continue again must start a fresh piece check at step 1 (hero-minis).
-    const rejoined = second.session.rejoin(savedDevice.token);
-    await second.session.whenIdle();
-    if (!rejoined.ok) throw new Error("rejoin refused");
-    const act2 = actWith(second.session, rejoined.deviceId);
-    const saved = second.session.state().autosave;
-    if (!saved) {
-      const row = first.session.state().autosave;
-      if (!row) throw new Error("Expected autosave.");
-      second.session.rememberAutosave({ gameId: row.gameId, packId: row.packId, day: row.day });
-    }
-    second.session.syncTowerSnapshot();
-    await second.session.whenIdle();
-
-    await act2("continue-saved-game", "continue");
+    // (b) Pressing Continue after the setup must start a fresh piece check at step 1 (hero-minis).
+    await continueAfterRestart(second.session, store, { from: first.session });
     expect(second.session.state().screen).toBe("piece-check");
     expect(board(second.session).pieceCheck?.stepId).toBe("hero-minis");
     expect(second.session.state().pieceCheck?.confirmed).toEqual([]);
   });
 
   it("mid-check restart with a fresh iPad preserves live devices and triggers CU/16 re-pick on entering play", async () => {
-    const { boot } = harness();
+    const { boot, store } = harness();
     const first = await boot();
     const { pad: oldPad, act } = await playAndQuitWithSeed(first.session, "");
 
@@ -691,30 +696,28 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
 
     // Restart without rejoining oldPad; join a brand-new iPad instead.
     const second = await boot();
-    second.tower.connect();
-    second.tower.calibrate();
     expect(await second.session.resumeSession()).toBe(true);
-    expect(second.session.state().screen).toBe("piece-check");
     expect(second.session.state().devices.has(oldPad)).toBe(false);
 
-    const newPad = await joinPad(second.session);
+    const { pad: newPad, act: act2 } = await continueAfterRestart(second.session, store);
     expect(newPad).not.toBe(oldPad);
     expect([...second.session.state().devices]).toEqual([newPad]);
 
-    const act2 = actWith(second.session, newPad);
-    await act2(pieceCheckPromptId("skulls"), "confirm");
-
-    // Entering play with dead pre-restart holders triggers CU/16 disconnect re-pick.
+    // Continue seats the saved party on the iPads joined now: the dead pre-restart holders trigger the
+    // CU/16 disconnect re-pick before the piece check.
     expect(second.session.state().screen).toBe("pause");
     expect(second.session.state().pause?.cause).toBe("disconnect");
     for (const heroId of ["hero-a", "hero-b", "hero-c", "hero-d"]) {
       expect(second.session.state().holdings[heroId] ?? null).toBeNull();
     }
 
-    // New iPad claims all heroes, enters play, owns all channels, and passes hero-gated checks.
+    // New iPad claims all heroes, then the piece check picks up where the log left it.
     for (const heroId of ["hero-a", "hero-b", "hero-c", "hero-d"]) {
       await act2("hero-hold", "take", { heroId });
     }
+    expect(second.session.state().screen).toBe("piece-check");
+    await act2(pieceCheckPromptId("hero-minis"), "confirm");
+    await act2(pieceCheckPromptId("skulls"), "confirm");
     expect(second.session.state().screen).toBe("play");
     expect(second.session.channelsFor(newPad).sort()).toEqual([
       "ipad:hero-a",
@@ -734,7 +737,7 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
   });
 
   it("rebuilds accurately across two Continue sittings in the same game log", async () => {
-    const { boot } = harness();
+    const { boot, store } = harness();
     const first = await boot();
     const { act } = await playAndQuitWithSeed(first.session, "");
 
@@ -758,9 +761,8 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
 
     // Host restart mid-check during Sitting 3 rebuilds cleanly at skulls with foes intact.
     const second = await boot();
-    second.tower.connect();
-    second.tower.calibrate();
     expect(await second.session.resumeSession()).toBe(true);
+    await continueAfterRestart(second.session, store, { from: first.session });
     expect(second.session.state().screen).toBe("piece-check");
     expect(board(second.session).pieceCheck?.stepId).toBe("skulls");
     expect(second.session.state().pieceCheck?.steps).toEqual(["hero-minis", "skulls", "foes"]);
@@ -768,7 +770,7 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
   });
 
   it("mid-check restart of a Play-without-Tower Continue keeps tower unlinked across syncTowerSnapshot and play entry", async () => {
-    const { boot } = harness();
+    const { boot, store } = harness();
     const first = await boot();
     const pad = await joinPad(first.session);
     const act = actWith(first.session, pad);
@@ -820,12 +822,16 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     await actTonight(pieceCheckPromptId("hero-minis"), "confirm");
     expect(board(tonight.session).pieceCheck?.stepId).toBe("skulls");
 
-    // Host restarts mid-check with the tower disconnected.
+    // Host restarts mid-check with the tower disconnected: the setup again, without the Tower, then Continue.
     const third = await boot();
-    third.session.restoreDevices(
-      roster.map((d) => ({ deviceId: d.id, token: d.token, formFactor: d.formFactor })),
-    );
     expect(await third.session.resumeSession()).toBe(true);
+    const actThird = (
+      await continueAfterRestart(third.session, store, {
+        tower: false,
+        token: savedDevice.token,
+        from: tonight.session,
+      })
+    ).act;
     expect(third.session.state().screen).toBe("piece-check");
     expect(board(third.session).pieceCheck?.stepId).toBe("skulls");
     expect(third.session.state().towerLinked).toBe(false);
@@ -839,10 +845,6 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     expect(third.session.state().pause).toBeNull();
 
     // Finishing the piece check into play must stay unpaused and unlinked.
-    const rejoinedThird = third.session.rejoin(savedDevice.token);
-    await third.session.whenIdle();
-    if (!rejoinedThird.ok) throw new Error("rejoin refused");
-    const actThird = actWith(third.session, rejoinedThird.deviceId);
     await actThird(pieceCheckPromptId("skulls"), "confirm");
     expect(third.session.state().screen).toBe("play");
     expect(third.session.state().pause).toBeNull();
@@ -852,41 +854,39 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
   });
 
   it("mid-check restart after Go on without on Continue keeps tower unlinked into play", async () => {
-    const { boot } = harness();
+    const { boot, store } = harness();
     const first = await boot();
     const { gameId } = await playAndQuitWithSeed(first.session, "~test-drums:2,0,0~test-inside:1");
     const roster = first.session.roster().devices;
     const savedDevice = roster[0];
     if (!savedDevice) throw new Error("Expected saved device.");
 
-    // Restart onto pick-story with towerChoice: connect, tower disconnected, all heroes held.
+    // Restart: the setup again, this time without the Tower, then Continue (#1255).
     const second = await boot();
-    second.session.restoreDevices(
-      roster.map((d) => ({ deviceId: d.id, token: d.token, formFactor: d.formFactor })),
-    );
     expect(await second.session.resumeSession()).toBe(true);
     second.session.rememberAutosave({ gameId, packId: "test", day: 1 });
-    second.session.syncTowerSnapshot();
-    await second.session.whenIdle();
-    const rejoined2 = second.session.rejoin(savedDevice.token);
-    await second.session.whenIdle();
-    if (!rejoined2.ok) throw new Error("rejoin refused");
-    const act2 = actWith(second.session, rejoined2.deviceId);
-
-    // Continue hits tower-lost pause -> Go on without -> confirm step 1 -> host restarts mid-check.
-    await act2("continue-saved-game", "continue");
-    expect(second.session.state().screen).toBe("tower-choice");
-    await act2("play-without-tower", "play-without-tower");
+    expect(second.session.state().towerChoice).toBe("undecided");
+    const act2 = (
+      await continueAfterRestart(second.session, store, {
+        tower: false,
+        token: savedDevice.token,
+        from: first.session,
+      })
+    ).act;
     expect(second.session.state().screen).toBe("piece-check");
     expect(second.session.state().pieceCheck?.steps).toEqual(["hero-minis", "skulls"]);
     await act2(pieceCheckPromptId("hero-minis"), "confirm");
     expect(board(second.session).pieceCheck?.stepId).toBe("skulls");
 
     const third = await boot();
-    third.session.restoreDevices(
-      roster.map((d) => ({ deviceId: d.id, token: d.token, formFactor: d.formFactor })),
-    );
     expect(await third.session.resumeSession()).toBe(true);
+    const act3 = (
+      await continueAfterRestart(third.session, store, {
+        tower: false,
+        token: savedDevice.token,
+        from: first.session,
+      })
+    ).act;
     expect(third.session.state().screen).toBe("piece-check");
     expect(third.session.state().towerLinked).toBe(false);
     expect(third.session.state().towerWithout).toBe(true);
@@ -896,10 +896,6 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     expect(third.session.state().screen).toBe("piece-check");
     expect(third.session.state().pause).toBeNull();
 
-    const rejoined3 = third.session.rejoin(savedDevice.token);
-    await third.session.whenIdle();
-    if (!rejoined3.ok) throw new Error("rejoin refused");
-    const act3 = actWith(third.session, rejoined3.deviceId);
     await act3(pieceCheckPromptId("skulls"), "confirm");
     expect(third.session.state().screen).toBe("play");
     expect(third.session.state().pause).toBeNull();
@@ -908,7 +904,7 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
   });
 
   it("Continue after a crash during a tower-lost pause mid-check refreshes piece-check offers and finishes into play", async () => {
-    const { boot } = harness();
+    const { boot, store } = harness();
     const first = await boot();
     const { act, gameId } = await playAndQuitWithSeed(first.session, "~test-drums:2,0,0");
 
@@ -935,20 +931,14 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     second.session.restoreDevices(
       roster.map((d) => ({ deviceId: d.id, token: d.token, formFactor: d.formFactor })),
     );
-    second.tower.connect();
-    second.tower.calibrate();
     expect(await second.session.resumeSession()).toBe(true);
     second.session.rememberAutosave({ gameId, packId: "test", day: 1 });
-    second.session.syncTowerSnapshot();
-    await second.session.whenIdle();
-    const rejoined = second.session.rejoin(savedDevice.token);
-    await second.session.whenIdle();
-    if (!rejoined.ok) throw new Error("rejoin refused");
-    const pad2 = rejoined.deviceId;
-    const act2 = actWith(second.session, pad2);
-
-    // Continue clears the tower-lost pause, lands on skulls with fresh piece-check offers (no stale pause-* offers).
-    await act2("continue-saved-game", "continue");
+    expect(second.session.state().pause).toBeNull();
+    // The setup again with the Tower, then Continue: the pause is gone, and it lands on skulls with
+    // fresh piece-check offers (no stale pause-* offers).
+    const { pad: pad2, act: act2 } = await continueAfterRestart(second.session, store, {
+      token: savedDevice.token,
+    });
     expect(second.session.state().screen).toBe("piece-check");
     expect(second.session.state().pause).toBeNull();
     expect(board(second.session).pieceCheck?.stepId).toBe("skulls");
@@ -972,16 +962,12 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     third.session.restoreDevices(
       roster.map((d) => ({ deviceId: d.id, token: d.token, formFactor: d.formFactor })),
     );
-    third.tower.connect();
-    third.tower.calibrate();
     expect(await third.session.resumeSession()).toBe(true);
+    const { act: act3 } = await continueAfterRestart(third.session, store, {
+      token: savedDevice.token,
+    });
     expect(third.session.state().screen).toBe("piece-check");
     expect(board(third.session).pieceCheck?.stepId).toBe("drums");
-
-    const rejoined3 = third.session.rejoin(savedDevice.token);
-    await third.session.whenIdle();
-    if (!rejoined3.ok) throw new Error("rejoin refused");
-    const act3 = actWith(third.session, rejoined3.deviceId);
     await act3(pieceCheckPromptId("drums"), "turn-drums");
     await act3(pieceCheckPromptId("drums"), "confirm");
     expect(third.session.state().screen).toBe("play");
@@ -1037,7 +1023,7 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
   });
 
   it("restart after finishing Play-without-Tower Continue from a mid-check tower-lost crash restores pick-story and CU/16 hero re-pick", async () => {
-    const { boot } = harness();
+    const { boot, store } = harness();
     const first = await boot();
     const {
       pad: oldPad,
@@ -1086,16 +1072,18 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     const third = await boot();
     third.session.rememberAutosave({ gameId, packId: "test", day: 1 });
     expect(await third.session.resumeSession()).toBe(true);
-    expect(third.session.state().screen).toBe("pick-story");
-    expect(third.session.state().towerChoice).toBe("without");
+    // The restart begins the night again, trusting nothing of the Tower (#1255).
+    expect(third.session.state().screen).toBe("table-join");
+    expect(third.session.state().towerChoice).toBe("undecided");
     expect(third.session.state().pieceCheck).toBeNull();
 
-    // A brand-new iPad joins and presses Continue: seatOnContinue clears dead holdings and opens
-    // CU/16 disconnect re-pick, then runs a non-tower piece check and seats all heroes on newPad.
-    const newPad = await joinPad(third.session);
+    // A brand-new iPad joins, sets up without the Tower and presses Continue: seatOnContinue clears
+    // dead holdings and opens CU/16 disconnect re-pick, then runs a non-tower piece check and seats
+    // all heroes on newPad.
+    const { pad: newPad, act: act3 } = await continueAfterRestart(third.session, store, {
+      tower: false,
+    });
     expect(newPad).not.toBe(oldPad);
-    const act3 = actWith(third.session, newPad);
-    await act3("continue-saved-game", "continue");
     expect(third.session.state().screen).toBe("pause");
     expect(third.session.state().pause?.cause).toBe("disconnect");
     for (const heroId of ["hero-a", "hero-b", "hero-c", "hero-d"]) {
@@ -1132,7 +1120,7 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
   });
 
   it("disconnected tower-snapshot between Play-without-Tower Continue and next step confirm survives host restart", async () => {
-    const { boot } = harness();
+    const { boot, store } = harness();
     const first = await boot();
     const space = PROVING_GROUNDS_PLAY.board.spaces[1];
     if (!space) throw new Error("Expected space.");
@@ -1189,6 +1177,10 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     );
     third.session.rememberAutosave({ gameId, packId: "test", day: 1 });
     expect(await third.session.resumeSession()).toBe(true);
+    const { act: act3 } = await continueAfterRestart(third.session, store, {
+      tower: false,
+      token: savedDevice.token,
+    });
     expect(third.session.state().screen).toBe("piece-check");
     expect(third.session.state().pause).toBeNull();
     expect(third.session.state().towerLinked).toBe(false);
@@ -1198,18 +1190,14 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     expect(third.session.state().pieceCheck?.steps).toEqual(["hero-minis", "skulls", "foes"]);
     expect(third.session.state().pieceCheck?.confirmed).toEqual(["hero-minis", "skulls"]);
 
-    const rejoined3 = third.session.rejoin(savedDevice.token);
-    await third.session.whenIdle();
-    if (!rejoined3.ok) throw new Error("rejoin refused");
-    const act3 = actWith(third.session, rejoined3.deviceId);
     await act3(pieceCheckPromptId("foes"), "confirm");
     expect(third.session.state().screen).toBe("play");
     expect(third.session.state().pause).toBeNull();
     expect(third.session.state().pieceCheck).toBeNull();
   });
 
-  it("resumeSession falls through to pick-story when dropping tower steps finishes a mid-check save", async () => {
-    const { boot } = harness();
+  it("a restart never boots into play with dead holdings, whatever the save's check had left", async () => {
+    const { boot, store } = harness();
     const first = await boot();
     const {
       pad: oldPad,
@@ -1238,13 +1226,13 @@ describe("C2-11 Continue piece check (server + tower + survival)", () => {
     const third = await boot();
     third.session.rememberAutosave({ gameId, packId: "test", day: 1 });
     expect(await third.session.resumeSession()).toBe(true);
-    expect(third.session.state().screen).toBe("pick-story");
-    expect(third.session.state().towerChoice).toBe("without");
+    expect(third.session.state().screen).toBe("table-join");
+    expect(third.session.state().towerChoice).toBe("undecided");
 
-    const newPad = await joinPad(third.session);
+    const { pad: newPad, act: act3 } = await continueAfterRestart(third.session, store, {
+      tower: false,
+    });
     expect(newPad).not.toBe(oldPad);
-    const act3 = actWith(third.session, newPad);
-    await act3("continue-saved-game", "continue");
     expect(third.session.state().screen).toBe("pause");
     expect(third.session.state().pause?.cause).toBe("disconnect");
     for (const heroId of ["hero-a", "hero-b", "hero-c", "hero-d"]) {

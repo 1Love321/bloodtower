@@ -334,6 +334,7 @@ test.describe("CU/13 the party items panel and the use-item flow", { tag: "@ipad
       await installSessionSocketHook(pad2);
       await grantWakeLock(pad2);
       await pad2.goto(`/join?code=${restarted.host.joinCode}`);
+      await answerTowerAfterRestart(pad2, "go-on-without");
       await act(pad2, "continue-saved-game", "continue");
       await holdHeroesFromTest(pad2, [...FOUR]);
       await finishPieceCheck(pad2);
@@ -657,7 +658,7 @@ test.describe("CU/15 the game of chance: the Spin and the starting purse", {
     }
   });
 
-  test("EV-14, EV-15: a restart keeps the set purse, offers no second spin, and plays and sends nothing", async ({
+  test("EV-14, EV-15: a restart begins the night again, shows no purse, and plays and sends nothing", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(300_000);
@@ -689,29 +690,18 @@ test.describe("CU/15 the game of chance: the Spin and the starting purse", {
       await grantWakeLock(pad);
       await pad.goto(`/join?code=${restarted.host.joinCode}`);
       await answerTowerAfterRestart(pad, "go-on-without");
-      await expect(deviceMain(pad)).toHaveAttribute("data-setup-step", "starting-purse", {
+      // #1255: a crash during the first game's setup begins the night again. The Board and the
+      // Tower are set up again by presses, the unfinished setup has nothing to continue, and no
+      // purse, cue or sequence comes back before a new press.
+      await expect(deviceMain(pad)).toHaveAttribute("data-screen", "pick-story", {
         timeout: 20_000,
       });
-      await expect(board.locator("#chance [data-chance-result]")).toHaveAttribute(
-        "data-chance-amount",
-        amount,
-        { timeout: 20_000 },
-      );
-      // No second Spin is offered; nothing plays or is sent without a new press.
+      await expect(pad.locator('button[data-prompt-id="continue-saved-game"]')).toHaveCount(0);
       await expect(pad.locator('button[data-action-id="spin"]')).toHaveCount(0);
-      await expect(
-        pad.locator('button[data-prompt-id="continue-setup-starting-purse"]'),
-      ).toBeEnabled();
+      await expect(board.locator("#chance [data-chance-result]")).toHaveCount(0);
       await holdsFor(2_000, async () => {
         expect(await coinCues(board)).toBe(0);
         expect(sequences(restarted.tower.sent())).toHaveLength(0);
-      });
-      // The same purse goes on with Continue.
-      await act(pad, "continue-setup-starting-purse", "continue");
-      // Nothing runs after Continue either: no chase resumes or repeats, no cue plays.
-      await holdsFor(2_000, async () => {
-        expect(sequences(restarted.tower.sent())).toHaveLength(0);
-        expect(await coinCues(board)).toBe(0);
       });
     } finally {
       await closeAll(context, restarted.host);

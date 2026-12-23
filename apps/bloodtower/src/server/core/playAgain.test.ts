@@ -14,6 +14,7 @@ import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
 import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
+import { enterAgain } from "./tableKit.ts";
 
 const dirs: string[] = [];
 const closers: Array<() => void> = [];
@@ -136,6 +137,9 @@ describe("a game's stats and Play again across a host restart (C2/07)", () => {
     expect(await second.resumeSession()).toBe(true);
     expect(second.state().games).toEqual(written);
     const again = await padFor(second);
+    // The night begins again after a restart (#1255); tonight's games wait on the session screen.
+    await enterAgain(second, again.act);
+    expect(second.state().screen).toBe("session");
     await again.act("session-game-1", "open-game");
     expect(board(second)).toEqual(before);
   });
@@ -175,6 +179,7 @@ describe("a game's stats and Play again across a host restart (C2/07)", () => {
     expect(second.state().autosave?.seed).toBe(newSeed);
     expect(await second.resumeSession()).toBe(true);
     const resumedPad = await padFor(second);
+    await enterAgain(second, resumedPad.act);
     await resumedPad.act("continue-saved-game", "continue");
     // Continue seats the saved party on the iPads joined now (CU/16): pick the unheld heroes.
     for (const group of second.state().play?.groups ?? []) {

@@ -286,13 +286,10 @@ const restartHost = async (
   );
 };
 
-/** A restart lost the tower the table chose: the iPad asks at once, and Reconnect is a press (#1195). */
-const reconnectAfterRestart = async (page: Page) => {
-  await untilScreen(page, "pause");
-  await expect.poll(() => bodyLabels(page)).toEqual(["Reconnect", "Go on without"]);
-  await actOn(page, deviceMain(page).locator('button[data-action-id="reconnect"]'));
+/** The Tower on a restart: connect, calibrate, and last time's answer offered for one tap and no light (#1184). */
+const connectAfterRestart = async (page: Page) => {
+  await press(page, "tower-connect");
   await press(page, "tower-calibrate");
-  // The Tower may have been moved: last time's answer is offered, for one tap and no light (#1184).
   await expect
     .poll(() => bodyLabels(page))
     .toEqual(["Still Arisilon (North)", "Light one side", "Play without Tower"]);
@@ -300,7 +297,7 @@ const reconnectAfterRestart = async (page: Page) => {
 };
 
 for (const track of ["without", "connect"] as const) {
-  test(`${track} track: tonight's tower choice survives a restart after the Enter`, async ({
+  test(`${track} track: a restart begins the night again with the Board and the Tower (#1255)`, async ({
     browser,
   }, testInfo) => {
     test.setTimeout(120_000);
@@ -325,30 +322,22 @@ for (const track of ["without", "connect"] as const) {
 
       const tower = createMockTower();
       restarted = await restartHost(session, seed, tower);
+      const board = await openBoard(browser, session.baseURL);
+      contexts.push(board.context);
       const again = await openPad(browser, session.baseURL, restarted.joinCode);
       contexts.push(again.context);
+      // Nothing of tonight's choice is assumed, and nothing is sent to the Tower without a press.
+      await untilScreen(again.page, "base-board");
+      await holdsFor(1500, () => expect(tower.sent()).toEqual([]));
+      await press(again.page, "base-board-done");
+      await untilScreen(again.page, "tower-choice");
       if (track === "connect") {
-        await untilScreen(again.page, "pause");
         await holdsFor(1500, () => expect(tower.sent()).toEqual([]));
-        await reconnectAfterRestart(again.page);
+        await connectAfterRestart(again.page);
+      } else {
+        await press(again.page, "play-without-tower");
       }
       await untilScreen(again.page, "pick-story");
-      await holdsFor(1500, async () => {
-        await expect(again.page.locator('button[data-prompt-id="base-board-done"]')).toHaveCount(0);
-        await expect(again.page.locator('button[data-prompt-id="play-without-tower"]')).toHaveCount(
-          0,
-        );
-        await expect(again.page.locator('button[data-prompt-id="tower-connect"]')).toHaveCount(0);
-      });
-      if (track === "without") {
-        // EV-13: no tower question and no volume step; the story list shows at once.
-        await expect(
-          again.page.locator('button[data-prompt-id^="continue-pick-story-"]').first(),
-        ).toBeVisible();
-        await expect(again.page.getByRole("button", { name: "Volume 1", exact: true })).toHaveCount(
-          0,
-        );
-      }
       expect(sentTypes(tower)).toEqual(track === "connect" ? ["connect", "calibrate"] : []);
     } finally {
       for (const context of contexts) await context.close().catch(() => undefined);
@@ -660,16 +649,21 @@ test("nothing physical without a press: join, Pick story, reload each iPad, rest
     // Restart the host. Both iPads rejoin: nothing physical goes out on load.
     const tower = createMockTower();
     restarted = await restartHost(session, seed, tower);
+    const board = await openBoard(browser, session.baseURL);
+    contexts.push(board.context);
     const againA = await openPad(browser, session.baseURL, restarted.joinCode);
     contexts.push(againA.context);
     const againB = await openPad(browser, session.baseURL, restarted.joinCode);
     contexts.push(againB.context);
-    for (const pad of [againA, againB]) await untilScreen(pad.page, "pause");
+    for (const pad of [againA, againB]) await untilScreen(pad.page, "base-board");
     await holdsFor(2000, () => expect(tower.sent()).toEqual([]));
 
-    // A restart never reconnects the tower by itself. After the press the volume is asked again,
-    // with no sound until a Volume press. Then Continue restores the saved game, still silent.
-    await reconnectAfterRestart(againA.page);
+    // A restart never reconnects the tower by itself: the Board and the Tower are set up again
+    // by presses (#1255). The volume is asked again, with no sound until a Volume press.
+    await press(againA.page, "base-board-done");
+    await untilScreen(againA.page, "tower-choice");
+    await holdsFor(1500, () => expect(tower.sent()).toEqual([]));
+    await connectAfterRestart(againA.page);
     for (const pad of [againA, againB]) {
       await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "pick-story");
       await expect.poll(() => bodyLabels(pad.page)).toEqual(VOLUME_ROWS);

@@ -25,6 +25,13 @@ export const autosaveWriteEffectV1 = z.object({
   gameId: z.string(),
 });
 
+/** Abandon game (#1255): the game is over for good, so its save goes and Continue is not offered. */
+export const autosaveClearEffectV1 = z.object({
+  kind: z.literal("autosave-clear"),
+  v: z.literal(1),
+  gameId: z.string(),
+});
+
 export const gameRecordEffectV1 = z.object({
   kind: z.literal("game-record"),
   v: z.literal(1),
@@ -202,6 +209,7 @@ export const shellEffectSchema = z.discriminatedUnion("kind", [
   beatEffectV1,
   viewRefreshEffectV1,
   autosaveWriteEffectV1,
+  autosaveClearEffectV1,
   gameRecordEffectV1,
   keyMomentEffectV1,
   outcomeShownEffectV1,

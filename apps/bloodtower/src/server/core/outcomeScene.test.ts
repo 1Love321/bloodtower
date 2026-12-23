@@ -23,6 +23,7 @@ import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
 import { loadStoryCatalog } from "./loadStories.ts";
 import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
+import { enterAgain } from "./tableKit.ts";
 
 /*
  * C3/16 (SCR-018, UI-046, DEC-144, DEC-627, DEC-663, DEC-664, CUE-003, PT-02): the outcome scene
@@ -181,14 +182,9 @@ const realGame = async (
   };
   const restart = async (): Promise<Game> => {
     const again = await reboot();
+    // The night begins again after a restart (#1255): the Board and the Tower, then Continue.
+    await enterAgain(again.session, again.act, options.tower === true);
     await again.act("continue-saved-game", "continue");
-    if (again.session.state().enter) {
-      // Tower-linked game: reconnect the tower on Continue's tower block.
-      await again.act("tower-connect", "tower-connect");
-      await again.act("tower-calibrate", "tower-calibrate");
-      await again.act("tower-facing-light", "tower-light-side");
-      await again.act("tower-facing-N", "tower-facing");
-    }
     for (const group of again.session.state().play?.groups ?? []) {
       for (const heroId of group.heroIds) {
         if (again.session.state().holdings[heroId] == null) {
@@ -633,6 +629,23 @@ describe("C3/16 outcome scene (win or loss)", () => {
     expect(outcomeOf(game)?.lineId).toBe("finale-loss.fallen-buildings~vo-01");
   });
 
+  it("#1255: a game already lost cannot be abandoned: Abandon game is not offered and a press changes nothing", async () => {
+    const game = await realGame(`${SEED}~test-supply:1~test-kingdom:E`);
+    await playUntilOutcome(game);
+    expect(outcomeOf(game)?.stage).toBe("scene");
+    expect(game.session.state().offered.some((row) => row.promptId === "menu-abandon")).toBe(false);
+    const gameId = game.session.state().activeGameId ?? "";
+    const rows = game.store.listEvents(gameId).length;
+    await game.act("menu-abandon", "abandon-game");
+    expect(game.store.listEvents(gameId)).toHaveLength(rows);
+    expect(outcomeOf(game)?.stage).toBe("scene");
+    await game.tick(4_000);
+    await game.tick(4_000);
+    // The loss is the record, and the save is cleared by the loss as ever; nothing was written as a quit.
+    expect(game.session.state().games.map((row) => row.outcome)).toEqual(["lost"]);
+    expect(game.store.getAutosave()).toBeNull();
+  });
+
   it("EV-13 (1) & EV-14 & EV-15: restart on outcome lands on session with game listed lost; Continue resumes once with gear closed", async () => {
     const game = await realGame(`${SEED}~test-supply:1~test-kingdom:E`, { tower: true });
     await playUntilOutcome(game);
@@ -645,6 +658,8 @@ describe("C3/16 outcome scene (win or loss)", () => {
 
     // EV-14: restart on the outcome scene lands on the session screen, listed lost (not in progress).
     const rebooted = await game.reboot();
+    expect(rebooted.session.state().screen).toBe("base-board");
+    await enterAgain(rebooted.session, rebooted.act, true);
     expect(rebooted.session.state().screen).toBe("session");
     expect(rebooted.session.state().statsGame).toBeNull();
     expect(rebooted.session.state().games.map((g) => g.outcome)).toEqual(["lost"]);
@@ -653,12 +668,6 @@ describe("C3/16 outcome scene (win or loss)", () => {
 
     // EV-13 (1) & EV-15: Continue resumes the same outcome step, unpaused, with gear closed, and applies result once.
     await rebooted.act("continue-saved-game", "continue");
-    if (rebooted.session.state().enter) {
-      await rebooted.act("tower-connect", "tower-connect");
-      await rebooted.act("tower-calibrate", "tower-calibrate");
-      await rebooted.act("tower-facing-light", "tower-light-side");
-      await rebooted.act("tower-facing-N", "tower-facing");
-    }
     await rebooted.act("hero-hold", "take", { heroId: "hero-a" });
     await passPieceCheck(rebooted);
     expect(outcomeOf(rebooted)?.stage).toBe("scene");

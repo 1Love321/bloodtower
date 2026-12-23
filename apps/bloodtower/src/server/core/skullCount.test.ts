@@ -106,7 +106,7 @@ describe("Stop for tonight counts the skulls (#1223)", () => {
 
     const again = await t.boot();
     const shown: PieceChecks = {};
-    await goOn(again, shown);
+    await goOn(again, shown, true);
     expect(shown.skulls?.buildings).toEqual([
       expect.objectContaining({ spaceId: BAZAAR, skulls: 2, fallen: false }),
     ]);
@@ -166,7 +166,7 @@ describe("Stop for tonight counts the skulls (#1223)", () => {
     // Nothing is inside, so Continue asks for no drop and the counts stay known.
     const shown: PieceChecks = {};
     const again = await t.boot();
-    await goOn(again, shown);
+    await goOn(again, shown, true);
     expect(shown["trapped-skulls"]).toBeUndefined();
     expect(clockOf(again).skulls[BAZAAR]).toBe(1);
   });
@@ -179,13 +179,13 @@ describe("Stop for tonight counts the skulls (#1223)", () => {
     await seat.act("skull-count", "rest");
     const again = await t.boot();
     const shown: PieceChecks = {};
-    await goOn(again, shown);
+    await goOn(again, shown, true);
     expect(shown.skulls).toMatchObject({ skullCounts: "unavailable", buildings: [] });
     expect(shown["trapped-skulls"]?.trappedSkulls).toBe("unavailable");
     expect(boardOf(again).screen).toBe("play");
     // The next crash replays that Continue's own steps and comes to the same place.
     const third = await t.boot();
-    await goOn(third);
+    await goOn(third, {}, true);
     expect(phaseOf(third)).toBe("skull-put");
   });
 
@@ -202,7 +202,7 @@ describe("Stop for tonight counts the skulls (#1223)", () => {
     expect(session.state().screen).toBe("session");
     expect(boardOf(session).screen).toBe("session");
     const shown: PieceChecks = {};
-    await goOn(await t.boot(), shown);
+    await goOn(await t.boot(), shown, true);
     expect(shown.skulls?.skullCounts).toBe("unavailable");
   });
 
@@ -304,7 +304,7 @@ describe("Stop for tonight counts the skulls (#1223)", () => {
     expect(session.state().screen).toBe("session");
     const again = await t.boot();
     const shown: PieceChecks = {};
-    await goOn(again, shown);
+    await goOn(again, shown, true);
     expect(shown["trapped-skulls"]?.trappedSkulls).toBe(1);
     expect(phaseOf(again)).toBe("skull-put");
   });
@@ -343,7 +343,7 @@ describe("Stop for tonight counts the skulls (#1223)", () => {
     expect(session.projectDevice(seat.pad).countToStop).toBeUndefined();
     await seat.act("menu-quit", "quit-story");
     const shown: PieceChecks = {};
-    await goOn(await t.boot(), shown);
+    await goOn(await t.boot(), shown, true);
     expect(shown.skulls).toMatchObject({ buildings: [] });
     expect(shown.skulls?.skullCounts).toBeUndefined();
   });
@@ -361,7 +361,7 @@ describe("Stop for tonight counts the skulls (#1223)", () => {
     await seat.act("skull-count", "done");
     expect(session.state().screen).toBe("session");
     const shown: PieceChecks = {};
-    await goOn(await t.boot(), shown);
+    await goOn(await t.boot(), shown, true);
     expect(shown["trapped-skulls"]?.trappedSkulls).toBe(1);
   });
 
@@ -382,7 +382,7 @@ describe("Stop for tonight counts the skulls (#1223)", () => {
     };
     const again = await t.boot([changed]);
     const shown: PieceChecks = {};
-    const next = await goOn(again, shown);
+    const next = await goOn(again, shown, true);
     expect(shown["trapped-skulls"]?.trappedSkulls).toBe(1);
     await next.act("skull-count", "open");
     await next.act("skull-count", "skip");

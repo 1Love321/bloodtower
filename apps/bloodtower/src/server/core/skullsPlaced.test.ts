@@ -108,7 +108,7 @@ describe("a night's skulls, on a live host (#1222)", () => {
 
     // A restart while the table places them: same step, same reserve.
     const again = await t.boot();
-    const next = await goOn(again);
+    const next = await goOn(again, {}, true);
     expect(phaseOf(again)).toBe("skull-put");
     expect(clockOf(again).supply).toBe(reserve - 1);
     await t.endWait(again);
@@ -132,7 +132,7 @@ describe("a night's skulls, on a live host (#1222)", () => {
     expect(boardOf(session).table?.skull?.fell).toEqual(["The Bazaar in Arisilon (N)"]);
 
     const again = await t.boot();
-    const next = await goOn(again);
+    const next = await goOn(again, {}, true);
     expect(countAt(again, DAYSIDE)).toMatchObject({ skulls: 4, fallen: true });
     await t.endWait(again);
     // The next night's drop forgets no fallen building, and does not offer it again.
@@ -200,7 +200,7 @@ describe("a night's skulls, on a live host (#1222)", () => {
       },
     ];
     const again = await t.boot(changed);
-    const next = await goOn(again);
+    const next = await goOn(again, {}, true);
     expect(phaseOf(again)).toBe("skull-put");
     expect(clockOf(again).supply).toBe(reserve);
     await next.act("menu-quit", "quit-story");
@@ -241,7 +241,7 @@ describe("games saved while the table recorded each landing (#1222)", () => {
     loadSave(t, nights.autosave, nights.checkpoint, nights.events);
     const session = await t.boot();
     const shown: PieceChecks = {};
-    const seat = await goOn(session, shown);
+    const seat = await goOn(session, shown, true);
     expect(shown.skulls?.buildings).toContainEqual(
       expect.objectContaining({ spaceId: DAYSIDE, skulls: 3 }),
     );
@@ -257,7 +257,7 @@ describe("games saved while the table recorded each landing (#1222)", () => {
     const t = table({ allowTestSeed: true });
     loadSave(t, nights.autosave, nights.day2, nights.events, nights.atPrompt);
     const session = await t.boot();
-    const seat = await goOn(session);
+    const seat = await goOn(session, {}, true);
     expect(phaseOf(session)).toBe("skull-prompt");
     expect(boardOf(session).table?.skull?.note).toBe("Drop 2 skulls into the Tower.");
     await t.dropTonight(session, seat);
@@ -273,17 +273,17 @@ describe("games saved while the table recorded each landing (#1222)", () => {
     expect(ensureClock(replayed)).toMatchObject(
       (({ supply, held, skulls }) => ({ supply, held, skulls }))(nights.at.half),
     );
-    await goOn(await t.boot());
+    await goOn(await t.boot(), {}, true);
     // The log now has rows from both engines, and its checkpoint is still the old one.
     const session = await t.boot();
-    const seat = await goOn(session);
+    const seat = await goOn(session, {}, true);
     expect(phaseOf(session)).toBe("skull-put");
     expect(offers(session).some((row) => row.promptId.startsWith("skull-record--"))).toBe(false);
     await t.endWait(session);
     expect(clockOf(session).supply).toBe(nights.at.half.supply - 1);
     expect(playOf(session.state()).dayNumber).toBe(3);
     const last = await t.boot();
-    await goOn(last);
+    await goOn(last, {}, true);
     expect(clockOf(last).supply).toBe(nights.at.half.supply - 1);
   });
 
@@ -291,7 +291,7 @@ describe("games saved while the table recorded each landing (#1222)", () => {
     const t = table({ allowTestSeed: true });
     loadSave(t, nights.autosave, nights.day2, nights.events, nights.halfPlaced);
     const first = await t.boot();
-    const seat = await goOn(first);
+    const seat = await goOn(first, {}, true);
     await press(first, seat, `skull-fell--2--${FELL_LATE}`);
     expect(countAt(first, FELL_LATE)).toMatchObject({ skulls: 4, fallen: true });
     // No boot in between: the log alone, old rows then new ones, on the old checkpoint.
@@ -337,7 +337,7 @@ describe("games saved while the table recorded each landing (#1222)", () => {
     const t = table({ allowTestSeed: true });
     loadSave(t, nights.autosave, nights.checkpoint, nights.events, nights.checkpoint.afterEventSeq);
     const session = await t.boot();
-    const seat = await goOn(session);
+    const seat = await goOn(session, {}, true);
     await seat.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
     const reserve = clockOf(session).supply;
     await t.dropTonight(session, seat);
@@ -352,7 +352,7 @@ describe("games saved while the table recorded each landing (#1222)", () => {
     const checkpoint = { ...nights.day2, stateJson: JSON.stringify(state) };
     loadSave(t, nights.autosave, checkpoint, nights.events, nights.atPrompt);
     const session = await t.boot();
-    const seat = await goOn(session);
+    const seat = await goOn(session, {}, true);
     expect(countAt(session, "W-anza")).toMatchObject({ skulls: 2, fallen: false });
     await t.dropTonight(session, seat);
     expect(countAt(session, DAYSIDE)?.fallen).toBe(true);
@@ -371,7 +371,7 @@ describe("games saved while the table recorded each landing (#1222)", () => {
       const t = table({ allowTestSeed: true });
       loadSave(t, seal.autosave, checkpoint, seal.events, lastSeq);
       const session = await t.boot();
-      const seat = await goOn(session);
+      const seat = await goOn(session, {}, true);
       const play = playOf(session.state());
       if (ensureChapters(play).stage === "table") await press(session, seat, "table-done--2");
       expect(ensureChapters(playOf(session.state()))).toMatchObject({

@@ -17,6 +17,7 @@ import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
 import { loadStoryCatalog } from "./loadStories.ts";
 import { movesAtOnce } from "./movesKit.ts";
 import { createCoreSession } from "./session.ts";
+import { enterAgain } from "./tableKit.ts";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => {
@@ -134,6 +135,9 @@ describe("test -> ruined-keep pack-id alias (#957)", () => {
 
     const rejoined = second.join({ joinCode: "000000", formFactor: "ipad" });
     if (!rejoined.ok) throw new Error("rejoin refused");
+    await enterAgain(second, (promptId, actionId, args = {}) =>
+      act(second, rejoined.deviceId, promptId, actionId, args),
+    );
     await act(second, rejoined.deviceId, "continue-saved-game", "continue");
     expect(second.state().boundStoryId).toBe("ruined-keep");
     expect(second.state().chosenStoryId).toBe("ruined-keep");

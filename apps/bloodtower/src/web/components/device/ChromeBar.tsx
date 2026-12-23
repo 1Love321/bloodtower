@@ -24,6 +24,7 @@ export function ChromeBar({
   live,
   back,
   quit,
+  abandon,
   countToStop = false,
   onAct,
   helpScreen = "join",
@@ -36,6 +37,8 @@ export function ChromeBar({
   live: boolean;
   back?: Offer;
   quit?: Offer;
+  /** Abandon game (#1255): ends the game for good and clears its save. */
+  abandon?: Offer;
   /** Stopping counts the skulls first (#1223): the app does not know where they are. */
   countToStop?: boolean;
   onAct?: (promptId: string, actionId: string, args?: Record<string, unknown>) => void;
@@ -52,11 +55,15 @@ export function ChromeBar({
   const [menuOpen, setMenuOpen] = useState(initialMenuOpen);
   const [confirmQuit, setConfirmQuit] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [confirmAbandon, setConfirmAbandon] = useState(false);
   const shared = deviceId !== undefined && onAct !== undefined;
   const mine = help !== undefined && help.by === deviceId;
   const wasMine = useRef(false);
   const closing = useRef(false);
-  const context = menu ?? menuContextFromOffers(Boolean(quit));
+  const context = {
+    ...(menu ?? menuContextFromOffers(Boolean(quit))),
+    abandonOffered: abandon !== undefined,
+  };
   const rows = gearRows(context);
 
   const openHelp = () => {
@@ -98,9 +105,15 @@ export function ChromeBar({
     closeHelpNow.current = closeHelp;
   });
 
+  // Another iPad ended the game while this one asked "Are you sure?": the question goes with it.
+  useEffect(() => {
+    if (!abandon) setConfirmAbandon(false);
+  }, [abandon]);
+
   const closeMenu = () => {
     setMenuOpen(false);
     setConfirmQuit(false);
+    setConfirmAbandon(false);
   };
 
   useEffect(() => {
@@ -111,6 +124,7 @@ export function ChromeBar({
       else {
         setMenuOpen(false);
         setConfirmQuit(false);
+        setConfirmAbandon(false);
       }
     };
     document.addEventListener("keydown", onKey);
@@ -120,6 +134,7 @@ export function ChromeBar({
   const openItem = (id: string) => {
     setMenuOpen(false);
     setConfirmQuit(false);
+    setConfirmAbandon(false);
     onAct?.("gear", "open", { item: id });
   };
 
@@ -145,6 +160,10 @@ export function ChromeBar({
               if (!item.enabled) return;
               if (item.id === "save-and-quit") {
                 setConfirmQuit(true);
+                return;
+              }
+              if (item.id === "abandon-game") {
+                setConfirmAbandon(true);
                 return;
               }
               if (item.id === "pause-resume") {
@@ -195,7 +214,36 @@ export function ChromeBar({
       ) : null}
       {menuOpen ? (
         <div className="bt-menu-dialog" role="dialog" aria-label="Menu" data-menu>
-          {confirmQuit ? (
+          {confirmAbandon ? (
+            <>
+              <h2>Abandon game</h2>
+              <p>
+                The game ends for good and its save is removed. Continue will not bring it back. Are
+                you sure?
+              </p>
+              <button
+                type="button"
+                className="bt-primary bt-menu-close"
+                data-abandon-confirm
+                disabled={!live || !abandon || !onAct}
+                onClick={() => {
+                  if (!abandon) return;
+                  setMenuOpen(false);
+                  setConfirmAbandon(false);
+                  onAct?.(abandon.promptId, abandon.actionId);
+                }}
+              >
+                Abandon game
+              </button>
+              <button
+                type="button"
+                className="bt-secondary bt-menu-close"
+                onClick={() => setConfirmAbandon(false)}
+              >
+                Back
+              </button>
+            </>
+          ) : confirmQuit ? (
             <>
               <h2>Stop for tonight</h2>
               <p>
@@ -211,6 +259,7 @@ export function ChromeBar({
                   if (!quit) return;
                   setMenuOpen(false);
                   setConfirmQuit(false);
+                  setConfirmAbandon(false);
                   if (countToStop) onAct?.(SKULL_COUNT_PROMPT, "open");
                   else onAct?.(quit.promptId, quit.actionId);
                 }}
@@ -220,7 +269,10 @@ export function ChromeBar({
               <button
                 type="button"
                 className="bt-secondary bt-menu-close"
-                onClick={() => setConfirmQuit(false)}
+                onClick={() => {
+                  setConfirmQuit(false);
+                  setConfirmAbandon(false);
+                }}
               >
                 Back
               </button>

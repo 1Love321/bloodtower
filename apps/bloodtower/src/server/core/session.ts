@@ -84,8 +84,7 @@ import { readNightSave, watchSaves } from "./nightSave.ts";
 import { shellCheckpointFromState } from "./shellCheckpoint.ts";
 import {
   continueShellFromCheckpoint,
-  LOBBY_RESUME,
-  readSessionResume,
+  readLastNight,
   SaveUnreadableError,
 } from "./shellContinue.ts";
 import { createBeatResolver } from "./stageBeat.ts";
@@ -338,59 +337,6 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     seed: options.seed,
     packVersion: options.packVersion,
     engineVersion: SHELL_ENGINE_VERSION,
-  };
-
-  const adoptLobby = (lobby: ShellState, live: ShellState): ShellState => ({
-    ...lobby,
-    stories: live.stories,
-    playContent: live.playContent ?? lobby.playContent,
-    sessionId: live.sessionId,
-    tower: live.tower,
-    towerLinked: lobby.towerLinked,
-  });
-
-  const lobbySignature = (current: ShellState) =>
-    JSON.stringify({
-      screen: current.screen,
-      holdings: current.holdings,
-      settingValues: current.settingValues,
-      chosenStoryId: current.chosenStoryId,
-      setupAt: current.setupAt,
-      boundStoryId: current.boundStoryId,
-      // The spin changes nothing else: without it the purse would never reach a checkpoint (CU/15).
-      startingPurse: current.startingPurse,
-    });
-
-  let savedLobbySignature = "";
-
-  const persistLobbyCheckpoint = () => {
-    if (state.autosave) return;
-    const screen = state.screen;
-    if (
-      screen !== "pick-story" &&
-      screen !== "game-settings" &&
-      screen !== "claim-heroes" &&
-      screen !== "setup"
-    ) {
-      return;
-    }
-    const gameId = state.activeGameId;
-    if (!gameId) return;
-    const signature = lobbySignature(state);
-    if (signature === savedLobbySignature) return;
-    const afterSeq = options.store.nextSeq(gameId) - 1;
-    options.store.writeCheckpoint({
-      gameId,
-      day: 0,
-      afterEventSeq: Math.max(0, afterSeq),
-      stateJson: JSON.stringify(shellCheckpointFromState(state)),
-      atMonoMs: options.clock.monoMs(),
-      atWall: options.clock.wall(),
-      seed: state.seed,
-      packVersion: meta.packVersion,
-      engineVersion: meta.engineVersion,
-    });
-    savedLobbySignature = signature;
   };
 
   let savedMarker = "";
@@ -1099,7 +1045,6 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     }
     if (!forwardedAck) ack?.bump();
     options.onChange();
-    persistLobbyCheckpoint();
     if (!state.sessionEnded) persistSessionMarker();
     scheduleHintEnd();
     scheduleEffectsWait();
@@ -1385,6 +1330,18 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
         ackImmediate(deviceId);
         return;
       }
+      // Abandon game (#1255): a second iPad's press after the game has ended, or one on an outcome,
+      // counts for nothing, so it is refused before it is logged and a replay never sees it.
+      if (
+        actionId === "abandon-game" &&
+        !state.offered.some(
+          (offer) => offer.promptId === promptId && offer.actionId === actionId && offer.open,
+        )
+      ) {
+        options.log.debug("abandon-not-offered", "Ignored an Abandon game that is not on offer.");
+        ackImmediate(deviceId);
+        return;
+      }
       if (
         promptId === "hero-hold" &&
         (actionId === "take" || actionId === "release" || actionId === "swap")
@@ -1602,9 +1559,13 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     },
     resumeSession: async () => {
       await applyQueue;
+      // A restart, a crash or a stop, is not trusted (#1255): the night begins again with the full
+      // setup, join, the Board, then the Tower, and nothing of the game or the Tower is seated
+      // from last time. What stays is tonight's list and the door Pick story had in focus; the
+      // unfinished game waits under Continue (`rememberAutosave`, from its save).
       let saved: ShellState | null = null;
       try {
-        saved = readSessionResume(options.store);
+        saved = readLastNight(options.store);
       } catch (error: unknown) {
         const detail = error instanceof Error ? error.message : String(error);
         options.log.error(
@@ -1612,161 +1573,27 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
           detail.trim() === "" ? "The last session could not be read." : detail,
         );
       }
-      if (!saved) {
-        // A restart during this Enter starts it again; this row says the last Enter was not finished.
-        writeStateCheckpoint();
-        savedMarker = "";
-        return false;
-      }
       const resumed = saved;
-      applyQueue = applyQueue.then(async () => {
-        // C2-11 (EV-12, EV-24): if the autosave has an unfinished piece check in its event log,
-        // resume directly on that step with earlier confirmations intact.
-        const savedRow = options.store.getAutosave();
-        let midCheck: ShellState | null = null;
-        if (savedRow && options.store.lastCheckpoint(savedRow.gameId)) {
-          try {
-            const rebuilt = continueShellFromCheckpoint(options.store, {
-              gameId: savedRow.gameId,
-              packVersion: meta.packVersion,
-              engineVersion: meta.engineVersion,
-              meta,
-              atMonoMs: options.clock.monoMs(),
-              atWall: options.clock.wall(),
-              log: options.log,
-            });
-            if (rebuilt.state.pieceCheck && rebuilt.state.screen === "piece-check") {
-              midCheck = rebuilt.state;
-            }
-          } catch (error) {
-            if (!(error instanceof SaveUnreadableError)) {
-              options.log.error(
-                "piece-check-resume",
-                error instanceof Error ? error.message : String(error),
-              );
-            }
-          }
-        }
-        const migratedResumed = migrateSavedPackIds(resumed, state.stories);
-        const lobby =
-          LOBBY_RESUME.has(migratedResumed.screen) && !migratedResumed.autosave && !state.autosave;
-        if (midCheck && savedRow && midCheck.pieceCheck) {
-          const migratedCheck = migrateSavedPackIds(midCheck, state.stories);
-          const playWithout =
-            migratedCheck.towerWithout ||
-            midCheck.pieceCheck.towerInPlay === false ||
-            migratedResumed.towerChoice === "without";
-          const candidate: ShellState = {
-            ...migratedCheck,
-            devices: new Set(state.devices),
-            stories: state.stories,
-            playContent: state.playContent ?? migratedCheck.playContent,
-            sessionId: state.sessionId,
-            tower: options.tower.snapshot(),
-            enter: null,
-            enterThen: null,
-            confirm: null,
-            sessionEnded: false,
-            resumedFromAutosave: true,
-            continueRequested: false,
-            pause: null,
-            screen: "piece-check",
-            stage: "playing",
-            towerLinked: playWithout ? false : migratedCheck.towerLinked,
-            towerWithout: playWithout
-              ? migratedCheck.towerWithout || migratedCheck.towerLinked
-              : false,
-            towerChoice: playWithout ? "without" : migratedResumed.towerChoice,
-            // Tonight's last answer, to be confirmed again: the replay above would call it known.
-            facing: { ...migratedResumed.facing, confirmed: false },
-            games: migratedResumed.games,
-            pieceCheck: {
-              ...midCheck.pieceCheck,
-              steps: [...midCheck.pieceCheck.steps],
-              confirmed: [...midCheck.pieceCheck.confirmed],
-              skipped: [...midCheck.pieceCheck.skipped],
-              drumsTurning: false,
-              drumsTurned: midCheck.pieceCheck.drumsTurning
-                ? false
-                : midCheck.pieceCheck.drumsTurned,
-            },
-            autosave: {
-              gameId: savedRow.gameId,
-              packId: resolvePackId(
-                savedRow.packId,
-                new Set(state.stories.map((story) => story.card.id)),
-              ),
-              seed: midCheck.seed,
-              day: midCheck.play?.dayNumber ?? 1,
-            },
-          };
-          if (playWithout && candidate.pieceCheck?.towerInPlay) {
-            dropTowerStepsFromPieceCheck(candidate);
-          }
-          // Only resume directly into an active piece check. If dropping tower steps finished
-          // the check, fall through to the normal pick-story/session restore so iPads join and
-          // Continue runs seatOnContinue (never booting into play with dead holdings).
-          if (candidate.pieceCheck && candidate.screen === "piece-check") {
-            state = candidate;
-            ensurePieceCheckOffers(state);
-            options.onChange();
-            persistSessionMarker();
-            return;
-          }
-        }
-        if (lobby) {
-          state = {
-            ...adoptLobby(migratedResumed, state),
-            devices: new Set(),
-            towerLinked: migratedResumed.towerChoice === "connect",
-          };
-          for (const frame of state.loops.stack) {
-            if (frame.loopId !== "game") continue;
-            const local = frame.local as GameLocal;
-            frame.local = { ...local, awaitingPress: false };
-          }
-          state = { ...state, offered: [] };
-          savedLobbySignature = lobbySignature(state);
-        } else {
-          const frame = state.loops.stack.find((row) => row.loopId === "session");
-          if (frame)
-            frame.local = { ...(frame.local as object), phase: "hub", awaitingPress: false };
-          // Back to the session screen if that is where the evening stood (or if the host
-          // restarted on the outcome scene, EV-14), else Pick story.
-          const landSession = resumed.screen === "session" || isOnOutcome(resumed.loops.stack);
+      applyQueue = applyQueue.then(() => {
+        if (resumed) {
+          const migrated = migrateSavedPackIds(resumed, state.stories);
           state = {
             ...state,
-            enter: null,
-            towerChoice: migratedResumed.towerChoice,
-            towerLinked: migratedResumed.towerChoice === "connect",
-            facing: migratedResumed.facing,
-            games: migratedResumed.games,
-            screen: landSession ? "session" : "pick-story",
+            games: migrated.games,
+            // The last answer is kept to be offered, but it is not known again until a player says so.
+            facing: { ...migrated.facing, confirmed: false },
             // The focused door comes back if that story is still loaded, else the default.
-            focusStoryId: state.stories.some(
-              (story) => story.card.id === migratedResumed.focusStoryId,
-            )
-              ? migratedResumed.focusStoryId
+            focusStoryId: state.stories.some((story) => story.card.id === migrated.focusStoryId)
+              ? migrated.focusStoryId
               : state.focusStoryId,
           };
         }
-        const shellEffects: ShellEffect[] = [];
-        for (const effect of refreshOffersAfterRestore(state)) {
-          const parsed = shellEffectSchema.safeParse(effect);
-          if (parsed.success) shellEffects.push(parsed.data);
-        }
-        await runShellEffects(state, shellEffects, effectsCtx());
-        options.onChange();
-        persistSessionMarker();
+        // A restart during this Enter starts it again; this row says the last Enter was not finished.
+        writeStateCheckpoint();
+        savedMarker = "";
       });
       await applyQueue;
-      // The restart let go of a tower the table chose. While the game is being chosen that is asked
-      // about at once, as any lost tower is (#1195); nothing connects without a press.
-      if (isChoosing(state.screen) || state.screen === "setup") {
-        enqueue({ kind: "tower-snapshot", v: 1, tower: options.tower.snapshot() }, null);
-        await applyQueue;
-      }
-      return true;
+      return resumed !== null;
     },
     syncTowerSnapshot: () => {
       enqueue({ kind: "tower-snapshot", v: 1, tower: options.tower.snapshot() }, null);

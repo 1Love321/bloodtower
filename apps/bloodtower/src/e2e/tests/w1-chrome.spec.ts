@@ -454,17 +454,13 @@ test("W1 a held hero, the Menu and a restart survive Continue", async ({ browser
     await again.goto(`/join?code=${restarted.host.joinCode}`);
     await expect(again.locator("[data-menu]")).toHaveCount(0);
     await expect(again.locator('[data-action="menu"]')).toHaveCount(1);
-    // The party pick is restored. This is a new iPad, so Hero A is taken by the one that sat down.
-    await expect(deviceMain(again)).toHaveAttribute("data-screen", "claim-heroes");
-    await expect(again.locator("[data-pick-status]")).toHaveText("1 of 4 picked");
-    await expect(again.locator('button[data-hunter="hero-a"]')).toHaveAttribute(
-      "data-claim",
-      "taken",
-    );
+    // #1255: a crash during setup comes back to the full Board and Tower setup, and the Menu is
+    // closed. Nothing of the half-made party pick is shown before the table sets up again.
+    await expect(deviceMain(again)).toHaveAttribute("data-screen", "base-board");
     await expectBar(again, ipad);
     await again.locator('[data-action="menu"]').click();
     await again.locator('[data-action="menu"]').click();
-    await expect(deviceMain(again)).toHaveAttribute("data-screen", "claim-heroes");
+    await expect(deviceMain(again)).toHaveAttribute("data-screen", "base-board");
     expect(restarted.tower.sent().filter((item) => item.type === "connect")).toHaveLength(0);
   } finally {
     await context2.close();
@@ -672,6 +668,7 @@ const GEAR_LIST = [
   "Tower",
   "Pause/Resume",
   "Stop for tonight",
+  "Abandon game",
 ] as const;
 
 const greyReason = async (page: Page, id: string, reason: string) => {
@@ -1011,7 +1008,7 @@ const resumeSavedGame = async (
   page: Page,
   options: { tower?: "reconnect" | "go-on-without" } = {},
 ) => {
-  if (options.tower) await answerTowerAfterRestart(page, options.tower);
+  await answerTowerAfterRestart(page, options.tower ?? "go-on-without");
   await setSoundAndKeep(page);
   await act(page, "continue-saved-game", "continue");
   // Continue seats the saved party on the iPads joined now (CU/16): a fresh browser is a new iPad,

@@ -5,6 +5,7 @@ import { createEventStore } from "../../server/events/store.ts";
 import {
   type AcceptanceHost,
   enterWithoutTower,
+  enterWithoutTowerKeepSound,
   finishPieceCheck,
   holdHeroesFromTest,
   installSessionSocketHook,
@@ -197,6 +198,7 @@ test.describe("C5/04 a chapter 3 save from under the C4 end", { tag: "@ipad-only
     const again = await openPages(browser, second);
     try {
       const { pad, board } = again;
+      await enterWithoutTowerKeepSound(pad);
       await setSoundAndKeep(pad);
       await act(pad, "continue-saved-game", "continue");
       await holdHeroesFromTest(pad, ["hero-a"]);

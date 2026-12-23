@@ -30,6 +30,7 @@ import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
 import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
+import { enterAgain } from "./tableKit.ts";
 
 const dirs: string[] = [];
 const closers: Array<() => void> = [];
@@ -118,6 +119,7 @@ type Pad = {
  * this iPad picks every seated hero that nobody holds before play goes on.
  */
 const continueAndSeat = async (session: CoreSession, pad: Pad): Promise<void> => {
+  await enterAgain(session, pad.act);
   await pad.act("continue-saved-game", "continue");
   for (const group of session.state().play?.groups ?? []) {
     for (const heroId of group.heroIds) {

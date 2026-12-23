@@ -200,11 +200,23 @@ const collapsePlayLoopsOnQuit = (state: ShellState): void => {
 };
 
 /** One quit record and one autosave write. The autosave stays (DEC-208, DEC-218). */
-const pushQuitRecord = (state: ShellState, effects: ShellStepResult["effects"]): void => {
+const pushQuitRecord = (
+  state: ShellState,
+  effects: ShellStepResult["effects"],
+  abandoned = false,
+): void => {
   if (state.stage !== "ended") return;
   if (state.activeGameId) {
     recordGame(state, state.activeGameId, "quit");
     effects.push(gameRecordEffect(state, state.activeGameId, "quit"));
+  }
+  // Abandoned for good: the save goes, so Continue is not offered, now or after a restart (#1255).
+  if (abandoned) {
+    if (state.autosave) {
+      effects.push({ kind: "autosave-clear", v: 1, gameId: state.autosave.gameId });
+      state.autosave = null;
+    }
+    return;
   }
   if (state.autosave) {
     effects.push({ kind: "autosave-write", v: 1, gameId: state.autosave.gameId });
@@ -1076,6 +1088,23 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
           next.pieceCheck = null;
           collapsePlayLoopsOnQuit(next);
           pushQuitRecord(next, effects);
+        }
+      }
+    } else if (
+      e.actionId === "abandon-game" &&
+      e.promptId === "menu-abandon" &&
+      state.offered.some((row) => row.promptId === "menu-abandon" && row.open)
+    ) {
+      const gameFrame = next.loops.stack.find((frame) => frame.loopId === "game");
+      if (gameFrame) {
+        gameFrame.local = handleGamePress(gameFrame.local as GameLocal, e.promptId, e.actionId);
+        if ((gameFrame.local as GameLocal).phase === "done") {
+          next.pieceCheck = null;
+          // A Menu panel another iPad left open goes with the game it was about.
+          clearPanel(next);
+          next.skullCount = null;
+          collapsePlayLoopsOnQuit(next);
+          pushQuitRecord(next, effects, true);
         }
       }
     } else if (

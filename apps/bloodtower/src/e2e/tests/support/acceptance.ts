@@ -416,22 +416,13 @@ export const setSoundAndKeep = async (pad: Page) => {
 };
 
 /**
- * A restart before play loses the tower the table chose, and the iPad asks about it at once (#1195).
- * This answers it. Reconnect is a press, and Calibrate another.
+ * A restart begins the night again (#1255): the Board and the Tower are set up from the start, and
+ * the unfinished game waits under Continue. "reconnect" connects and calibrates on the connect track
+ * and stops at the first thing after it; "go-on-without" plays without the Tower.
  */
 export const answerTowerAfterRestart = async (pad: Page, answer: "reconnect" | "go-on-without") => {
-  const main = pad.locator("main.bt-device");
-  await expect(main).toHaveAttribute("data-screen", "pause", { timeout: 20_000 });
-  if (answer === "go-on-without") {
-    await main.locator('button[data-pause-ask="go-on-without"]').click();
-    await actByAction(pad, "go-on-without");
-  } else {
-    await actByAction(pad, "reconnect");
-    await act(pad, "tower-calibrate", "tower-calibrate");
-    await act(pad, "tower-facing-light", "tower-light-side");
-    await act(pad, "tower-facing-N", "tower-facing");
-  }
-  await expect(main).not.toHaveAttribute("data-screen", "pause", { timeout: 20_000 });
+  if (answer === "go-on-without") await enterWithoutTowerKeepSound(pad);
+  else await enterWithTowerKeepSound(pad);
 };
 
 /** The Enter without the tower, stopping at the first thing after the tower choice. */

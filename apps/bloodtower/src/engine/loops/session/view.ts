@@ -268,6 +268,7 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
   if (actionId === "done-for-tonight") return "Done for tonight";
   // The pause's buttons are short words (DEC-301); the Menu's is Quit story.
   if (actionId === "quit-story") return promptId.startsWith("pause-") ? "Quit" : "Quit story";
+  if (actionId === "abandon-game") return "Abandon game";
   if (actionId === "reconnect") return "Reconnect";
   if (actionId === "go-on-without") return "Go on without";
   if (actionId === "reconnect-cancel") return "Cancel";

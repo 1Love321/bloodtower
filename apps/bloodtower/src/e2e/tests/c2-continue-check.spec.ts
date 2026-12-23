@@ -12,6 +12,7 @@ import {
   type AcceptanceHost,
   answerSkullCount,
   enterWithTower,
+  enterWithTowerKeepSound,
   gateControls,
   holdHeroesFromTest,
   installSessionSocketHook,
@@ -309,7 +310,8 @@ test.describe("C2/11 Continue piece check", { tag: "@ipad-only" }, () => {
         { token: savedToken },
       );
 
-      // Resumes with tonight's tower choice on the session screen — no Enter, no tower question.
+      // #1255: a restart starts the Board and the Tower again, by presses; tonight's game waits.
+      await enterWithTowerKeepSound(pad);
       await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", { timeout: 30_000 });
       const seenScreens: string[] = [];
       const seenSteps: string[] = [];

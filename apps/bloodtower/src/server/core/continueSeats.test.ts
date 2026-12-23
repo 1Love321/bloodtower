@@ -14,6 +14,7 @@ import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
 import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
+import { enterAgain } from "./tableKit.ts";
 
 // CU/16 EV-12: the Continue press through the core session, with a mock tower and the real store.
 // It sits here, not beside the engine test, because the repo check keeps `node:fs` out of the engine.
@@ -109,9 +110,8 @@ describe("CU/16 the Continue press through the session", () => {
     const pad2 = await joinPad(second.session);
     const sentBefore = second.tower.sent().length;
     const eventsBefore = store.listEvents(saved.gameId).length;
-    // A tower snapshot rebuilds the session screen's offers, so Continue is offered.
-    second.session.syncTowerSnapshot();
-    await second.session.whenIdle();
+    // A restart begins the night again: the Board and the Tower, and then Continue is offered (#1255).
+    await enterAgain(second.session, actWith(second.session, pad2));
     expect(pad2).not.toBe(pad);
     await actWith(second.session, pad2)("continue-saved-game", "continue");
 

@@ -91,7 +91,7 @@ const pressAs = async (
 };
 
 describe("the Enter and a host restart", () => {
-  it("resumes tonight's choice without the Enter after a Play without Tower (EV-13)", async () => {
+  it("a restart begins the Enter again, and nothing of tonight's choice is assumed (#1255)", async () => {
     const { boot } = harness();
     const first = await boot();
     const pad = await joinPad(first.session);
@@ -101,18 +101,21 @@ describe("the Enter and a host restart", () => {
 
     const second = await boot();
     expect(second.session.state().screen).toBe("table-join");
-    expect(await second.session.resumeSession()).toBe(true);
+    await second.session.resumeSession();
     const state = second.session.state();
-    expect(state.screen).toBe("pick-story");
-    expect(state.enter).toBeNull();
-    expect(state.towerChoice).toBe("without");
-    expect(second.session.projectDevice(pad).actions.map((action) => action.label)).toEqual([
-      "Choose Proving Grounds",
-    ]);
+    expect(state.screen).toBe("table-join");
+    expect(state.enter?.step).toBe("join");
+    expect(state.towerChoice).toBe("undecided");
     expect(second.tower.sent()).toEqual([]);
+
+    const back = await joinPad(second.session);
+    await pressAs(second.session, back, "base-board-done", "board-set-up");
+    await pressAs(second.session, back, "play-without-tower", "play-without-tower");
+    expect(second.session.state().screen).toBe("pick-story");
+    expect(second.session.state().towerChoice).toBe("without");
   });
 
-  it("resumes the connect choice without sending a tower command (EV-13)", async () => {
+  it("a restart lets go of the Tower the table chose, and connects nothing without a press (#1255)", async () => {
     const { boot } = harness();
     const first = await boot();
     const pad = await joinPad(first.session);
@@ -128,20 +131,19 @@ describe("the Enter and a host restart", () => {
     expect(first.session.state().towerChoice).toBe("connect");
 
     const second = await boot();
-    expect(await second.session.resumeSession()).toBe(true);
-    // The table chose the tower and the restart let go of it: that is asked about, never done (#1195).
+    await second.session.resumeSession();
     const state = second.session.state();
-    expect(state.towerChoice).toBe("connect");
+    expect(state.towerChoice).toBe("undecided");
+    expect(state.towerLinked).toBe(false);
+    expect(state.pause).toBeNull();
     // #1184: the last answer is kept to be offered, but it is not known again until a player says so.
     expect(first.session.state().facing).toEqual({ kingdom: "N", confirmed: true });
     expect(state.facing).toEqual({ kingdom: "N", confirmed: false });
-    expect(state.pause).toEqual({ cause: "tower-lost", returnTo: "pick-story" });
     expect(second.tower.sent()).toEqual([]);
 
     const back = await joinPad(second.session);
-    await pressAs(second.session, back, `pause-${state.pauseSerial}-go-without`, "go-on-without");
-    expect(second.session.state().screen).toBe("pick-story");
-    expect(second.session.state().towerChoice).toBe("without");
+    await pressAs(second.session, back, "base-board-done", "board-set-up");
+    expect(second.session.state().screen).toBe("tower-choice");
     expect(second.tower.sent()).toEqual([]);
   });
 
@@ -159,6 +161,11 @@ describe("the Enter and a host restart", () => {
     const second = await boot(undefined, [TEST_STORY, other]);
     second.session.rememberAutosave({ gameId: "game-x", packId: "test", day: 1 });
     expect(await second.session.resumeSession()).toBe(true);
+    expect(second.session.state().screen).toBe("table-join");
+    expect(second.session.state().focusStoryId).toBe("other");
+    const back = await joinPad(second.session);
+    await pressAs(second.session, back, "base-board-done", "board-set-up");
+    await pressAs(second.session, back, "play-without-tower", "play-without-tower");
     expect(second.session.state().screen).toBe("pick-story");
     expect(second.session.state().focusStoryId).toBe("other");
   });
@@ -176,7 +183,7 @@ describe("the Enter and a host restart", () => {
     const second = await boot(undefined, [TEST_STORY, other]);
     expect(second.session.state().autosave).toBeNull();
     expect(await second.session.resumeSession()).toBe(true);
-    expect(second.session.state().screen).toBe("pick-story");
+    expect(second.session.state().screen).toBe("table-join");
     expect(second.session.state().focusStoryId).toBe("other");
   });
 
@@ -190,7 +197,7 @@ describe("the Enter and a host restart", () => {
     expect(first.session.state().enter?.step).not.toBeNull();
 
     const second = await boot();
-    expect(await second.session.resumeSession()).toBe(false);
+    await second.session.resumeSession();
     expect(second.session.state().screen).toBe("table-join");
     expect(second.session.state().enter?.step).toBe("join");
     expect(second.tower.sent()).toEqual([]);
@@ -481,17 +488,31 @@ describe("the session screen and a host restart (C2/06)", () => {
       day: 1,
     });
     expect(await second.session.resumeSession()).toBe(true);
+    // The night begins again with the full setup, with tonight's games kept and the save under Continue (#1255).
+    expect(second.session.state().screen).toBe("table-join");
+    expect(second.session.state().games.map((game) => game.outcome)).toEqual(["quit", "quit"]);
+    expect(second.session.state().games.map((game) => game.gameId)).toEqual(
+      first.session.state().games.map((game) => game.gameId),
+    );
+    const back = await joinPad(second.session);
+    await pressAs(second.session, back, "base-board-done", "board-set-up");
+    await pressAs(second.session, back, "play-without-tower", "play-without-tower");
+    // The table lands on the session screen: Continue for the unfinished game, and tonight's games.
     expect(second.session.state().screen).toBe("session");
+    expect(second.session.state().games).toHaveLength(2);
     expect(boardLine(second.session, "session-games")).toBe("Game 2 quit\nGame 1 quit");
     const rows = second.session
-      .projectDevice(pad)
+      .projectDevice(back)
       .actions.filter((action) => action.actionId === "open-game")
       .map((action) => action.label);
     expect(rows).toEqual(["Game 2 quit", "Game 1 quit"]);
+    expect(second.session.projectDevice(back).actions.map((action) => action.actionId)).toContain(
+      "continue",
+    );
     expect(second.tower.sent()).toEqual([]);
   });
 
-  it("Tower lost survives a host restart and nothing reconnects (EV-13)", async () => {
+  it("Tower lost does not survive a host restart: the Tower is asked about again, nothing reconnects (#1255)", async () => {
     const { boot, store, sessions } = harness();
     const first = await boot();
     sessions.saveRoster({
@@ -526,12 +547,11 @@ describe("the session screen and a host restart (C2/06)", () => {
       day: 1,
     });
     expect(await second.session.resumeSession()).toBe(true);
-    expect(second.session.state().screen).toBe("session");
-    expect(boardLine(second.session, "session")).toBe("Tower lost");
+    expect(second.session.state().screen).toBe("table-join");
+    expect(second.session.state().towerChoice).toBe("undecided");
     expect(second.tower.sent()).toEqual([]);
-    // The next New game runs the tower block first.
-    await pressAs(second.session, pad, "session-new-game", "new-game");
-    await pressAs(second.session, pad, "session-new-confirm", "new-game");
+    const back = await joinPad(second.session);
+    await pressAs(second.session, back, "base-board-done", "board-set-up");
     expect(second.session.state().screen).toBe("tower-choice");
     expect(second.tower.sent()).toEqual([]);
   });

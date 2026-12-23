@@ -952,7 +952,8 @@ const gameRowParts = (label: string): { title: string; mark: string } => {
   return { title: match[1], mark: match[2] };
 };
 
-const inMenu = (action: OfferedAction) => action.promptId === "menu-quit";
+const inMenu = (action: OfferedAction) =>
+  action.promptId === "menu-quit" || action.promptId === "menu-abandon";
 
 /** A virtue option rides the `record` action under a `virtue-choice--` prompt id (group-turn loop). */
 const isVirtueOption = (action: OfferedAction) =>
@@ -1157,6 +1158,7 @@ export function CoreDeviceScreen({
   const quit =
     actions.find((action) => action.promptId === "menu-quit") ??
     actions.find((action) => action.actionId === "quit-story");
+  const abandon = actions.find((action) => action.promptId === "menu-abandon" && action.open);
   const isPinned = (action: OfferedAction) =>
     action.actionId === "continue" || action.label.trim().toLowerCase() === "cancel";
   const pinned = body.filter(isPinned);
@@ -1356,6 +1358,7 @@ export function CoreDeviceScreen({
           live={live}
           back={back}
           quit={quit}
+          abandon={abandon}
           countToStop={view.countToStop === true}
           onAct={onAct}
           helpScreen={helpScreenFor(view, eventScene !== null, battleHelp)}
@@ -1870,6 +1873,7 @@ export function CoreDeviceScreen({
         live={live}
         back={back}
         quit={quit}
+        abandon={abandon}
         countToStop={view.countToStop === true}
         onAct={onAct}
         helpScreen={helpScreenFor(view, eventScene !== null, battleHelp)}

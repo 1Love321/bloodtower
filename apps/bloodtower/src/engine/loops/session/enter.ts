@@ -87,7 +87,19 @@ export const finishEnter = (
   }
   if (then === "play-again") beginPlayAgain(state, effects);
   else if (then === "new-game") beginNewGame(state);
+  else if (state.games.length > 0) toSessionScreen(state);
   else toPickStory(state);
+};
+
+/**
+ * A night that began again after a crash (#1255) keeps tonight's games, so it lands on the session
+ * screen: Continue for the unfinished game, New game, and the games so far. Nothing of a game is on it.
+ */
+const toSessionScreen = (state: ShellState): void => {
+  state.confirm = null;
+  state.statsGame = null;
+  state.screen = "session";
+  state.stage = "lobby";
 };
 
 /** The facing is known: the Enter's tower block, or the Reconnect, is done. */

@@ -20,6 +20,7 @@ import { loadStoryCatalog } from "./loadStories.ts";
 import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
 import { parseShellCheckpoint } from "./shellCheckpoint.ts";
+import { enterAgain } from "./tableKit.ts";
 
 /*
  * #589: a building result's wait ends and play moves on, so the host saves a checkpoint then. The
@@ -134,6 +135,7 @@ const realGame = async (seed: string, options: { tower?: boolean } = {}): Promis
     const again = await boot();
     again.session.rememberAutosave({ gameId: autosave.gameId, packId: autosave.packId, day: 1 });
     if (!(await again.session.resumeSession())) throw new Error("The save was not resumed.");
+    await enterAgain(again.session, again.act);
     await again.act("continue-saved-game", "continue");
     for (const group of again.session.state().play?.groups ?? []) {
       for (const heroId of group.heroIds) {

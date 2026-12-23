@@ -13,6 +13,7 @@ import {
   continued,
   dayPhaseOf,
   enter,
+  enterAgain,
   faceTower,
   goOn,
   HEROES,
@@ -337,10 +338,8 @@ describe("a skull while the game stands still (#1188)", () => {
     const reserve = clockOf(session).supply;
     const again = await t.boot();
     const next = await sit(again);
-    if (again.state().pause?.cause === "tower-lost") {
-      await next.act(`pause-${again.state().pauseSerial}-reconnect`, "reconnect");
-      await faceTower(next);
-    }
+    // The night begins again after a restart (#1255): the Board and the Tower, then Continue.
+    await enterAgain(again, next.act, true);
     await next.act("continue-saved-game", "continue");
     // Before the check too, while the table still takes its heroes back.
     expect(again.state().screen).toBe("pause");
@@ -450,7 +449,7 @@ describe("saves (#1188)", () => {
     const reserve = clockOf(session).supply;
     await t.dropSkull(session);
     const again = await t.boot([changed]);
-    const next = await goOn(again);
+    const next = await goOn(again, {}, true);
     expect(clockOf(again)).toMatchObject({ supply: reserve - 1, night: { taken: 1 } });
     await toLastTurn(t, again, next);
     // The saved game keeps the night it was started with: one skull, and it is in.
@@ -464,7 +463,7 @@ describe("saves (#1188)", () => {
     await enter(seat, true);
     await toOpening(session, seat);
     const again = await t.boot();
-    const next = await goOn(again);
+    const next = await goOn(again, {}, true);
     const rows = rowsOf(t, again);
     // The story is not a day yet: a skull that falls in now is not counted, or logged.
     await t.dropSkull(again);
@@ -531,7 +530,7 @@ describe("saves (#1188)", () => {
     const t = table({ allowTestSeed: true });
     loadSave(t, old.autosave, old.opening, old.events, lastSeq);
     const session = await t.boot();
-    const seat = await goOn(session);
+    const seat = await goOn(session, {}, true);
     expect(dayPhaseOf(session)).toBe(phase);
     expect(clockOf(session).supply).toBe(at.supply);
     expect(has(session, "end-turn--")).toBe(false);
@@ -540,7 +539,7 @@ describe("saves (#1188)", () => {
     expect(clockOf(session).supply).toBe(left);
     // The log now holds rows from both engines, on the old checkpoint.
     const again = await t.boot();
-    await goOn(again);
+    await goOn(again, {}, true);
     expect(dayPhaseOf(again)).toBe("skull-put");
     expect(clockOf(again).supply).toBe(left);
     await t.endWait(again);

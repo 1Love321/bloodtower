@@ -578,6 +578,20 @@ export const handleGamePress = (
     };
   }
 
+  // Abandon game (#1255) ends the game as a quit does; the session then clears the save.
+  if (
+    local.phase === "play" &&
+    actionId === "abandon-game" &&
+    promptId === "menu-abandon" &&
+    !shell.pause &&
+    !isOnOutcome(shell.loops.stack)
+  ) {
+    shell.stage = "ended";
+    shell.pieceCheck = null;
+    shell.screen = "play";
+    return { phase: "done", awaitingPress: false, playStarted: local.playStarted };
+  }
+
   // A pause during piece setup is quit from the setup step it paused (DEC-711).
   if (
     (local.phase === "play" || local.phase === "outcome" || shell.pause) &&

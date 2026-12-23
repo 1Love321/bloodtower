@@ -171,6 +171,23 @@ export const enter = async (seat: Seat, tower: boolean) => {
   await faceTower(seat);
 };
 
+type Act = (promptId: string, actionId: string, args?: Record<string, unknown>) => Promise<void>;
+
+/**
+ * A restart begins the night again (#1255): the Board and the Tower are set up before Continue is
+ * on offer. A table that is past that step (or is on the Tower block of the session screen) is left alone.
+ */
+export const enterAgain = async (session: CoreSession, act: Act, tower = false): Promise<void> => {
+  const step = session.state().enter?.step;
+  if (step !== "join" && step !== "board") return;
+  await act("base-board-done", "board-set-up");
+  if (!tower) return act("play-without-tower", "play-without-tower");
+  await act("tower-connect", "tower-connect");
+  await act("tower-calibrate", "tower-calibrate");
+  await act("tower-facing-light", "tower-light-side");
+  await act("tower-facing-N", "tower-facing");
+};
+
 export const toOpening = async (session: CoreSession, { act }: Seat) => {
   await act("continue-pick-story-test", "continue");
   await act("set-setting", "set", { settingId: "hints", optionId: "off" });
@@ -197,8 +214,14 @@ export type PieceChecks = Partial<Record<PieceCheckView["stepId"], PieceCheckVie
  * A new iPad reconnects the Tower if the game had one, continues the saved game and takes every
  * hero. `seen` collects the piece check's steps as the TV showed them.
  */
-export const goOn = async (session: CoreSession, seen: PieceChecks = {}): Promise<Seat> => {
+export const goOn = async (
+  session: CoreSession,
+  seen: PieceChecks = {},
+  tower = false,
+): Promise<Seat> => {
   const seat = await sit(session);
+  // A restart begins the night again (#1255): the Board, then the Tower, before Continue is on offer.
+  await enterAgain(session, seat.act, tower);
   if (session.state().pause?.cause === "tower-lost") {
     await seat.act(`pause-${session.state().pauseSerial}-reconnect`, "reconnect");
     await faceTower(seat);

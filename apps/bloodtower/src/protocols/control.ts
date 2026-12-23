@@ -31,6 +31,7 @@ export const CONTROL_ACTIONS = [
   "new-game",
   "done-for-tonight",
   "quit-story",
+  "abandon-game",
   "reconnect",
   "walk",
   "enter",

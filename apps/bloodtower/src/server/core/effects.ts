@@ -49,6 +49,12 @@ export const runShellEffects = async (
         });
         break;
       }
+      case "autosave-clear": {
+        // A replay rebuilds state from rows already in the log; it never touches the save.
+        if (ctx.replaying) break;
+        if (ctx.store.getAutosave()?.gameId === effect.gameId) ctx.store.clearAutosave();
+        break;
+      }
       case "game-record": {
         if (ctx.replaying) break;
         const rows = ctx.store.listEvents(effect.gameId);

@@ -173,13 +173,7 @@ const reachPlay = async (h: Harness, track: Track): Promise<Table> => {
  * the table takes the heroes again and presses Continue.
  */
 const restart = async (h: Harness, track: Track): Promise<Table> => {
-  const { session, tower } = await h.boot();
-  if (track === "connect") {
-    tower.connect();
-    tower.calibrate();
-    session.syncTowerSnapshot();
-    await session.whenIdle();
-  }
+  const { session } = await h.boot();
   const row = h.store.getAutosave();
   if (!row) throw new Error("No autosave to continue.");
   session.rememberAutosave({
@@ -189,6 +183,18 @@ const restart = async (h: Harness, track: Track): Promise<Table> => {
   });
   expect(await session.resumeSession()).toBe(true);
   const table = await tableFor(session);
+  // A restart begins the night again (#1255): the Board and the Tower first, then Continue.
+  await table.act("base-board-done", "board-set-up");
+  if (track === "connect") {
+    await table.act("tower-connect", "tower-connect");
+    await table.act("tower-calibrate", "tower-calibrate");
+    await table.act("tower-facing-light", "tower-light-side");
+    await table.act("tower-facing-N", "tower-facing");
+    session.syncTowerSnapshot();
+    await session.whenIdle();
+  } else {
+    await table.act("play-without-tower", "play-without-tower");
+  }
   await table.act("continue-saved-game", "continue");
   // Continue seats the saved party on the iPads joined now (CU/16): this iPad holds nothing yet, so
   // the game waits in the re-pick pause until it picks the unheld heroes.

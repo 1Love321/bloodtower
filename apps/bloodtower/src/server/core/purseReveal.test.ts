@@ -157,20 +157,18 @@ describe("#1185 the TV has the starting purse to itself", () => {
     expect(session.state().startingPurse).toBe(purse);
   });
 
-  it("a restart in mid-roll finds the same purse up, no roll to make and the way on open", async () => {
+  it("a restart in mid-roll begins the night again: no purse is up, and the setup is not resumed (#1255)", async () => {
     const { session, make, act, toPurse } = await boot();
     await toPurse();
     await act(ROLL, "spin");
-    const purse = session.state().startingPurse;
+    expect(session.state().startingPurse).not.toBeNull();
     const again = make();
     await again.whenIdle();
-    expect(await again.resumeSession()).toBe(true);
+    await again.resumeSession();
     const state = again.state();
-    expect(state).toMatchObject({ screen: "setup", startingPurse: purse, purseCue: 0 });
-    expect(board(again).chance).toMatchObject({ amount: purse, rolling: false, cue: 0 });
-    const offered = state.offered.map((offer) => offer.promptId);
-    expect(offered).toContain(ON);
-    expect(offered).not.toContain(ROLL);
+    expect(state).toMatchObject({ screen: "table-join", startingPurse: null, purseCue: 0 });
+    expect(board(again).chance).toBeFalsy();
+    expect(state.offered.map((offer) => offer.promptId)).not.toContain(ROLL);
     again.cancelDisconnects();
     session.cancelDisconnects();
   });

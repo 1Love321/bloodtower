@@ -155,15 +155,30 @@ describe("the end of a night (#1195)", () => {
     expect((await boot()).resumed).toBe(false);
   });
 
-  it("a crash carries on where the table was", async () => {
+  it("a crash begins the night again with the full setup, and the game waits under Continue (#1255)", async () => {
     const { boot } = table();
     const first = await boot();
     await nightOne(first.session);
 
     const second = await boot();
     expect(second.resumed).toBe(true);
-    expect(second.session.state().towerChoice).toBe("without");
-    expect(second.session.state().screen).not.toBe("table-join");
+    const state = second.session.state();
+    // Nothing of last time's Tower choice, or of the game, is assumed.
+    expect(state.screen).toBe("table-join");
+    expect(state.towerChoice).toBe("undecided");
+    expect(state.play).toBeNull();
+    expect(state.autosave).not.toBeNull();
+    // Neither the TV nor an iPad shows the earlier game before Continue is pressed.
+    const tv = projectShellView(state);
+    expect(tv.table).toBeFalsy();
+    expect(state.offered.some((row) => row.actionId === "continue")).toBe(false);
+
+    const seat = await sit(second.session);
+    await enter(seat);
+    expect(second.session.state().screen).toBe("pick-story");
+    expect(
+      second.session.state().offered.some((row) => row.open && row.actionId === "continue"),
+    ).toBe(true);
   });
 
   it("the next night's Continue brings the game back as it was left", async () => {
@@ -211,6 +226,7 @@ describe("the end of a night (#1195)", () => {
       expect(second.resumed).toBe(!clean);
       if (clean) continue;
       const again = await sit(second.session);
+      await enter(again);
       await again.act("continue-saved-game", "continue");
       expect(second.session.state().openingIndex).toBe(0);
       expect(second.session.state().play).toBeNull();
@@ -252,6 +268,7 @@ describe("a pack that changes while its opening plays (#1219)", () => {
 
     const second = await boot(withSupply(22));
     const again = await sit(second.session);
+    await enter(again);
     await again.act("continue-saved-game", "continue");
     for (const heroId of HEROES) await again.act("hero-hold", "take", { heroId });
     await again.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
@@ -358,12 +375,13 @@ describe("a tower lost before play (#1195)", () => {
     if (!gameId) throw new Error("no game");
     const rows = store.listEvents(gameId).length;
 
-    // The host dies; the next one asks about the tower on Pick story, with the save waiting.
+    // The host dies; the next one asks about the Board and the Tower from the start, with the save
+    // waiting under Continue (#1255).
     const second = await boot();
     const next = await sit(second.session);
-    const { pauseSerial, pause } = second.session.state();
-    expect(pause).toEqual({ cause: "tower-lost", returnTo: "pick-story" });
-    await next.act(`pause-${pauseSerial}-go-without`, "go-on-without");
+    expect(second.session.state().pause).toBeNull();
+    expect(second.session.state().screen).toBe("base-board");
+    await enter(next);
     expect(second.session.state().screen).toBe("pick-story");
     expect(store.listEvents(gameId)).toHaveLength(rows);
   });

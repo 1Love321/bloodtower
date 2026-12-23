@@ -19,6 +19,7 @@ import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
 import { loadStoryCatalog } from "./loadStories.ts";
 import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
+import { enterAgain } from "./tableKit.ts";
 
 /*
  * C3/15: the chapter card, the stamped won card, the close Scroll, the seal's Reveal and Set the
@@ -147,6 +148,7 @@ const realGame = async (seed: string, options: { tower?: boolean } = {}): Promis
       await again.act("tower-facing-light", "tower-light-side");
       await again.act("tower-facing-N", "tower-facing");
     }
+    await enterAgain(again.session, again.act);
     await again.act("continue-saved-game", "continue");
     for (const group of again.session.state().play?.groups ?? []) {
       for (const heroId of group.heroIds) {

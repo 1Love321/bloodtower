@@ -751,6 +751,7 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
           await installSessionSocketHook(pad);
           await grantWakeLock(pad);
           await pad.goto(`/join?code=${host.host.joinCode}`);
+          await enterWithoutTowerKeepSound(pad);
           await setSoundAndKeep(pad);
           await act(pad, "continue-saved-game", "continue");
           await holdHeroesFromTest(pad, [...TWO]);

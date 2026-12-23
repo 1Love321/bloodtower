@@ -132,6 +132,7 @@ export const VOLUME_NO_TOWER = "Only with the tower.";
 export const NO_ITEMS = "No potions or items to use.";
 const OPEN_ELSEWHERE = "Open on another iPad.";
 const SESSION_OVER = "The session is over.";
+const GAME_ENDED = "The game is over.";
 const COUNTING = "Finish the skull count first.";
 /** [COPY: split-party-none] Loremaster slot (step 45): nobody can split off or rejoin now. */
 export const SPLIT_NONE = "[COPY: split-party-none]";
@@ -151,6 +152,8 @@ export type MenuContext = {
   sessionOver?: boolean;
   /** The table counts the skulls (#1223): the game holds still, so every item waits. */
   counting?: boolean;
+  /** Abandon game is on offer: a game is on and has not ended (#1255). */
+  abandonOffered?: boolean;
 };
 
 export type GearGroup = "Look up" | "Table" | "Leave";
@@ -213,6 +216,15 @@ export const gearRows = (ctx: MenuContext): GearRow[] => {
     row(ctx, "tower", "Table", "Tower", !ctx.towerConnected, TOWER_CONNECTED, true),
     row(ctx, "pause-resume", "Table", "Pause/Resume", ctx.inGame, ONLY_IN_GAME, false),
     row(ctx, "save-and-quit", "Leave", "Stop for tonight", ctx.inGame, ONLY_IN_GAME, false),
+    row(
+      ctx,
+      "abandon-game",
+      "Leave",
+      "Abandon game",
+      ctx.inGame && ctx.abandonOffered === true,
+      ctx.inGame ? GAME_ENDED : ONLY_IN_GAME,
+      false,
+    ),
   ];
   const reason = ctx.sessionOver ? SESSION_OVER : ctx.counting ? COUNTING : null;
   return reason ? rows.map((item) => ({ ...item, enabled: false, reason })) : rows;

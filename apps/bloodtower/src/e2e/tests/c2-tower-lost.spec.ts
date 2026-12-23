@@ -563,7 +563,9 @@ test("Continue keeps without the tower after a host restart (EV-11)", async ({
     contexts.push(board.context);
     const pad = await openPad(browser, restarted.baseURL, restarted.host.joinCode);
     contexts.push(pad.context);
-    // The evening stood on the session screen, so the restart lands there: no Enter, no tower ask.
+    // #1255: a restart starts the Board and the Tower again; this table plays on without the
+    // Tower, and nothing is sent to it. Tonight's game waits under Continue.
+    await enterWithoutTowerKeepSound(pad.page);
     await expect(deviceMain(pad.page)).toHaveAttribute("data-screen", "session", {
       timeout: 30_000,
     });

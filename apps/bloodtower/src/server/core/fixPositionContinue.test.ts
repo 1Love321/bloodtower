@@ -14,6 +14,7 @@ import { createMockTower, type MockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
 import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
+import { enterAgain } from "./tableKit.ts";
 
 // CU/05 EV-24: a Fix my position pick is saved, so Continue brings the group back where it was put.
 const HEROES = ["hero-a", "hero-b", "hero-c", "hero-d"];
@@ -109,6 +110,7 @@ describe("Fix my position survives Continue", () => {
       day: store.lastCheckpoint(row.gameId)?.day ?? 1,
     });
     expect(await second.session.resumeSession()).toBe(true);
+    await enterAgain(second.session, second.act);
     await second.act("continue-saved-game", "continue");
     // Continue seats the saved party on the iPads joined now (CU/16): pick the unheld heroes.
     for (const heroId of HEROES) {
@@ -217,6 +219,7 @@ describe("Fix my position survives Continue", () => {
       day: store.lastCheckpoint(row.gameId)?.day ?? 1,
     });
     expect(await second.session.resumeSession()).toBe(true);
+    await enterAgain(second.session, second.act);
     await second.act("continue-saved-game", "continue");
     // Continue seats the saved party on the iPads joined now (CU/16): pick the unheld heroes.
     for (const heroId of HEROES) {
