@@ -27,7 +27,7 @@
         "sourceUrl": "https://art.example/piece-1",
         "notice": "Credit note."
       },
-      "previewUrls": ["https://art.example/preview-1.png"],
+      "previewUrls": ["https://opengameart.org/sites/default/files/preview-1.png"],
       "files": [
         {
           "name": "piece-1.png",
@@ -63,7 +63,7 @@
         "sourceUrl": "https://art.example/piece-2",
         "notice": "Credit note."
       },
-      "previewUrls": ["https://art.example/preview-2.png"],
+      "previewUrls": ["https://opengameart.org/sites/default/files/preview-2.png"],
       "files": [
         {
           "name": "piece-2.png",

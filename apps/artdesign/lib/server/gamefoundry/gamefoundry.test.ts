@@ -50,6 +50,7 @@ const CONTRACT: [name: string, read: (source: Source) => Promise<unknown>, needs
       ["hasMore"],
       ["items"],
       ["items", 0, "id"],
+      ["items", 0, "previewUrls"],
       ["items", 0, "files", 0, "cached"],
       ["items", 0, "attribution", "creditLine"],
     ],
@@ -176,6 +177,19 @@ describe("the contract", () => {
       const text = JSON.stringify(await read(answering(recorded(name))));
       expect(text).not.toMatch(/\/data\/|streamUrl|host\.docker/);
     }
+  });
+
+  it("offers previews from the catalog's own site only", async () => {
+    const body = recorded("art-item");
+    const good = "https://opengameart.org/sites/default/files/a.png";
+    body.previewUrls = [
+      good,
+      "http://opengameart.org/a.png",
+      "https://opengameart.org.evil.example/a.png",
+      "javascript:alert(1)",
+      "not a link",
+    ];
+    expect((await api.artItem(1, answering(body))).previews).toEqual([good]);
   });
 
   it("refuses a handoff in a format it does not know", async () => {

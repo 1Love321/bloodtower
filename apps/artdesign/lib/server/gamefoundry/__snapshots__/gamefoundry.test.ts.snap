@@ -21,6 +21,9 @@ exports[`the contract > reads art-item as recorded 1`] = `
   ],
   "id": 1,
   "kind": "image",
+  "previews": [
+    "https://opengameart.org/sites/default/files/preview-1.png",
+  ],
   "tags": [
     "stone",
     "hall",
@@ -52,6 +55,9 @@ exports[`the contract > reads art-search as recorded 1`] = `
       ],
       "id": 1,
       "kind": "image",
+      "previews": [
+        "https://opengameart.org/sites/default/files/preview-1.png",
+      ],
       "tags": [
         "stone",
         "hall",
@@ -79,6 +85,9 @@ exports[`the contract > reads art-search as recorded 1`] = `
       ],
       "id": 2,
       "kind": "image",
+      "previews": [
+        "https://opengameart.org/sites/default/files/preview-2.png",
+      ],
       "tags": [
         "stone",
         "hall",
@@ -149,6 +158,9 @@ exports[`the contract > reads concept as recorded 1`] = `
       ],
       "id": 1,
       "kind": "image",
+      "previews": [
+        "https://opengameart.org/sites/default/files/preview-1.png",
+      ],
       "tags": [
         "stone",
         "hall",
@@ -175,6 +187,9 @@ exports[`the contract > reads concept as recorded 1`] = `
       ],
       "id": 2,
       "kind": "audio",
+      "previews": [
+        "https://opengameart.org/sites/default/files/preview-2.png",
+      ],
       "tags": [
         "stone",
         "hall",

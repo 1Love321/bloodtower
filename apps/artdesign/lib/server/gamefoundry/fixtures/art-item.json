@@ -17,7 +17,7 @@
     "sourceUrl": "https://art.example/piece-1",
     "notice": "Credit note."
   },
-  "previewUrls": ["https://art.example/preview-1.png"],
+  "previewUrls": ["https://opengameart.org/sites/default/files/preview-1.png"],
   "files": [
     {
       "name": "piece-1.png",

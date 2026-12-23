@@ -28,6 +28,8 @@ export type Art = {
   description: string;
   tags: string[];
   credit: Credit;
+  /** Pictures on OpenGameArt's own site, to show while no file is `here`. Never fetched by the server. */
+  previews: string[];
   files: ArtFile[];
 };
 
@@ -81,6 +83,10 @@ export type ConceptHandoff = {
   pinned: Art[];
 };
 
+/** The catalog mirrors one site. A preview from anywhere else is not one to put on the page. */
+const onCatalogSite = (link: string): boolean =>
+  URL.canParse(link) && new URL(link).origin === "https://opengameart.org";
+
 const art = (item: Fields): Art => {
   const credit = item.in("attribution");
   return {
@@ -96,6 +102,7 @@ const art = (item: Fields): Art => {
       licenses: credit.texts("licenses"),
       page: credit.text("sourceUrl"),
     },
+    previews: item.texts("previewUrls").filter(onCatalogSite),
     files: item.each("files", (file) => ({
       name: file.text("name"),
       type: file.text("mediaType"),
@@ -265,6 +272,10 @@ export async function concept(id: string, source: Source = {}): Promise<Concept>
 const HANDOFF_MS = 120_000;
 export const HANDOFF_SCHEMA = "gamefoundry.sample.v1";
 
+/**
+ * The finished concept, to work from. Only on the author's request: exporting makes GameFoundry
+ * download the pinned pieces' files into its own cache.
+ */
 export async function conceptHandoff(id: string, source: Source = {}): Promise<ConceptHandoff> {
   const item = new Fields(
     await getJson(source, ["api", "concepts", id, "sample"], {}, HANDOFF_MS),

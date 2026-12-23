@@ -1,4 +1,4 @@
-// One way out to GameFoundry (#1242). Reads only: it has no method that writes. Every request goes
+// One way out to GameFoundry (#1242, its docs/INTEGRATION_CONTRACT.md 0.2.0). It only sends GET. Every request goes
 // to the configured origin on a path built here, a redirect fails, and size and time are capped.
 // URLs inside an answer are never followed.
 import { errorText, GfError } from "../../errors.ts";
