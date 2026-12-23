@@ -7,8 +7,6 @@ import { readPack } from "./support/packs.ts";
 import { onStory, openPiece, takes, tone, view } from "./support/takes.ts";
 import { workspace } from "./support/workspace.ts";
 
-const id = "vo.sound-spec";
-const row = `assets:${id}`;
 const { storyDir } = workspace();
 const pack = join(storyDir, "pack.json");
 
@@ -40,14 +38,16 @@ const heard = (page: Page) =>
 
 test("takes switch at the same moment and loudness, and one that cannot be measured still plays", async ({
   page,
-}) => {
+}, info) => {
+  // Takes stay on this computer, so each try has a piece of its own.
+  const id = `vo.sound-spec-${info.repeatEachIndex}-${info.retry}`;
   await listen(page);
   await onStory(async () => {
     const data = readPack(storyDir);
     data.assets[id] = { type: "atomic", kind: "voice", text: "The gate is shut." };
     writeFileSync(pack, JSON.stringify(data));
     const before = readFileSync(pack);
-    await openPiece(page, row);
+    await openPiece(page, `assets:${id}`);
     await expect(page.locator(".easel-words")).toHaveText("The gate is shut.");
     await expect(page.getByText("No recording yet.")).toBeVisible();
     const choose = page.getByLabel("Choose a recording");

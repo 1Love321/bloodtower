@@ -12,8 +12,6 @@ import { STORY_ID, workspace } from "./support/workspace.ts";
 const { storyDir } = workspace();
 const pack = join(storyDir, "pack.json");
 test.use({ actionTimeout: 8000 });
-const PICTURE = "bd.old-mill";
-const LINE = "vo.old-mill.miller";
 
 const MACHINE = [
   /\b(?:bd|vo|assets|place|por|snd|mus|amb)[.:][a-z]/,
@@ -59,7 +57,11 @@ async function toFinal(page: Page, id: string) {
 for (const running of [true, false]) {
   test(`from the wall to final, GameFoundry ${running ? "running" : "stopped"}`, async ({
     page,
-  }) => {
+  }, info) => {
+    // Takes stay on this computer, so each try has pieces of its own.
+    const turn = `${running ? "on" : "off"}-${info.repeatEachIndex}-${info.retry}`;
+    const PICTURE = `bd.old-mill-${turn}`;
+    const LINE = `vo.old-mill-${turn}`;
     test.setTimeout(60_000);
     const sim = newGamefoundry();
     sim.model = true;

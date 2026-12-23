@@ -361,7 +361,7 @@ export function Easel(props: {
         <p role="status">
           {loading
             ? "Looking for takes…"
-            : take
+            : take && !sound
               ? take.now && take.name !== "In use"
                 ? `${take.name} · In use`
                 : take.name
