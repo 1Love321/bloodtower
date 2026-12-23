@@ -354,7 +354,7 @@ const VIRTUE_MOCKUP = join(
   "../../../plans/briefs/CU/14-virtue-panel-and-choice/mockup.html",
 );
 /** Skulls on one building of each kingdom, so Infused has something to take whatever kingdom acts. */
-const SKULLS = "~test-skulls:N-egans-end=2,E-duwani=1,S-southern-wastes=2,W-anza=1";
+const SKULLS = "~test-skulls:N-egans-end=2,E-duwani=1,S-southern-wastes=2,W-anza=1~test-supply:16";
 const INFUSED_SEED = `c3-day-1~test-virtue-ids:hero-a=infused+fortunate${SKULLS}`;
 const FIXTURE_SEED =
   "c3-day-1~test-virtue-ids:hero-a=fixture,hero-b=fixture,hero-c=fixture,hero-d=fixture";
@@ -470,15 +470,15 @@ test.describe("CU/14 the turn-start virtue panel and the choice list", {
       await expect(panel.locator("li").first()).toContainText("Infused: remove 1 skull in ");
       await expect(panel.locator("li").nth(1)).toHaveText("Fortunate: a second pick today");
       await expect(panel).toContainText("Infused asks you to choose.");
-      // One button per standing building of the kingdom; only the one with a skull can be pressed.
+      // One button per standing building of the kingdom: the table picks one with a skull (DEC-1003).
       const options = virtueOptions(pad);
       await expect(options).toHaveCount(4);
-      await expect(options.locator("xpath=self::button[not(@disabled)]")).toHaveCount(1);
+      await expect(options.locator("xpath=self::button[not(@disabled)]")).toHaveCount(4);
       await shot(pad, testInfo, "cu14-ev12-ipad-virtue-choice");
       await shot(board, testInfo, "cu14-ev12-board-virtue-panel");
       await mockupShot(browser, testInfo, "#virtue", "cu14-ev12-mockup-virtue");
       await mockupShot(browser, testInfo, "#ipad-virtue", "cu14-ev12-mockup-ipad-virtue");
-      await options.locator("xpath=self::button[not(@disabled)]").click();
+      await options.first().click();
       await expect(panel.locator("[data-virtue-picked]")).toContainText("Infused: ");
       await expect(options).toHaveCount(0);
       // The move map never waited for it.

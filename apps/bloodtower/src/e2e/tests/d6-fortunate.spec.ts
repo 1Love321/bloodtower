@@ -6,7 +6,7 @@ import {
   passChapterCard,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
-import { act, actByAction, deviceMain } from "./support/device.ts";
+import { act, actByAction, deviceMain, enterBuildingWith } from "./support/device.ts";
 
 /**
  * D6 / 01-drop-counter-and-free-pick EV-12 (DEC-913, DEC-946): Fortunate's free pick on the iPad at
@@ -24,7 +24,7 @@ const PORTRAIT = { viewport: { width: 768, height: 1024 }, hasTouch: true as con
 const BOARD_SIZE = { width: 1920, height: 1080 };
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
 const CITADEL = "N-radiant-mountains";
-const SEED = `d6~test-event:none~test-virtue-ids:hero-a=fortunate~test-skulls:${CITADEL}=1~test-hp:hero-a=4/12,hero-b=4/12,hero-c=4/12,hero-d=4/12~test-gold:hero-a=40,hero-b=0,hero-c=0,hero-d=0~test-at:${CITADEL}~test-seat-together`;
+const SEED = `d6~test-event:none~test-virtue-ids:hero-a=fortunate~test-skulls:${CITADEL}=1~test-supply:21~test-hp:hero-a=4/12,hero-b=4/12,hero-c=4/12,hero-d=4/12~test-gold:hero-a=40,hero-b=0,hero-c=0,hero-d=0~test-at:${CITADEL}~test-seat-together`;
 
 const pickOption = (pad: Page, pick: string) =>
   deviceMain(pad).locator(`[data-building-option][data-prompt-id$="--pick--${pick}"]`);
@@ -70,7 +70,7 @@ test.describe("D6 Fortunate's free pick", { tag: "@ipad-only" }, () => {
       await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
 
       const enterMenu = async () => {
-        await actByAction(pad, "enter");
+        await enterBuildingWith(pad, 1);
         await expect(deviceMain(pad).locator('section[data-building="menu"]')).toBeVisible({
           timeout: 20_000,
         });
@@ -114,7 +114,7 @@ test.describe("D6 Fortunate's free pick", { tag: "@ipad-only" }, () => {
         if (left <= 1) break;
         await rallyOnce();
         await pad.locator('button[data-action-id="leave"]').click();
-        await expect(pad.locator('button[data-action-id="enter"]')).toBeEnabled({
+        await expect(pad.locator('button[data-action-id="enter"]').first()).toBeEnabled({
           timeout: 20_000,
         });
         await enterMenu();

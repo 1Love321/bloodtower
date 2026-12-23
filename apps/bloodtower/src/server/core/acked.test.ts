@@ -156,11 +156,7 @@ describe("CU17 CoreSession acked tracking", () => {
     await act1(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
     const play = session.state().play;
     if (!play) throw new Error("No play state.");
-    const skulls = play.content.board.spaces
-      .filter((space) => space.building)
-      .map((space) => `${space.id}=1`)
-      .join(",");
-    await session.applyTestSeed(`~test-skulls:${skulls}~test-event:hazard-storm`);
+    await session.applyTestSeed(`~test-at:N-the-tundra~test-event:hazard-storm`);
     const end = session
       .projectDevice(pad1.deviceId)
       .actions.find((action) => action.open && action.actionId === "end-turn");

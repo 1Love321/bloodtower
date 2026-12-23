@@ -292,6 +292,13 @@ const targetSpacesFor = (state: ShellState, groupId: string): Set<string> => {
   return targets;
 };
 
+/** Enter asks for the skulls (DEC-1003): the bot answers with the count its own drops left there. */
+const answersTruly = (state: ShellState, offer: Offer): boolean => {
+  if (offer.actionId !== "enter" || !state.play) return true;
+  const [, , spaceId = "", asked] = offer.promptId.split("--");
+  return asked === undefined || Number(asked) === (ensureClock(state.play).skulls[spaceId] ?? 0);
+};
+
 const chooseOffer = (
   state: ShellState,
   open: Offer[],
@@ -300,7 +307,7 @@ const chooseOffer = (
   enteredThisDay: Set<string>,
 ): Offer => {
   const choices = open.filter((o) => !o.promptId.startsWith("menu-"));
-  const pool = choices.length > 0 ? choices : open;
+  const pool = (choices.length > 0 ? choices : open).filter((o) => answersTruly(state, o));
   if (pool.length === 1) return pool[0] as Offer;
 
   // 1. Immediate progression prompts (seal break, skull placement, tower enter/open, finale vote).

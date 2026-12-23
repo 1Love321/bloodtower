@@ -18,7 +18,7 @@ import {
 import { groupVirtueIds } from "../../rules/virtues/index.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import { groupById, nextPlayRng } from "../chapter/playState.ts";
-import { ensureClock, heroSheet, isFallen, setHeroSheet } from "../day/clock.ts";
+import { ensureClock, heroSheet, isFallen, returnSkull, setHeroSheet } from "../day/clock.ts";
 import { buildingMenu } from "../day/rules.ts";
 import { eventState } from "../event/state.ts";
 import { openQuestAt } from "../quest/quest.ts";
@@ -543,8 +543,7 @@ export const applyPick = (
     if (tiles.length > MAX_VIRTUE_TILES) store.giveBack[groupId] = true;
   } else {
     // Cleanse: -1 skull, +1 supply, the day reads "+1 day" (DEC-377, DEC-686).
-    clock.skulls[spaceId] = Math.max(0, (clock.skulls[spaceId] ?? 0) - 1);
-    clock.supply += 1;
+    returnSkull(play, spaceId);
     if (!clock.effects.includes("+1 day")) clock.effects.push("+1 day");
   }
 

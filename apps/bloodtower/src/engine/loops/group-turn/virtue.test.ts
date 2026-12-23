@@ -9,7 +9,7 @@ import { projectShellView } from "../session/view.ts";
 import { type GroupTurnLocal, virtuePromptId } from "./loop.ts";
 
 const SEED =
-  "s~test-virtue-ids:hero-a=infused+fortunate,hero-b=fixture~test-skulls:N-egans-end=2,N-dayside=1,N-upper-ice-fangs=0";
+  "s~test-virtue-ids:hero-a=infused+fortunate,hero-b=fixture~test-skulls:N-egans-end=2,N-dayside=1,N-upper-ice-fangs=0,N-radiant-mountains=4~test-supply:15";
 
 /** A game in play at the start of `acting`'s turn, offers built as after a restore. */
 const turnStart = (acting: string, virtue: GroupTurnLocal["virtue"] | undefined): ShellState => {
@@ -76,10 +76,11 @@ describe("turn-start virtue step (CU/14)", () => {
     expect(offered.map((a) => a.promptId)).toEqual([
       virtuePromptId("hero-a", "infused", "N-egans-end"),
       virtuePromptId("hero-a", "infused", "N-dayside"),
+      virtuePromptId("hero-a", "infused", "N-upper-ice-fangs"),
     ]);
     const choice = projectShellView(state).table?.virtue?.choice;
     expect(choice?.prompt).toBe("Infused asks you to choose.");
-    expect(choice?.options.map((o) => o.enabled)).toEqual([true, true, false, false]);
+    expect(choice?.options.map((o) => o.enabled)).toEqual([true, true, true]);
 
     const first = offered[0]!.promptId;
     const second = offered[1]!.promptId;
@@ -132,7 +133,11 @@ describe("turn-start virtue step (CU/14)", () => {
 
   it("a virtue press the turn cannot take is logged as an error and changes nothing", () => {
     const state = turnStart("hero-a", { open: true, picks: {} });
-    const result = press(state, virtuePromptId("hero-a", "infused", "N-upper-ice-fangs"), "record");
-    expect(ensureClock(result.state.play!).skulls["N-upper-ice-fangs"]).toBe(0);
+    const result = press(
+      state,
+      virtuePromptId("hero-a", "infused", "N-radiant-mountains"),
+      "record",
+    );
+    expect(ensureClock(result.state.play!).skulls["N-radiant-mountains"]).toBe(4);
   });
 });

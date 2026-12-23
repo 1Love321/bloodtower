@@ -1,5 +1,8 @@
+import { isFallen, peekClock } from "../../engine/loops/day/clock.ts";
 import { withRolledMoves } from "../../engine/loops/day/roll.ts";
 import { movesWaitFor } from "../../engine/loops/day/wait.ts";
+import { withStoredSkullEvents } from "../../engine/loops/event/state.ts";
+import { enterPromptId } from "../../engine/loops/group-turn/loop.ts";
 import type { ShellEvent } from "../../engine/loops/session/events.ts";
 import {
   ensurePieceCheckOffers,
@@ -7,7 +10,11 @@ import {
 } from "../../engine/loops/session/pieceCheck.ts";
 import { goOnWithout } from "../../engine/loops/session/reconnect.ts";
 import type { ShellState } from "../../engine/loops/session/state.ts";
-import { ROLLED_MOVES_VERSIONS, SHELL_ENGINE_VERSION } from "../../engine/loops/session/state.ts";
+import {
+  ROLLED_MOVES_VERSIONS,
+  SHELL_ENGINE_VERSION,
+  UNASKED_SKULLS_VERSIONS,
+} from "../../engine/loops/session/state.ts";
 import { stepShell } from "../../engine/loops/session/stepShell.ts";
 import { parseHostPayload } from "../events/kinds.ts";
 import type { AppendEventInput, EventStore, GameMeta } from "../events/store.ts";
@@ -41,10 +48,23 @@ export type ShellContinueResult = {
   versionChangedLogged: boolean;
 };
 
-/** Steps one logged event the way the engine that wrote it did: an older one rolled a day's moves. */
+/** A log from before #1221: its Enter had no count, so it reads as the count that engine had stored. */
+const enterWithStoredSkulls = (state: ShellState, event: ShellEvent): ShellEvent => {
+  if (event.kind !== "press" || event.actionId !== "enter" || !state.play) return event;
+  const [, groupId = "", spaceId = "", asked] = event.promptId.split("--");
+  const building = state.play.content.board.spaceById.get(spaceId)?.building;
+  if (asked !== undefined || !building || isFallen(state.play, spaceId)) return event;
+  const skulls = peekClock(state.play)?.skulls[spaceId] ?? 0;
+  return { ...event, promptId: enterPromptId(groupId, spaceId, skulls) };
+};
+
+/** Steps one logged event the way the engine that wrote it did: older ones had other rules. */
 export const stepLoggedEvent = (state: ShellState, event: ShellEvent, engineVersion: string) => {
-  const step = () => stepShell(state, readLoggedEvent(state, event));
-  return ROLLED_MOVES_VERSIONS.includes(engineVersion) ? withRolledMoves(step) : step();
+  const unasked = UNASKED_SKULLS_VERSIONS.includes(engineVersion);
+  const read = readLoggedEvent(state, unasked ? enterWithStoredSkulls(state, event) : event);
+  const step = () => stepShell(state, read);
+  const drawn = unasked ? () => withStoredSkullEvents(step) : step;
+  return ROLLED_MOVES_VERSIONS.includes(engineVersion) ? withRolledMoves(drawn) : drawn();
 };
 
 type LoggedEvent = { event: ShellEvent; engineVersion: string };

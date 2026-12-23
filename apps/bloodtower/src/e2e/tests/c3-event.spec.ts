@@ -30,8 +30,8 @@ const FOUR = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
 const PORTRAIT = { viewport: { width: 768, height: 1024 }, hasTouch: true as const };
 const BOARD_SIZE = { width: 1920, height: 1080 };
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
-const VILLAGE = "N-egans-end";
-const BUILDINGS = ["N-radiant-mountains", "N-upper-ice-fangs", VILLAGE, "N-dayside"] as const;
+/** A wild space: a day-end event comes here without a building visit (DEC-1012). */
+const WILD = "N-the-tundra";
 const HELP_LINE =
   "Something happened on the road. Make a choice if one is shown; the scene moves on by itself.";
 
@@ -40,10 +40,9 @@ const each = (marker: string, value: (id: string) => string) =>
   `${marker}${FOUR.map((id) => `${id}=${value(id)}`).join(",")}`;
 const HP = each("~test-hp:", () => "9/9");
 const GOLD = (value: (id: string) => number) => each("~test-gold:", (id) => String(value(id)));
-const SKULLS = `~test-skulls:${BUILDINGS.map((id) => `${id}=1`).join(",")}`;
 
 const seedFor = (event: string, extra = "", at = true) =>
-  `c3-ev~test-event:${event}${at ? `~test-at:${VILLAGE}` : ""}${SKULLS}${HP}${extra}`;
+  `c3-ev~test-event:${event}${at ? `~test-at:${WILD}` : ""}${HP}${extra}`;
 
 type Layout = "together" | "two-pads" | "apart";
 
@@ -407,7 +406,7 @@ test.describe("C3/12 the event scene: the painting, the words and the choice", {
     browser,
   }, testInfo) => {
     test.setTimeout(420_000);
-    // Apart: every group starts at the village (~test-at), so the first group in the turn order
+    // Apart: every group starts on one wild space (~test-at), so the first group in the turn order
     // draws the event. The acting group's iPad chooses, the other iPad shows the waiting line.
     const apart = await play(browser, testInfo, seedFor("hazard-storm"), "apart");
     try {

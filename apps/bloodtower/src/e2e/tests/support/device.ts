@@ -235,6 +235,23 @@ export const actByAction = async (
   );
 
 /**
+ * Enters the building the group stands at, and says how many skulls are there (#1221). A wild quest
+ * or a fallen building asks no count: press those with `actByAction(pad, "enter")`.
+ */
+export const enterBuildingWith = async (
+  pad: Page,
+  skulls: 0 | 1 | 2 | 3,
+  options?: { timeout?: number },
+): Promise<number> =>
+  actOn(
+    pad,
+    deviceMain(pad).locator(
+      `button[data-action-id="enter"][data-prompt-id$="--${skulls}"]:not([disabled])`,
+    ),
+    options,
+  );
+
+/**
  * Waits for `main.bt-device` to render a host view on `screen` (and `data-setup-step` or
  * `data-piece-check-step` when `step` is given). Use for views this pad did not cause: another
  * iPad's press, a timer, a reconnect, or a host restart. Returns the rendered `data-view-seq`.

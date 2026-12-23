@@ -97,11 +97,7 @@ const toEvent = async (markers: string) => {
   const { session, pad, act } = booted;
   const play = session.state().play;
   if (!play) throw new Error("No play state.");
-  const skulls = play.content.board.spaces
-    .filter((space) => space.building)
-    .map((space) => `${space.id}=1`)
-    .join(",");
-  await session.applyTestSeed(`~test-skulls:${skulls}${markers}`);
+  await session.applyTestSeed(`~test-at:N-the-tundra${markers}`);
   const end = session
     .projectDevice(pad)
     .actions.find((action) => action.open && action.actionId === "end-turn");

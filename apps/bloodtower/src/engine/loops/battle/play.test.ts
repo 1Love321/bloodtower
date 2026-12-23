@@ -125,15 +125,11 @@ const atEvent = (markers = "", tuning: unknown = packTuning(), together = true):
   state = endMoves(state);
   const play = state.play;
   if (!play) throw new Error("No play state.");
-  const skulls = play.content.board.spaces
-    .filter((space) => space.building)
-    .map((space) => `${space.id}=1`)
-    .join(",");
   state = step(state, {
     kind: "test-seed",
     v: 1,
     // A seed marker is read once, so a test that sets hit points names every hero's own.
-    markers: `~test-event:foes~test-skulls:${skulls}${markers.includes("~test-hp:") ? "" : all("~test-hp:", "9/9")}${markers}`,
+    markers: `~test-event:foes~test-at:N-the-tundra${markers.includes("~test-hp:") ? "" : all("~test-hp:", "9/9")}${markers}`,
   });
   const end = open(state).find((offer) => offer.actionId === "end-turn");
   if (!end) throw new Error("The first group cannot end its turn.");

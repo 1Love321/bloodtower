@@ -147,7 +147,7 @@ test("W6 continue keeps the place still, then the move layer after Leave", async
     await act(first.device, "continue-claim-heroes", "continue");
     await throughSetupToPlay(first.device);
     await passOpening(first.device, first.board);
-    const enter = first.device.locator('button[data-action-id="enter"]');
+    const enter = first.device.locator('button[data-action-id="enter"]').first();
     await expect(enter).toBeVisible({ timeout: 20_000 });
     const beforeEnter = await readStatus(first.device);
     await actByAction(first.device, "enter");

@@ -123,7 +123,7 @@ test(
         session.waitClock?.advance(OPENING_HOLD_MS[id]);
       }
 
-      const enter = device.locator('button[data-action-id="enter"]');
+      const enter = device.locator('button[data-action-id="enter"]').first();
       await expect(enter).toBeVisible({ timeout: 20_000 });
       await actByAction(device, "enter");
       await expect(board.locator("main")).toHaveAttribute("data-board-layer", "place");

@@ -132,6 +132,8 @@ describe("building picks", () => {
     const { play, group, spaceId } = setup();
     setMoves(play, group.id, 3);
     setBuildingSkulls(play, spaceId, 2);
+    // One skull has left the reserve, so there is room to put it back.
+    ensureClock(play).supply -= 1;
     const supply = ensureClock(play).supply;
     expect(applyPick(play, SEED, group.id, "cleanse").ok).toBe(true);
     expect(ensureClock(play).skulls[spaceId]).toBe(1);
@@ -144,6 +146,7 @@ describe("building picks", () => {
     setMoves(play, group.id, 3);
     setBuildingSkulls(play, spaceId, 0);
     const clock = ensureClock(play);
+    clock.supply -= 1;
     const supply = clock.supply;
     const opened = openMenu(play, group.id);
     expect(opened.ok && opened.entries.find((e) => e.id === "cleanse")?.disabled).toBe(true);

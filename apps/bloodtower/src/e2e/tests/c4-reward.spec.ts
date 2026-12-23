@@ -283,7 +283,10 @@ test.describe("C4/11 the retreat and fall results", { tag: "@ipad-only" }, () =>
     test.setTimeout(420_000);
     const line = "battle.end.01";
     const game = await playToBattle(browser, testInfo, {
-      seed: battleSeed("retreat", `~test-battle:level=2+step=up~test-battle-line:${line}`),
+      seed: battleSeed(
+        "retreat",
+        `~test-battle:level=2+step=up+cards=claw-1~test-battle-line:${line}`,
+      ),
     });
     const { board, pad } = game;
     try {

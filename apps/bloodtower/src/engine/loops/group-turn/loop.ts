@@ -1,3 +1,4 @@
+import type { PromptSlot } from "../../loop/runtime.ts";
 import type { LoopDefinition } from "../../loop/types.ts";
 import {
   applyVirtueChoice,
@@ -8,7 +9,7 @@ import {
 import type { BoardGraph } from "../chapter/board.ts";
 import { neighborsOf, spaceName } from "../chapter/board.ts";
 import { groupById, type PlayState, playState } from "../chapter/playState.ts";
-import { isFallen, isGameLost } from "../day/clock.ts";
+import { ENTER_COUNTS, isFallen, isGameLost, recordVisit } from "../day/clock.ts";
 import { handleEncounterLeave } from "../encounter/loop.ts";
 import { beginGroupTurn, endGroupTurn, turnHasEnded } from "../encounter/picks.ts";
 import { hasOpenEvent } from "../event/index.ts";
@@ -129,6 +130,44 @@ export const canEnterHere = (play: PlayState, spaceId: string): boolean => {
   return openQuestAt(play, spaceId) !== null;
 };
 
+/** True where Enter asks for the skulls: a standing building. A wild quest or a ruin has none to count. */
+const asksSkulls = (play: PlayState, spaceId: string): boolean =>
+  Boolean(play.content.board.spaceById.get(spaceId)?.building) && !isFallen(play, spaceId);
+
+/** `enter--<group>--<space>`, and `--<skulls>` at a building: the answer is the press (DEC-1003). */
+export const enterPromptId = (groupId: string, spaceId: string, skulls?: number): string =>
+  ["enter", groupId, spaceId, ...(skulls === undefined ? [] : [String(skulls)])].join("--");
+
+/** The Enter presses open at a space: one for each count at a standing building, else one. */
+const enterPrompts = (play: PlayState, groupId: string, spaceId: string) =>
+  asksSkulls(play, spaceId)
+    ? ENTER_COUNTS.map((skulls) => ({ promptId: enterPromptId(groupId, spaceId, skulls), skulls }))
+    : [{ promptId: enterPromptId(groupId, spaceId), skulls: null }];
+
+/**
+ * The presses a saved game had open, as this version offers them. A save from before #1221 stopped
+ * outside a building with one Enter and no count, which nothing here answers.
+ */
+export const countedEnterOffers = (play: PlayState, offered: PromptSlot[]): PromptSlot[] =>
+  offered.flatMap((offer) => {
+    const [, groupId = "", spaceId = "", asked] = offer.promptId.split("--");
+    return offer.actionId !== "enter" || asked !== undefined
+      ? [offer]
+      : enterPrompts(play, groupId, spaceId).map(({ promptId }) => ({ ...offer, promptId }));
+  });
+
+const offerEnter = (
+  play: PlayState,
+  groupId: string,
+  spaceId: string,
+  ctx: { offerPrompt: (a: string, b: string) => void },
+) => {
+  for (const { promptId } of enterPrompts(play, groupId, spaceId)) {
+    ctx.offerPrompt(promptId, "enter");
+    recordOffer(promptId, "enter");
+  }
+};
+
 const offerMoveMap = (
   local: GroupTurnLocal,
   ctx: { offerPrompt: (a: string, b: string) => void },
@@ -149,9 +188,7 @@ const offerMoveMap = (
   }
 
   if (canEnterHere(play, group.spaceId)) {
-    const promptId = `enter--${local.groupId}--${group.spaceId}`;
-    ctx.offerPrompt(promptId, "enter");
-    recordOffer(promptId, "enter");
+    offerEnter(play, local.groupId, group.spaceId, ctx);
   }
 
   // DEC-363: from a space touching the Tower, for 1 move.
@@ -182,9 +219,7 @@ const offerEnterOrEndTurn = (
   const group = groupById(playState(), local.groupId);
   if (!group) return;
   if (canEnterHere(playState(), group.spaceId)) {
-    const promptId = `enter--${local.groupId}--${group.spaceId}`;
-    ctx.offerPrompt(promptId, "enter");
-    recordOffer(promptId, "enter");
+    offerEnter(playState(), local.groupId, group.spaceId, ctx);
   }
   offerVirtueChoice(local, ctx);
   offerBack(local, ctx);
@@ -488,13 +523,16 @@ export const handleGroupTurnPress = (
     };
   }
 
-  if (
-    actionId === "enter" &&
-    promptId === `enter--${local.groupId}--${groupById(playState(), local.groupId)?.spaceId}`
-  ) {
-    const group = groupById(playState(), local.groupId);
-    if (!group) return { ...local, awaitingPress: false };
-    if (!applyEnter(local.groupId, group.spaceId)) return { ...local, awaitingPress: false };
+  if (actionId === "enter") {
+    const play = playState();
+    const group = groupById(play, local.groupId);
+    const press = group
+      ? enterPrompts(play, local.groupId, group.spaceId).find((row) => row.promptId === promptId)
+      : undefined;
+    if (!group || !press || !applyEnter(local.groupId, group.spaceId)) {
+      return { ...local, awaitingPress: false };
+    }
+    if (press.skulls !== null) recordVisit(play, group.id, group.spaceId, press.skulls);
     return { ...local, awaitingPress: false, landedOnBuildingWithNoMoves: false, undo: [] };
   }
 

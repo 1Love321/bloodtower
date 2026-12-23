@@ -931,7 +931,7 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
     const actingGroup = pad1Table?.groups.find((group) => group.heroId === pad1Table.actingHeroId);
     const spaceId = actingGroup?.spaceId;
     if (!spaceId) throw new Error("No acting group space.");
-    await host.applyTestSeed(`~test-skulls:${spaceId}=1~test-event:hazard-storm`);
+    await host.applyTestSeed(`~test-at:N-the-tundra~test-event:hazard-storm`);
     await until(pad1.inbox, pad1.log, () =>
       offered(pad1).some((action) => action.open && action.actionId === "end-turn"),
     );

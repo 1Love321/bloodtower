@@ -1,7 +1,7 @@
 import { eventRng } from "@dark-tower/rng";
 import type { PlayState } from "../chapter/playState.ts";
 import { groupById } from "../chapter/playState.ts";
-import { ensureClock } from "../day/clock.ts";
+import { ensureClock, visitedSkulls } from "../day/clock.ts";
 import {
   chanceFor,
   EVENT_TYPES,
@@ -101,14 +101,34 @@ export const restoreEventState = (play: PlayState, saved: unknown): void => {
 
 export const hasOpenEvent = (play: PlayState): boolean => eventState(play).open?.status === "open";
 
-/** DEC-017, DEC-080, DEC-093: the wild, or a building with at least one skull. */
+let replayingStoredSkulls = false;
+
+/**
+ * Runs `step` under the rule from before #1221, for events an older engine logged: any skulled
+ * building could draw, entered or not, and the presses after it answer that draw. Nothing live uses it.
+ */
+export const withStoredSkullEvents = <T>(step: () => T): T => {
+  const before = replayingStoredSkulls;
+  replayingStoredSkulls = true;
+  try {
+    return step();
+  } finally {
+    replayingStoredSkulls = before;
+  }
+};
+
+/**
+ * DEC-017, DEC-080, DEC-1012: the wild, or a building this group entered today that has a skull left.
+ * A building it did not enter has no count, so it draws nothing.
+ */
 export const eventEligible = (play: PlayState, groupId: string): boolean => {
   const group = groupById(play, groupId);
   if (!group || group.insideBuilding) return false;
   const space = play.content.board.spaceById.get(group.spaceId);
   if (!space) throw new Error(`Unknown space ${group.spaceId}.`);
   if (!space.building) return true;
-  return (ensureClock(play).skulls[group.spaceId] ?? 0) >= 1;
+  if (replayingStoredSkulls) return (ensureClock(play).skulls[group.spaceId] ?? 0) >= 1;
+  return (visitedSkulls(play, groupId, group.spaceId) ?? 0) >= 1;
 };
 
 const pickWeighted = (weights: Record<EventType, number>, roll: number): EventType => {

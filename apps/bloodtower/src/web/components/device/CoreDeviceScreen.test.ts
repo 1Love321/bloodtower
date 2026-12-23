@@ -103,6 +103,21 @@ describe("acting iPad move map", () => {
     expect(markup).not.toContain("walk--hero-a--N-the-tundra");
   });
 
+  it("asks a building's skulls with one Enter button for each count (#1221)", () => {
+    const enter = (skulls: number) => ({
+      promptId: `enter--hero-a--N-radiant-mountains--${skulls}`,
+      actionId: "enter",
+      label: `Enter Citadel, ${skulls} ${skulls === 1 ? "skull" : "skulls"}`,
+      open: true as const,
+    });
+    const map = mapMarkup(html(view([0, 1, 2, 3].map(enter))));
+    expect(map).toContain("Enter Citadel: how many skulls are here?");
+    const buttons = map.match(/<button[^>]*data-action-id="enter"[^>]*>[^<]*/g) ?? [];
+    expect(buttons.map((row) => row.split(">")[1])).toEqual(["0", "1", "2", "3"]);
+    expect(buttons[1]).toContain('aria-label="Enter Citadel, 1 skull"');
+    expect(buttons[1]).toContain('data-prompt-id="enter--hero-a--N-radiant-mountains--1"');
+  });
+
   it("offers only Leave inside a place, with no move map", () => {
     const markup = html(
       view([{ promptId: "leave--hero-a", actionId: "leave", label: "Leave", open: true }], true),

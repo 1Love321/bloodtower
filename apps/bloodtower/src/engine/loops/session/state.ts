@@ -19,10 +19,16 @@ import type { ShellScreen } from "./screens.ts";
 import type { TowerSnapshot } from "./tower.ts";
 import { TOWER_DISCONNECTED } from "./tower.ts";
 
-export const SHELL_ENGINE_VERSION = "0.0.0-day-moves";
+export const SHELL_ENGINE_VERSION = "0.0.0-enter-count";
 
 /** Engines that rolled the day's moves (before #1220). A day in their log is replayed with its roll. */
 export const ROLLED_MOVES_VERSIONS: readonly string[] = ["0.0.0-c3-08"];
+
+/** Engines from before #1221: Enter asked no skull count, and any skulled building could draw. */
+export const UNASKED_SKULLS_VERSIONS: readonly string[] = [
+  ...ROLLED_MOVES_VERSIONS,
+  "0.0.0-day-moves",
+];
 
 /**
  * Checkpoints written by these engines still load. C3-08 stores corruptions by ID, and a save with
@@ -30,7 +36,7 @@ export const ROLLED_MOVES_VERSIONS: readonly string[] = ["0.0.0-c3-08"];
  */
 export const SUPPORTED_CHECKPOINT_VERSIONS: readonly string[] = [
   SHELL_ENGINE_VERSION,
-  ...ROLLED_MOVES_VERSIONS,
+  ...UNASKED_SKULLS_VERSIONS,
 ];
 
 export type PauseCause = "disconnect" | "tower-lost";

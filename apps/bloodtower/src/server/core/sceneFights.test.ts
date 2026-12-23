@@ -170,7 +170,7 @@ const playOn = async (game: Game, until: () => boolean) => {
 };
 
 const canEnter = (game: Game, spaceId: string) =>
-  openOffers(game).some((o) => o.actionId === "enter" && o.promptId.endsWith(`--${spaceId}`));
+  openOffers(game).some((o) => o.actionId === "enter" && o.promptId.split("--")[2] === spaceId);
 
 /** The first group stands on `spaceId` from the next turn on, enters it and picks Quest. */
 const toQuest = async (game: Game, spaceId: string) => {

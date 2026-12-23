@@ -32,6 +32,15 @@ export type SkullDrop = {
   spaceId: string;
 };
 
+/**
+ * What the table answered at a building's Enter (DEC-1003): the day it was asked, the skulls there,
+ * less any taken off since, and the groups that went in. It counts on that day only (DEC-1012).
+ */
+export type BuildingVisit = { day: number; skulls: number; groupIds: string[] };
+
+/** The answers the Enter press offers (DEC-1003). A 4th skull destroys the building (DEC-093). */
+export const ENTER_COUNTS = [0, 1, 2, 3] as const;
+
 export type DayLogEvent =
   | { kind: "drop"; spaceId: string; kingdom: KingdomId }
   | { kind: "held" }
@@ -47,6 +56,8 @@ export type DayClock = {
   supply: number;
   heroes: Record<string, HeroSheet>;
   skulls: Record<string, number>;
+  /** The last answer given at each building's Enter. No row: nobody was asked, so it is not known. */
+  visits: Record<string, BuildingVisit>;
   held: number;
   questsWon: number;
   /** Counted nights so far: a won-quest night does not count, any other night adds 1 (DEC-912). */
@@ -88,6 +99,7 @@ const blankClock = (tuning: DayTuning): DayClock => ({
   supply: tuning.supply,
   heroes: {},
   skulls: {},
+  visits: {},
   held: 0,
   questsWon: 0,
   nightsCounted: 0,
@@ -197,6 +209,59 @@ export const setBuildingSkulls = (play: PlayState, spaceId: string, count: numbe
     throw new Error("Skulls on a building are a whole number.");
   }
   ensureClock(play).skulls[spaceId] = count;
+};
+
+/** The answer given at this building today, or null: nobody entered it today, so it is not known. */
+const visitToday = (play: PlayState, clock: DayClock, spaceId: string): BuildingVisit | null => {
+  const visit = clock.visits[spaceId];
+  return visit?.day === play.dayNumber ? visit : null;
+};
+
+/**
+ * A group entered a building and said how many skulls stand on it (DEC-1003). The Board is right, so
+ * the answer replaces the count kept from the drops. The reserve is its own number and stays.
+ */
+export const recordVisit = (
+  play: PlayState,
+  groupId: string,
+  spaceId: string,
+  skulls: number,
+): void => {
+  if (!(ENTER_COUNTS as readonly number[]).includes(skulls)) {
+    throw new Error("A building that can be entered has 0 to 3 skulls.");
+  }
+  const clock = ensureClock(play);
+  const before = visitToday(play, clock, spaceId)?.groupIds ?? [];
+  clock.visits[spaceId] = {
+    day: play.dayNumber,
+    skulls,
+    groupIds: before.includes(groupId) ? before : [...before, groupId],
+  };
+  setBuildingSkulls(play, spaceId, skulls);
+};
+
+/** The skulls at a building this group entered today, or null when it did not (DEC-1012). */
+export const visitedSkulls = (play: PlayState, groupId: string, spaceId: string): number | null => {
+  const visit = visitToday(play, ensureClock(play), spaceId);
+  return visit?.groupIds.includes(groupId) ? visit.skulls : null;
+};
+
+/** True when a skull has left the reserve, so one can be on the Board to take off. */
+export const skullsAreOut = (play: PlayState): boolean => {
+  const clock = ensureClock(play);
+  return clock.supply < clock.tuning.supply;
+};
+
+/**
+ * One skull off a building and back in the reserve: Cleanse (DEC-377) and Infused (DEC-406). The
+ * table's word can be wrong, so the reserve never grows past what the game started with.
+ */
+export const returnSkull = (play: PlayState, spaceId: string): void => {
+  const clock = ensureClock(play);
+  clock.skulls[spaceId] = Math.max(0, (clock.skulls[spaceId] ?? 0) - 1);
+  const visit = visitToday(play, clock, spaceId);
+  if (visit) visit.skulls = Math.max(0, visit.skulls - 1);
+  if (skullsAreOut(play)) clock.supply += 1;
 };
 
 const spendSupply = (clock: DayClock): boolean => {
@@ -351,6 +416,21 @@ export const restoreClock = (play: PlayState, saved: DayClock): void => {
   // A save from before #1220 rolled its moves: its next day starts from the fixed number (DEC-998).
   if (!Number.isInteger(restored.tuning.moveBase)) {
     restored.tuning = { ...restored.tuning, moveBase: BASE_TUNING.moveBase };
+  }
+  // A save from before #1221 was never asked. A group already inside has the count its menu used.
+  if (typeof restored.visits !== "object" || restored.visits === null) {
+    restored.visits = {};
+    for (const group of play.groups) {
+      const building = play.content.board.spaceById.get(group.spaceId)?.building;
+      const skulls = restored.skulls[group.spaceId] ?? 0;
+      if (!group.insideBuilding || !building || skulls >= 4) continue;
+      const others = restored.visits[group.spaceId]?.groupIds ?? [];
+      restored.visits[group.spaceId] = {
+        day: play.dayNumber,
+        skulls,
+        groupIds: [...others, group.id],
+      };
+    }
   }
   // Old saves have no mood cuts; mood is derived from the restored reserve (DEC-971).
   if (!restored.tuning.moodCuts) {

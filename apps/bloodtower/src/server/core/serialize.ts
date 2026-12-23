@@ -22,6 +22,7 @@ import {
 } from "../../engine/loops/encounter/picks.ts";
 import { captureEventState, restoreEventState } from "../../engine/loops/event/index.ts";
 import type { GameLocal } from "../../engine/loops/game/loop.ts";
+import { countedEnterOffers } from "../../engine/loops/group-turn/loop.ts";
 import { type QuestStore, restoreQuests, snapshotQuests } from "../../engine/loops/quest/store.ts";
 import { normalizeDrumPositions } from "../../engine/loops/session/pieceCheck.ts";
 import { createShellRegistry } from "../../engine/loops/session/registry.ts";
@@ -288,5 +289,6 @@ export const deserializeShellState = (row: SerializedShellState): ShellState => 
   const state = readShellState(row);
   // The save still offers the Begin press that is gone: offer the setup step's own presses.
   if ((row.screen as string) === "begin") refreshOffersAfterRestore(state);
+  if (state.play) state.offered = countedEnterOffers(state.play, state.offered);
   return state;
 };

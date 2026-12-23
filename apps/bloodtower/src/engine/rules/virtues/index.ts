@@ -1,5 +1,12 @@
 import type { PlayState } from "../../loops/chapter/playState.ts";
-import { ensureClock, heroSheet, isFallen, setHeroSheet } from "../../loops/day/clock.ts";
+import {
+  ensureClock,
+  heroSheet,
+  isFallen,
+  returnSkull,
+  setHeroSheet,
+  skullsAreOut,
+} from "../../loops/day/clock.ts";
 
 /*
  * Turn-start virtues (CU/14, UI-037, DEC-408, DEC-934). A virtue is data: a name, the line it shows
@@ -35,26 +42,22 @@ export type VirtueDef = {
 
 const groupOf = (play: PlayState, groupId: string) => play.groups.find((g) => g.id === groupId);
 
-/** Buildings still standing in the kingdom the group stands in, with their skull counts. */
+/**
+ * Buildings still standing in the kingdom the group stands in, by name. The app does not know which
+ * have a skull (DEC-1003): the table looks at the Board and picks one that does.
+ */
 const kingdomBuildings = (play: PlayState, groupId: string) => {
   const group = groupOf(play, groupId);
   const here = group ? play.content.board.spaceById.get(group.spaceId) : undefined;
   if (!here) return { label: null as string | null, rows: [] as VirtueOption[] };
-  const clock = ensureClock(play);
   const label = play.content.board.kingdoms.find((k) => k.id === here.kingdom)?.name ?? null;
   const rows = play.content.board.spaces
     .filter(
       (space) => space.kingdom === here.kingdom && space.building && !isFallen(play, space.id),
     )
-    .map((space) => {
-      const skulls = clock.skulls[space.id] ?? 0;
-      return {
-        id: space.id,
-        label: `${space.name}, ${skulls} ${skulls === 1 ? "skull" : "skulls"}`,
-        enabled: skulls > 0,
-      };
-    });
-  return { label, rows };
+    .map((space) => ({ id: space.id, label: space.name, enabled: true }));
+  // Every skull is still in the reserve: none can be on a building.
+  return { label, rows: skullsAreOut(play) ? rows : [] };
 };
 
 const infused: VirtueDef = {
@@ -63,21 +66,18 @@ const infused: VirtueDef = {
   effect: (ctx) => {
     const { label, rows } = kingdomBuildings(ctx.play, ctx.groupId);
     // A pick already made keeps its line, though its skull is gone. No skull to take: no line.
-    if (ctx.picked === null && !rows.some((row) => row.enabled)) return null;
+    if (ctx.picked === null && rows.length === 0) return null;
     return `remove 1 skull in ${label ?? "the kingdom"}`;
   },
   options: (ctx) => {
     if (ctx.picked !== null) return null;
     const { rows } = kingdomBuildings(ctx.play, ctx.groupId);
-    return rows.some((row) => row.enabled) ? rows : null;
+    return rows.length > 0 ? rows : null;
   },
   apply: (ctx, optionId) => {
     const { rows } = kingdomBuildings(ctx.play, ctx.groupId);
-    if (!rows.some((row) => row.id === optionId && row.enabled)) return false;
-    const clock = ensureClock(ctx.play);
-    clock.skulls[optionId] = (clock.skulls[optionId] ?? 0) - 1;
-    // The skull goes back to the supply the night draws from.
-    clock.supply = Math.min(clock.tuning.supply, clock.supply + 1);
+    if (!rows.some((row) => row.id === optionId)) return false;
+    returnSkull(ctx.play, optionId);
     return true;
   },
 };

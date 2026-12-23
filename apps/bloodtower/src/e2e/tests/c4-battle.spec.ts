@@ -190,7 +190,10 @@ test.describe("C4/09 the battle on the Story board", { tag: "@ipad-only" }, () =
 
   /** C4/09 EV-05 and EV-13's fixture: one hero at 10 HP, a level-2 foe (8 wounds, DEC-563). */
   const duel = (name: string) =>
-    battleSeed(name, "~test-hp:hero-a=10/10~test-battle:level=2+rolls=wlwww+step=no");
+    battleSeed(
+      name,
+      "~test-hp:hero-a=10/10~test-battle:level=2+rolls=wlwww+step=no+cards=claw-1.claw-2.sweep.falter.trait-humanoid",
+    );
 
   /** The duel from its first Fight to the victory beat; `atState` runs on each result state. */
   const fightTheDuel = async (

@@ -241,8 +241,11 @@ test("W7 acting iPad move map spends one space and loses leftover moves", async 
     await expect(end).toHaveAttribute("data-prompt-id", `end-turn--${now.hero}`);
     await expect(end).toContainText("End turn");
     if (here?.building) {
-      const enter = map.locator(`button[data-prompt-id="enter--${now.hero}--${here.id}"]`);
-      await expect(enter).toContainText(`Enter ${buildingTitle(here.building)}`);
+      const enter = map.locator(`button[data-prompt-id^="enter--${now.hero}--${here.id}--"]`);
+      await expect(enter).toHaveText(["0", "1", "2", "3"]);
+      await expect(map.locator("[data-enter-counts] legend")).toHaveText(
+        `Enter ${buildingTitle(here.building)}: how many skulls are here?`,
+      );
     }
     await expect(map.locator("img, canvas")).toHaveCount(0);
     await expect(map.locator("svg")).not.toHaveCount(0);
@@ -424,7 +427,7 @@ test("W7 Enter shows the place still on the story board and Leave is always a pl
       ).toBeVisible();
       await expect(
         device.locator(
-          `[data-move-map] button[data-prompt-id="enter--${opened.hero}--${opened.space}"]`,
+          `[data-move-map] button[data-prompt-id="enter--${opened.hero}--${opened.space}--0"]`,
         ),
       ).toBeVisible();
     }
@@ -517,11 +520,11 @@ test("W7 Enter shows the place still on the story board and Leave is always a pl
             device.locator('[data-move-map] button[data-action-id="walk"]').first(),
           ).toBeVisible();
           await expect(
-            device.locator('[data-move-map] button[data-action-id="enter"]'),
+            device.locator('[data-move-map] button[data-action-id="enter"]').first(),
           ).toBeVisible();
         }
         const moves = now.moves;
-        await act(device, `enter--${now.hero}--${now.space}`, "enter");
+        await act(device, `enter--${now.hero}--${now.space}--0`, "enter");
         await settle(device, before);
         expect((await readStatus(device)).moves).toBe(moves);
         expect((await readStatus(device)).inside).toBe("true");
@@ -585,7 +588,7 @@ test("W7 continue keeps an entered place and Leave returns to the move map", asy
       expect(atDoor.building).toBeTruthy();
       const movesAtDoor = atDoor.moves;
       const beforeEnter = await marker(device);
-      await act(device, `enter--${atDoor.hero}--${atDoor.space}`, "enter");
+      await act(device, `enter--${atDoor.hero}--${atDoor.space}--0`, "enter");
       await settle(device, beforeEnter);
       const inside = await readStatus(device);
       expect(inside.inside).toBe("true");

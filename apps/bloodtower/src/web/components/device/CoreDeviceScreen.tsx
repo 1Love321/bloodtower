@@ -947,6 +947,55 @@ const virtueChoiceFor = (view: DeviceView) => {
 /** Walk, Enter, and End turn. Leave stays outside this region (DEC-220). */
 const MOVE_CONTROLS = new Set(["walk", "enter", "end-turn"]);
 
+/** The count an Enter press answers with (DEC-1003), or null: a ruin or a wild quest asks none. */
+const enterCount = (action: OfferedAction): string | null =>
+  action.actionId === "enter" ? (action.promptId.split("--")[3] ?? null) : null;
+const asksSkulls = (action: OfferedAction): boolean => enterCount(action) !== null;
+
+/** Entering a building: the skulls the table sees there are the press, one button for each count. */
+function EnterCounts({
+  actions,
+  lead,
+  live,
+  onAct,
+}: {
+  actions: OfferedAction[];
+  lead: ReturnType<typeof leadAt>;
+  live: boolean;
+  onAct: (promptId: string, actionId: string) => void;
+}) {
+  const place = actions[0]?.label.split(",")[0];
+  return (
+    <fieldset className="mt-3 w-full" data-enter-counts="">
+      <legend className="w-full text-center text-lg">
+        {place}: how many skulls are here?
+        {lead ? (
+          <span className="bt-lead-name" data-lead={lead.questId}>
+            {lead.name}
+          </span>
+        ) : null}
+      </legend>
+      <div className="mt-2 grid grid-cols-4 gap-3">
+        {actions.map((action) => (
+          <button
+            key={action.promptId}
+            type="button"
+            className="bt-primary"
+            data-prompt-id={action.promptId}
+            data-action-id={action.actionId}
+            data-action={action.actionId}
+            aria-label={action.label}
+            disabled={!live}
+            onClick={() => onAct(action.promptId, action.actionId)}
+          >
+            {enterCount(action)}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 /** The eight fixed slots, clockwise from the tower-up point (UI-023). Slot ids are data only. */
 const COMPASS_SLOTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const;
 
@@ -1093,7 +1142,10 @@ export function CoreDeviceScreen({
   const inMoveMap = (action: OfferedAction) => showMoveMap && MOVE_CONTROLS.has(action.actionId);
   const mapActions = body.filter(inMoveMap);
   const walks = mapActions.filter((action) => action.actionId === "walk");
-  const mapExtras = mapActions.filter((action) => action.actionId !== "walk");
+  const enterCounts = mapActions.filter(asksSkulls);
+  const mapExtras = mapActions.filter(
+    (action) => action.actionId !== "walk" && !asksSkulls(action),
+  );
   const scrolling = body.filter((action) => !isPinned(action) && !inMoveMap(action));
   // The disconnect pause picks as the Pick screen does (DEC-953); its line is "N of N picked",
   // the tower-lost pause's is not (DEC-301).
@@ -1728,6 +1780,14 @@ export function CoreDeviceScreen({
                   <p className="bt-moves-left" data-moves-left>
                     Moves left: {view.table.movesLeft}
                   </p>
+                ) : null}
+                {enterCounts.length > 0 ? (
+                  <EnterCounts
+                    actions={enterCounts}
+                    lead={leadAt(view.table?.leads, acting?.spaceName)}
+                    live={live}
+                    onAct={onAct}
+                  />
                 ) : null}
                 {mapExtras.map(renderAction)}
               </section>

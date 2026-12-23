@@ -216,14 +216,10 @@ describe("D5 EV-08 (panel): the event panel's purse is the pool", () => {
     state = endMoves(state);
     const play = state.play;
     if (!play) throw new Error("No play state.");
-    const skulls = play.content.board.spaces
-      .filter((space) => space.building)
-      .map((space) => `${space.id}=1`)
-      .join(",");
     state = step(state, {
       kind: "test-seed",
       v: 1,
-      markers: `~test-skulls:${skulls}~test-event:foes~test-gold:hero-a=2,hero-b=10,hero-c=0,hero-d=0`,
+      markers: `~test-at:N-the-tundra~test-event:foes~test-gold:hero-a=2,hero-b=10,hero-c=0,hero-d=0`,
     });
     const end = state.offered.find((offer) => offer.open && offer.actionId === "end-turn");
     if (!end) throw new Error("The first group cannot end its turn.");

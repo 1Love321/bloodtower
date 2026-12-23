@@ -70,15 +70,11 @@ const toEvent = (markers: string): ShellState => {
   state = endMoves(state);
   const play = state.play;
   if (!play) throw new Error("No play state.");
-  // Every building has a skull, so a group that ends its turn there draws (DEC-017, DEC-080).
-  const skulls = play.content.board.spaces
-    .filter((space) => space.building)
-    .map((space) => `${space.id}=1`)
-    .join(",");
+  // A group that ends its turn in the wild draws (DEC-017, DEC-080).
   state = step(state, {
     kind: "test-seed",
     v: 1,
-    markers: `~test-skulls:${skulls}${markers}`,
+    markers: `~test-at:N-the-tundra${markers}`,
   });
   const end = open(state).find((offer) => offer.actionId === "end-turn");
   if (!end) throw new Error("The first group cannot end its turn.");

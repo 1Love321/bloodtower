@@ -11,7 +11,7 @@ import {
 } from "./index.ts";
 
 const SEED =
-  "s~test-virtue-ids:hero-a=infused+fortunate,hero-b=fixture~test-skulls:N-egans-end=2,N-dayside=1,N-upper-ice-fangs=0,N-radiant-mountains=4";
+  "s~test-virtue-ids:hero-a=infused+fortunate,hero-b=fixture~test-skulls:N-egans-end=2,N-dayside=1,N-upper-ice-fangs=0,N-radiant-mountains=4~test-supply:15";
 const play = (seed = SEED) => initPlayState(seed, PROVING_GROUNDS_PLAY);
 const groupOf = (p: ReturnType<typeof play>, heroId: string) =>
   p.groups.find((g) => g.heroIds.includes(heroId))?.id ?? "";
@@ -39,15 +39,15 @@ describe("turn-start virtues (CU/14)", () => {
     ]);
   });
 
-  it("EV-16: Infused offers the standing buildings of the kingdom; 0 skulls is shown, not pressable", () => {
+  it("EV-16: Infused offers every standing building of the kingdom by name, with no count (DEC-1003)", () => {
     const p = play();
     const choice = virtuePanel(p, groupOf(p, "hero-a"), {}).choice;
     expect(choice?.virtueId).toBe("infused");
-    // The fallen citadel (4 skulls) is not offered; the 0-skull sanctuary is shown, disabled.
-    expect(choice?.options.map((o) => [o.id, o.enabled])).toEqual([
-      ["N-egans-end", true],
-      ["N-dayside", true],
-      ["N-upper-ice-fangs", false],
+    // The fallen citadel is not offered. The table picks one that has a skull on the Board.
+    expect(choice?.options).toEqual([
+      { id: "N-egans-end", label: "Egan\u2019s End", enabled: true },
+      { id: "N-dayside", label: "Dayside", enabled: true },
+      { id: "N-upper-ice-fangs", label: "Upper Ice Fangs", enabled: true },
     ]);
   });
 
@@ -57,24 +57,37 @@ describe("turn-start virtues (CU/14)", () => {
     const supply = ensureClock(p).supply;
     expect(applyVirtueChoice(p, group, "infused", "N-egans-end")).toContain("Egan");
     expect(ensureClock(p).skulls["N-egans-end"]).toBe(1);
-    expect(ensureClock(p).supply).toBe(Math.min(ensureClock(p).tuning.supply, supply + 1));
+    expect(ensureClock(p).supply).toBe(supply + 1);
     // The line stays after the pick; the options are gone.
     const after = virtuePanel(p, group, { infused: "N-egans-end" });
     expect(after.lines[0]?.text).toContain("Infused");
     expect(after.choice).toBeNull();
   });
 
-  it("refuses a disabled, unknown or foreign pick and changes nothing", () => {
+  it("takes the table's word for a building the app has no skull on (DEC-1003)", () => {
+    const p = play();
+    const clock = ensureClock(p);
+    const supply = clock.supply;
+    clock.skulls = {};
+    expect(applyVirtueChoice(p, groupOf(p, "hero-a"), "infused", "N-upper-ice-fangs")).toContain(
+      "Upper Ice Fangs",
+    );
+    expect(clock.skulls["N-upper-ice-fangs"]).toBe(0);
+    expect(clock.supply).toBe(supply + 1);
+    expect(clock.visits).toEqual({});
+  });
+
+  it("refuses a fallen, unknown or foreign pick and changes nothing", () => {
     const p = play();
     const group = groupOf(p, "hero-a");
-    expect(applyVirtueChoice(p, group, "infused", "N-upper-ice-fangs")).toBeNull();
+    expect(applyVirtueChoice(p, group, "infused", "N-radiant-mountains")).toBeNull();
     expect(applyVirtueChoice(p, group, "infused", "E-duwani")).toBeNull();
     expect(applyVirtueChoice(p, group, "fixture", "one")).toBeNull();
     expect(applyVirtueChoice(p, group, "fortunate", "x")).toBeNull();
     expect(ensureClock(p).skulls["N-egans-end"]).toBe(2);
   });
 
-  it("no Infused line when no building has a skull", () => {
+  it("no Infused line while every skull is in the reserve", () => {
     const p = play("s~test-virtue-ids:hero-a=infused");
     expect(hasVirtuePanel(p, groupOf(p, "hero-a"))).toBe(false);
   });

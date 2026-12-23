@@ -117,12 +117,8 @@ const everyHero = (marker: string, value: string) =>
 /** The first group ends its turn into the forced event. */
 export const reachEvent = (type: "foes" | "disaster", markers = ""): ShellState => {
   let state = endMoves(reachMoves());
-  const skulls = state.play?.content.board.spaces
-    .filter((space) => space.building)
-    .map((space) => `${space.id}=1`)
-    .join(",");
   const hp = markers.includes("~test-hp:") ? "" : everyHero("~test-hp:", "9/9");
-  state = seeded(state, `~test-event:${type}~test-skulls:${skulls}${hp}${markers}`);
+  state = seeded(state, `~test-event:${type}~test-at:N-the-tundra${hp}${markers}`);
   return pressOn(state, "end-turn--hero-a");
 };
 
@@ -136,7 +132,7 @@ export const reachQuest = (quest: string, markers = ""): ShellState => {
   applyQuestTestSeed(play, `~test-quest:${VILLAGE}=${quest}`);
   state = endMoves(state);
   state = seeded(state, `~test-event:none${everyHero("~test-hp:", "9/9")}${markers}`);
-  state = pressOn(state, `enter--hero-a--${VILLAGE}`);
+  state = pressOn(state, `enter--hero-a--${VILLAGE}--0`);
   return pickQuestRow(state);
 };
 

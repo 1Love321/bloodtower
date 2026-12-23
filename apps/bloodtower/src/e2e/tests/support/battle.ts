@@ -33,7 +33,8 @@ export const PORTRAIT = { viewport: { width: 768, height: 1024 }, hasTouch: true
 export const BOARD_SIZE = { width: 1920, height: 1080 };
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
 export const VILLAGE = "N-egans-end";
-const BUILDINGS = ["N-radiant-mountains", "N-upper-ice-fangs", VILLAGE, "N-dayside"] as const;
+/** A wild space: a day-end event comes here without a building visit (DEC-1012). */
+const WILD = "N-the-tundra";
 /** A wait for a button or a screen gets this long: some host holds last about 4 s. */
 export const WAIT_MS = 30_000;
 
@@ -60,12 +61,11 @@ export type GameOptions = {
 
 const each = (marker: string, value: (id: string) => string) =>
   `${marker}${FOUR.map((id) => `${id}=${value(id)}`).join(",")}`;
-const SKULLS = `~test-skulls:${BUILDINGS.map((id) => `${id}=1`).join(",")}`;
 
-/** A foes event at the village, every hero at 9/9 hit points, plus any extra markers. */
+/** A foes event in the wild, every hero at 9/9 hit points, plus any extra markers. */
 export const battleSeed = (name: string, extra = "") =>
   // A seed marker is read once: extra markers that set hit points name every hero's own.
-  `c4-${name}~test-event:foes~test-at:${VILLAGE}${SKULLS}${extra.includes("~test-hp:") ? "" : each("~test-hp:", () => "9/9")}${extra}`;
+  `c4-${name}~test-event:foes~test-at:${WILD}${extra.includes("~test-hp:") ? "" : each("~test-hp:", () => "9/9")}${extra}`;
 
 /** The board says the narration line `lineId` ended, as its audio would (C4/09 EV-11). */
 export const reportNarrationEnded = (board: Page, lineId: string) =>

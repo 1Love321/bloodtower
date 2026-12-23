@@ -215,9 +215,13 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
     return name;
   }
   if (actionId === "enter") {
-    const spaceId = promptId.split("--").slice(2).join("--");
+    const [, , spaceId = "", skulls] = promptId.split("--");
     const building = state.play?.content.board.spaceById.get(spaceId)?.building;
-    return building ? `Enter ${buildingTitle(building)}` : "Enter";
+    const enter = building ? `Enter ${buildingTitle(building)}` : "Enter";
+    // The press answers "How many skulls are here?" (DEC-1003).
+    return skulls === undefined
+      ? enter
+      : `${enter}, ${skulls} ${skulls === "1" ? "skull" : "skulls"}`;
   }
   if (actionId === "leave") return "Leave";
   if (actionId === "choose") return eventOptionLabel(parseEventChoicePrompt(promptId)?.optionId);

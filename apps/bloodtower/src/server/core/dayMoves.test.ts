@@ -1,30 +1,33 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ensureClock, setHeroSheet } from "../../engine/loops/day/clock.ts";
 import { DAY_START_CUE_SOUND_INDEX } from "../../engine/loops/day/cues.ts";
 import { openDayWait } from "../../engine/loops/day/wait.ts";
 import { type ShellStory, TEST_STORY } from "../../engine/loops/session/pack.ts";
-import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
-import type { ShellState } from "../../engine/loops/session/state.ts";
 import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
-import { openDatabase } from "../db/client.ts";
-import { createSessionStore } from "../db/store.ts";
-import {
-  type AutosaveRow,
-  createEventStore,
-  type EventStore,
-  type StoredCheckpoint,
-  type StoredHostEvent,
-} from "../events/store.ts";
-import { createHostLogger } from "../log/hostLog.ts";
-import { stepClock } from "../timing/clock.ts";
-import { createMockTower, type MockTower } from "../tower/mock.ts";
-import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
-import { type CoreSession, createCoreSession } from "./session.ts";
+import type { AutosaveRow, StoredCheckpoint, StoredHostEvent } from "../events/store.ts";
+import type { MockTower } from "../tower/mock.ts";
+import type { CoreSession } from "./session.ts";
 import { parseShellCheckpoint } from "./shellCheckpoint.ts";
-import { continueShellFromCheckpoint, shellEngineVersion } from "./shellContinue.ts";
+import { shellEngineVersion } from "./shellContinue.ts";
+
+import {
+  boardOf,
+  continued,
+  enter,
+  goOn,
+  HEROES,
+  loadSave,
+  movesOf,
+  placesOf,
+  playOf,
+  sit,
+  startDayOne,
+  type Table,
+  table,
+  toOpening,
+} from "./tableKit.ts";
 
 // #1220: a day's moves are 3 a group, set and shown with no press. The fixture is real saves from the
 // engine before it, which rolled them: a day it started keeps its roll, and the next one does not.
@@ -50,158 +53,6 @@ const old = JSON.parse(
   ),
 ) as OldSaves;
 
-const dirs: string[] = [];
-const closers: Array<() => void> = [];
-afterEach(() => {
-  for (const close of closers.splice(0)) close();
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
-
-const HEROES = ["hero-a", "hero-b", "hero-c", "hero-d"];
-
-type Timer = { waitId: string; ms: number; fire: () => void };
-
-/** One database, one host process for each `boot`, and a wait clock the test moves by hand. */
-const table = () => {
-  const dir = mkdtempSync(join(tmpdir(), "bloodtower-moves-"));
-  dirs.push(dir);
-  const opened = openDatabase(join(dir, "session.sqlite"));
-  closers.push(() => opened.close());
-  const store = createEventStore(opened.db);
-  const sessions = createSessionStore(opened.db);
-  const log = createHostLogger({ dataDir: dir, mirror: false });
-  const timers = new Set<Timer>();
-  const towers: MockTower[] = [];
-  let count = 0;
-  const boot = async (stories: ShellStory[] = [TEST_STORY]) => {
-    count += 1;
-    timers.clear();
-    const sessionId = `host-${count}`;
-    sessions.saveRoster({
-      sessionId,
-      packId: "test",
-      packVersion: "0.1.0",
-      startedWall: "2026-12-22T00:00:00.000Z",
-      joinCode: "000000",
-      devices: [],
-      holdings: [],
-    });
-    const tower = createMockTower({ log });
-    towers.push(tower);
-    const session = createCoreSession({
-      sessionId,
-      seed: `seed-${count}`,
-      stories,
-      playContent: PROVING_GROUNDS_PLAY,
-      packVersion: "0.1.0",
-      store,
-      tower: bloodtowerTowerFromMock(tower),
-      clock: stepClock(),
-      log,
-      onChange: () => {},
-      graceMs: 10,
-      waitTimer: (fire, ms, waitId) => {
-        const timer = { waitId, ms, fire };
-        timers.add(timer);
-        return () => timers.delete(timer);
-      },
-    });
-    await session.whenIdle();
-    const saved = store.getAutosave();
-    if (saved) session.rememberAutosave({ gameId: saved.gameId, packId: saved.packId, day: 1 });
-    await session.resumeSession();
-    await session.whenIdle();
-    return session;
-  };
-  /** Ends the wait the host is timing now, and says which it was. */
-  const endWait = async (session: CoreSession): Promise<string | undefined> => {
-    const wait = openDayWait(session.state().loops.stack);
-    const timer = [...timers].find((row) => row.waitId === wait?.id);
-    if (!timer) return undefined;
-    timers.delete(timer);
-    timer.fire();
-    await session.whenIdle();
-    return timer.waitId;
-  };
-  return { boot, store, endWait, timers, towers, sessions };
-};
-type Table = ReturnType<typeof table>;
-
-const sit = async (session: CoreSession) => {
-  const joined = session.join({ joinCode: "000000", formFactor: "ipad" });
-  await session.whenIdle();
-  if (!joined.ok) throw new Error("join refused");
-  const act = async (promptId: string, actionId: string, args: Record<string, unknown> = {}) => {
-    session.act(joined.deviceId, promptId, actionId, args);
-    await session.whenIdle();
-  };
-  return { act, pad: joined.deviceId };
-};
-type Seat = Awaited<ReturnType<typeof sit>>;
-
-const faceTower = async ({ act }: Seat) => {
-  await act("tower-calibrate", "tower-calibrate");
-  await act("tower-facing-light", "tower-light-side");
-  await act("tower-facing-N", "tower-facing");
-};
-
-const enter = async (seat: Seat, tower: boolean) => {
-  const { act } = seat;
-  await act("base-board-done", "board-set-up");
-  if (!tower) return act("play-without-tower", "play-without-tower");
-  await act("tower-connect", "tower-connect");
-  await faceTower(seat);
-};
-
-const toOpening = async (session: CoreSession, { act }: Seat) => {
-  await act("continue-pick-story-test", "continue");
-  await act("set-setting", "set", { settingId: "hints", optionId: "off" });
-  await act("continue-game-settings", "continue");
-  for (const heroId of HEROES) await act("hero-hold", "take", { heroId });
-  await act("continue-claim-heroes", "continue");
-  for (const step of session.state().setupSteps) {
-    if (step.id === "starting-purse") await act(`spin-setup-${step.id}`, "spin");
-    await act(`continue-setup-${step.id}`, "continue");
-  }
-};
-
-const startDayOne = async (session: CoreSession, tower = false): Promise<Seat> => {
-  const seat = await sit(session);
-  await enter(seat, tower);
-  await toOpening(session, seat);
-  await seat.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
-  return seat;
-};
-
-/** A new iPad reconnects the Tower if the game had one, continues the saved game and takes every hero. */
-const goOn = async (session: CoreSession): Promise<Seat> => {
-  const seat = await sit(session);
-  if (session.state().pause?.cause === "tower-lost") {
-    await seat.act(`pause-${session.state().pauseSerial}-reconnect`, "reconnect");
-    await faceTower(seat);
-  }
-  await seat.act("continue-saved-game", "continue");
-  for (const heroId of HEROES) await seat.act("hero-hold", "take", { heroId });
-  for (let guard = 0; guard < 12 && session.state().screen === "piece-check"; guard += 1) {
-    const open = session.state().offered.filter((row) => row.open);
-    const done =
-      open.find((row) => row.actionId === "turn-drums") ??
-      open.find((row) => row.actionId === "confirm");
-    if (!done) break;
-    await seat.act(done.promptId, done.actionId);
-  }
-  return seat;
-};
-
-const playOf = (state: ShellState) => {
-  if (!state.play) throw new Error("No play state.");
-  return state.play;
-};
-const boardOf = (session: CoreSession) =>
-  session.projectBoard({ code: "000000", url: "http://x", reachable: true });
-const movesOf = (session: CoreSession) => playOf(session.state()).dayRolls;
-const placesOf = (state: ShellState) =>
-  playOf(state).groups.map((group) => `${group.id}:${group.spaceId}`);
 const three = Object.fromEntries(HEROES.map((id) => [id, 3]));
 
 /** Plays by the first sensible press until the next day has its moves. */
@@ -371,37 +222,12 @@ describe("a pack's own moves (#1220)", () => {
 });
 
 describe("a save from before the fixed moves (#1220)", () => {
-  /** Puts an old game in a new database: its checkpoint, its log up to `lastSeq`, its autosave row. */
   const load = (
-    { store, sessions }: Pick<Table, "store" | "sessions">,
+    t: Table,
     checkpoint: StoredCheckpoint,
     events: StoredHostEvent[],
-    lastSeq = Number.POSITIVE_INFINITY,
-  ) => {
-    sessions.saveRoster({
-      sessionId: old.opening.autosave.sessionId,
-      packId: "test",
-      packVersion: "0.1.0",
-      startedWall: "2026-12-21T00:00:00.000Z",
-      joinCode: "000000",
-      devices: [],
-      holdings: [],
-    });
-    for (const row of events.filter((event) => event.seq <= lastSeq)) {
-      store.append({ ...row, payload: JSON.parse(row.payload) as Record<string, unknown> });
-    }
-    store.writeCheckpoint(checkpoint);
-    store.setAutosave(old.opening.autosave);
-  };
-  const continued = (store: EventStore, checkpoint: StoredCheckpoint) =>
-    continueShellFromCheckpoint(store, {
-      gameId: checkpoint.gameId,
-      packVersion: checkpoint.packVersion,
-      engineVersion: shellEngineVersion(),
-      meta: checkpoint,
-      atMonoMs: 0,
-      atWall: "2026-12-22T00:00:00.000Z",
-    }).state;
+    lastSeq?: number,
+  ) => loadSave(t, old.opening.autosave, checkpoint, events, lastSeq);
 
   it("the old engine rolled these: 5 moves for two groups and 2 for the others", () => {
     expect(old.opening.checkpoint.engineVersion).toBe("0.0.0-c3-08");
@@ -430,6 +256,28 @@ describe("a save from before the fixed moves (#1220)", () => {
     expect(session.state().offered.some((row) => row.promptId.endsWith("-roll-done"))).toBe(false);
     expect(await t.endWait(session)).toBe("moves-day-1");
     expect(session.state().offered.some((row) => row.open && row.actionId === "walk")).toBe(true);
+  });
+
+  it("replays a log with rows from both engines, each under its own rule", async () => {
+    const t = table();
+    const { checkpoint, events, rollPromptSeq } = old.opening;
+    load(t, checkpoint, events, rollPromptSeq);
+    const session = await t.boot();
+    await goOn(session);
+    expect(await t.endWait(session)).toBe("moves-day-1");
+    // The host stops here, with no save since the old engine's: the next Continue replays both.
+    expect(t.store.lastCheckpoint(checkpoint.gameId)?.engineVersion).toBe("0.0.0-c3-08");
+    const replayedRows = t.store
+      .listEvents(checkpoint.gameId, checkpoint.afterEventSeq)
+      .filter((row) => row.kind === "shell");
+    expect(new Set(replayedRows.map((row) => row.engineVersion))).toEqual(
+      new Set(["0.0.0-c3-08", shellEngineVersion()]),
+    );
+    const again = await t.boot();
+    await goOn(again);
+    expect(again.state().screen).toBe("play");
+    expect(movesOf(again)).toEqual(old.dayRolls);
+    expect(again.state().offered.some((row) => row.open && row.actionId === "walk")).toBe(true);
   });
 
   it("saved at the roll's button: the same, from the save itself", () => {
@@ -470,14 +318,5 @@ describe("a save from before the fixed moves (#1220)", () => {
       total: 3,
     });
     expect(movesOf(session)).toEqual(three);
-    // One log now holds rows from both engines: the old day replays rolled, the new one does not.
-    const versions = t.store
-      .listEvents(old.midDay.checkpoint.gameId, 0)
-      .map((r) => r.engineVersion);
-    expect(new Set(versions)).toEqual(new Set(["0.0.0-c3-08", shellEngineVersion()]));
-    const replayed = continued(t.store, old.midDay.checkpoint);
-    expect(playOf(replayed).dayNumber).toBe(2);
-    expect(playOf(replayed).dayRolls).toEqual(three);
-    expect(placesOf(replayed)).toEqual(placesOf(session.state()));
   });
 });

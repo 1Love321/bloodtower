@@ -213,7 +213,7 @@ test.describe("F1/03 a real game's Herald, from the story pack", { tag: "@ipad-o
               .toBe(true);
           }
         }
-        await expect(enter).toHaveCount(1, { timeout: 5_000 });
+        await expect(enter).toHaveCount(4, { timeout: 5_000 });
       });
       await test.step("press Enter at Egan's End", async () => {
         await actByAction(two.pad, "enter", { timeout: 10_000 });

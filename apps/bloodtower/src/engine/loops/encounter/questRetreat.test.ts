@@ -65,7 +65,9 @@ const walk = (state: ShellState, to: string) => pressOn(state, `walk--${groupOf(
 
 /** Enters the place, picks the Quest and takes the Ambush's Fight: the battle is up. */
 const fightHere = (state: ShellState) => {
-  const entered = pressOn(state, `enter--${groupOf(state).id}--${groupOf(state).spaceId}`);
+  const enter = offers(state).find((row) => row.actionId === "enter");
+  if (!enter) throw new Error("Enter is not offered here.");
+  const entered = pressOn(state, enter.promptId);
   return pressOn(pressOn(entered, "--pick--quest"), "--qopt--fight");
 };
 

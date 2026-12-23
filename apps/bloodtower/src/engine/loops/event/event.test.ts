@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { initPlayState, type PlayState } from "../chapter/playState.ts";
-import { configureDayClock, setBuildingSkulls } from "../day/clock.ts";
+import { configureDayClock, recordVisit, setBuildingSkulls } from "../day/clock.ts";
 import { PROVING_GROUNDS_PLAY } from "../session/playContent.ts";
 import {
   captureEventState,
@@ -68,10 +68,14 @@ describe("EV-01 only the wild or a skulled building draws", () => {
     expect(eventEligible(play, group.id)).toBe(true);
     group.spaceId = skulled.id;
     expect(eventEligible(play, group.id)).toBe(false);
+    // Skulled, but this group did not enter it today (DEC-1012).
     setBuildingSkulls(play, skulled.id, 1);
+    expect(eventEligible(play, group.id)).toBe(false);
+    recordVisit(play, group.id, skulled.id, 1);
     expect(eventEligible(play, group.id)).toBe(true);
     const fired = Array.from({ length: 200 }, (_, i) => {
       play.dayNumber = i + 1;
+      recordVisit(play, group.id, skulled.id, 1);
       return eventForGroup(play, "seed", group.id, tuning);
     }).filter(Boolean);
     expect(fired.length).toBeGreaterThan(0);

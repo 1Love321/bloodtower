@@ -444,7 +444,7 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
     });
     try {
       const { pad, board } = table;
-      await act(pad, "enter--hero-a--N-dayside", "enter");
+      await act(pad, "enter--hero-a--N-dayside--0", "enter");
       await pad.locator('button[data-prompt-id$="--pick--quest"]').click();
       await pad.locator('button[data-prompt-id$="--qopt--take-the-curse"]').click();
       await pad.locator('button[data-prompt-id$="--qhero--hero-a"]').click();
@@ -921,7 +921,7 @@ test.describe("C3/16 outcome scene: win or loss (SCR-018, UI-046)", { tag: "@ipa
     });
     try {
       const { pad, board, clock } = corruptionTable;
-      await act(pad, "enter--hero-a--N-dayside", "enter");
+      await act(pad, "enter--hero-a--N-dayside--0", "enter");
       // First building hint runs on the 4 s real timer; wait until the quest option is enabled.
       const questBtn = pad.locator('button[data-prompt-id$="--pick--quest"]');
       await expect(questBtn).toBeEnabled({ timeout: 20_000 });

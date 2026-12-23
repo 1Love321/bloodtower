@@ -151,6 +151,8 @@ describe("D6 01 Fortunate's free pick", () => {
     let state = inside("citadel", `${FORT}~test-hp:hero-a=4/12~test-gold:hero-a=15`, 1, {
       skulls: 1,
     });
+    // The building's skull came out of the reserve.
+    ensureClock(playOf(state)).supply -= 1;
     const supply = ensureClock(playOf(state)).supply;
     expect(labels(state)).toEqual(["Rally", "Cleanse", "Leave"]);
     state = finish(press(state, "Rally"));

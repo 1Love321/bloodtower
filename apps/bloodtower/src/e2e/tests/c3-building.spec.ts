@@ -17,7 +17,7 @@ import {
   startAcceptanceHost,
 } from "./support/acceptance.ts";
 import { capturePair } from "./support/capturePair.ts";
-import { act, actByAction, deviceMain, holdsFor } from "./support/device.ts";
+import { act, actByAction, deviceMain, enterBuildingWith, holdsFor } from "./support/device.ts";
 
 /**
  * C3/13 PR A (UI-043): the building menu through the real host, on the iPad's fallback render.
@@ -169,9 +169,9 @@ const labelsOf = async (pad: Page) => {
 const optionByLabel = (pad: Page, label: string) =>
   options(pad).filter({ hasText: new RegExp(`^${label}`) });
 
-/** Press Enter on the move map and wait for the building's menu. */
-const enterBuilding = async (pad: Page) => {
-  await actByAction(pad, "enter");
+/** Say how many skulls are here, which enters, and wait for the building's menu. */
+const enterBuilding = async (pad: Page, skulls: 0 | 1 | 2 | 3 = 0) => {
+  await enterBuildingWith(pad, skulls);
   await expect(deviceMain(pad).locator("section[data-building]")).toBeVisible({ timeout: 20_000 });
 };
 
@@ -257,7 +257,7 @@ test.describe("C3/13 the building menu: engine and wire", { tag: "@ipad-only" },
       ),
     });
     try {
-      await enterBuilding(pad);
+      await enterBuilding(pad, 2);
       expect(await labelsOf(pad)).toEqual(["Cleanse"]);
       await expect(pad.locator('button[data-action-id="leave"]')).toHaveCount(1);
       // "2 skulls shown on the board" (EV-04).
@@ -657,11 +657,11 @@ test.describe("C3/13 the building menu: the iPad and the board render", {
   }, testInfo) => {
     test.setTimeout(300_000);
     const { session, context, pad, board } = await startGame(browser, testInfo, {
-      seed: seedAt(CITADEL, `~test-skulls:${CITADEL}=1`),
+      seed: seedAt(CITADEL, `~test-skulls:${CITADEL}=1~test-supply:21`),
       fakeWait: true,
     });
     try {
-      await enterBuilding(pad);
+      await enterBuilding(pad, 1);
       await optionByLabel(pad, "Cleanse").click();
       await expect(stepIs(pad, "result")).toBeVisible();
       await expect(pad.locator('button[data-action-id="build"]')).toHaveCount(0);
@@ -786,12 +786,12 @@ test.describe("C3/13 the building menu: the iPad and the board render", {
       browser,
     }, testInfo) => {
       test.setTimeout(420_000);
-      const seed = `c3-bld-m1~test-event:none~test-at:${CITADEL}~test-gold:hero-a=10,hero-b=0,hero-c=0,hero-d=0~test-hp:hero-a=4/12,hero-b=4/12~test-skulls:${CITADEL}=1`;
+      const seed = `c3-bld-m1~test-event:none~test-at:${CITADEL}~test-gold:hero-a=10,hero-b=0,hero-c=0,hero-d=0~test-hp:hero-a=4/12,hero-b=4/12~test-skulls:${CITADEL}=1~test-supply:21`;
       const first = await startGame(browser, testInfo, { seed, fakeWait: true });
       const { databasePath } = first.session;
       let movesBefore = "";
       try {
-        await enterBuilding(first.pad);
+        await enterBuilding(first.pad, pick === "Cleanse" ? 1 : 0);
         movesBefore = (await boardMoves(first.board).getAttribute("data-moves")) ?? "";
         if (pick === "Rally") await pickOffer(first.pad, pick);
         else await optionByLabel(first.pad, pick).click();
@@ -884,7 +884,7 @@ test.describe("C3/13 the building menu: the iPad and the board render", {
 
   for (const [pick, extra] of [
     ["Rally", "~test-hp:hero-a=4/12"],
-    ["Cleanse", `~test-skulls:${CITADEL}=1`],
+    ["Cleanse", `~test-skulls:${CITADEL}=1~test-supply:21`],
     ["Virtue", TILES.slice(0, TILES.lastIndexOf("+"))],
   ] as const) {
     test(`EV-15, EV-16: a narrated ${pick} result waits for its audio end, never a timer`, async ({
@@ -900,7 +900,7 @@ test.describe("C3/13 the building menu: the iPad and the board render", {
         fakeWait: true,
       });
       try {
-        await enterBuilding(pad);
+        await enterBuilding(pad, pick === "Cleanse" ? 1 : 0);
         if (pick === "Rally") await pickOffer(pad, pick);
         else await optionByLabel(pad, pick).click();
         await expect(stepIs(pad, "result")).toBeVisible();
