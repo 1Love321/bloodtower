@@ -47,6 +47,12 @@ it("gives an opinion only when a model reads, and records what it read", async (
     source,
   );
   sim.model = true;
+  sim.fails = "slow";
+  await expect(question()).rejects.toThrow(/took too long.*Nothing changed.*less to read/);
+  sim.fails = "unreachable";
+  await expect(question()).rejects.toThrow(/did not answer in a form that can be used/);
+  expect(await opinion(root(), piece)).toBeNull();
+  sim.fails = null;
   const note = await question();
   expect(note.read).toMatchObject({ take: about.take, brief: "A keep.", board: [pinned?.id] });
   expect(await opinion(root(), piece)).toEqual(note);

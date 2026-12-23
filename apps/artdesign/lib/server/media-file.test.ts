@@ -40,13 +40,13 @@ it("tells a missing file, one never downloaded and one it cannot read apart", as
   expect(await code("../secret.m4a")).toBe("GF_MEDIA_PATH");
 });
 
-it("finds a picture that is empty or cut short, and passes a whole one", async () => {
+it("finds a picture or a recording that is empty or cut short, and passes a whole one", async () => {
   const fixture = join(import.meta.dirname, "../../../../packs/fixture/base/assets");
-  for (const name of ["por.narrator.png", "bd.village.webp"]) {
+  for (const name of ["por.narrator.png", "bd.village.webp", "vo.narrator.battle-round-won.m4a"]) {
     const whole = readFileSync(join(fixture, name));
     packs.write(`${dir}/assets/${name}`, whole);
     expect(await readMedia(packs.config, "base", `assets/${name}`)).toEqual(whole);
-    for (const cut of [whole.subarray(0, -12), whole.subarray(0, 0)]) {
+    for (const cut of [whole.subarray(0, -12), whole.subarray(0, 20), whole.subarray(0, 0)]) {
       packs.write(`${dir}/assets/${name}`, cut);
       await expect(readMedia(packs.config, "base", `assets/${name}`)).rejects.toMatchObject({
         code: "GF_MEDIA_DAMAGED",

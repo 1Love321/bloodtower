@@ -45,6 +45,6 @@ Searches and reads were checked against the running service. Pinning, conversati
 ## Design for this
 
 - Only `/health` tells whether writing works. `/v1/models` lists the art presets even with no model installed.
-- A listed model can still be too slow. One concept export waited 30 seconds, then fell back to rules.
+- A listed model can still be too slow. GameFoundry gives it 30 seconds, then falls back to rules with a `fallbackReason` that starts "Timed out". ArtDesign reads that to say the model was too slow. On 2026-12-23, with `llama3.2` in Docker, a first turn timed out, a second took 20 seconds, and a critique timed out in 3 of 3 tries.
 - Exporting or pinning makes GameFoundry download those pieces' files, so both belong to a click and never to a page load.
 - The reference library is for looking only (Bob, #1237). Nothing from it goes into a pack or to a paid provider.

@@ -12,13 +12,30 @@ import { resolveMediaFile } from "./packs.ts";
 export const isPointer = (data: Buffer): boolean =>
   data.subarray(0, 42).toString("latin1").startsWith("version https://git-lfs.github.com/spec/");
 
+/** An M4A is a row of boxes that state their lengths. It needs its index and its sound, both whole. */
+function lacksSound(data: Buffer): boolean {
+  const whole = new Set<string>();
+  for (let at = 0; at + 8 <= data.length; ) {
+    let size = data.readUInt32BE(at);
+    if (size === 1 && at + 16 <= data.length) size = Number(data.readBigUInt64BE(at + 8));
+    // Nought means "to the end of the file".
+    if (size === 0) size = data.length - at;
+    if (size < 8 || at + size > data.length) break;
+    whole.add(data.toString("latin1", at + 4, at + 8));
+    at += size;
+  }
+  return !whole.has("moov") || !whole.has("mdat");
+}
+
 /**
- * A picture cut short, as by a copy that stopped. Browsers draw what is there and report nothing, so
- * the file's own end is checked: a PNG closes with IEND and a WebP states its length.
+ * A file cut short, as by a copy that stopped. Browsers draw what there is of a picture and report
+ * nothing, and WebKit may never answer for a recording, so the file's own end is checked: a PNG
+ * closes with IEND, a WebP states its length and an M4A the length of each part.
  */
 export const isCutShort = (data: Buffer): boolean => {
   if (data.length === 0) return true;
   if (data.toString("latin1", 1, 4) === "PNG") return !data.includes("IEND");
+  if (data.toString("latin1", 4, 8) === "ftyp") return lacksSound(data);
   const webp =
     data.toString("latin1", 0, 4) === "RIFF" && data.toString("latin1", 8, 12) === "WEBP";
   return webp && data.readUInt32LE(4) + 8 > data.length;

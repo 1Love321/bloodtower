@@ -45,6 +45,8 @@ export type Simulated = {
   asked: string[];
   /** Whether a language model is installed. */
   model: boolean;
+  /** Why the installed model gives no answer: too slow for GameFoundry, or not to be reached. */
+  fails: "slow" | "unreachable" | null;
   /** Lose the answer to the next request that changes something, after it was carried out. */
   dropNext: boolean;
   sessions: Map<string, Json>;
@@ -56,6 +58,7 @@ export function simulated(): Simulated {
     handle,
     asked: [],
     model: false,
+    fails: null,
     dropNext: false,
     sessions: new Map(),
   };
@@ -87,17 +90,26 @@ export function simulated(): Simulated {
       content: `The opening of library page ${id}.`,
     };
   };
+  const thinks = () => sim.model && sim.fails === null;
+  // Both reasons as the real 0.2.0 words them.
+  const why = (none: string) =>
+    thinks()
+      ? null
+      : sim.model && sim.fails === "slow"
+        ? "Timed out waiting for model host at http://models.example/v1"
+        : none;
   const page = (items: Json[]) => ({ total: items.length, hasMore: false, items });
   const turn = (session: Json, input: string) => {
     session.turns.push({
       turn: session.turns.length + 1,
       kind: session.turns.length === 0 ? "initial" : "refinement",
       input,
-      modelUsed: sim.model,
-      fallbackReason: sim.model ? null : "Unable to reach model host",
+      modelUsed: thinks(),
+      fallbackReason: why("Unable to reach model host"),
       timestamp: new Date(0).toISOString(),
     });
-    session.modelUsed = sim.model;
+    session.modelUsed = thinks();
+    session.fallbackReason = why("Unable to reach model host");
     session.brief.traits.push(input);
     session.brief.mood = ["quiet dread"];
     session.brief.negativeNotes = ["lettering"];
@@ -212,15 +224,15 @@ export function simulated(): Simulated {
       notes: body.notes,
       citations: [],
       critique: {
-        summary: sim.model
+        summary: thinks()
           ? "The well and the sack compete."
           : `Heuristic critique for '${body.subject}'.`,
         findings: ["Two things ask to be seen first."],
         recommendations: ["Let the sack fall into shadow."],
         consistency: {},
       },
-      modelUsed: sim.model,
-      fallbackReason: sim.model ? null : "Model host unavailable; used deterministic critique",
+      modelUsed: thinks(),
+      fallbackReason: why("Model host unavailable; used deterministic critique"),
     });
   }
   return sim;

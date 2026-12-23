@@ -201,6 +201,7 @@ exports[`the contract > reads concept as recorded 1`] = `
   "pinned": [],
   "rejected": [],
   "subject": "a tower on a hill",
+  "tooSlow": false,
   "turns": [
     {
       "at": "2026-12-23T11:47:31.120888Z",

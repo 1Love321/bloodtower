@@ -122,7 +122,7 @@ export const Develop: EaselPart = (view) => {
             note={
               idea.byModel
                 ? undefined
-                : "Sorted by keyword from what you said. No language model was running."
+                : `Sorted by keyword from what you said. ${idea.tooSlow ? "The language model took too long." : "No language model was running."}`
             }
             takeLabel="Put this in the brief"
             onTake={(text) => {

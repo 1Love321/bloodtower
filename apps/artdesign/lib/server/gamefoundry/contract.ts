@@ -73,6 +73,8 @@ export type Concept = {
   rejected: number[];
   /** False: no language model took part, and GameFoundry split the words up by rule. */
   byModel: boolean;
+  /** There is a language model, but it did not answer in the time GameFoundry gives it. */
+  tooSlow?: boolean | undefined;
   candidates: Art[];
 };
 export type ConceptHandoff = {
@@ -290,6 +292,10 @@ export const refineConcept = async (
     await postJson(source, ["api", "concepts", id, "refine"], { feedback, type: kind }, THINK_MS),
   );
 
+/** GameFoundry gives its model 30 seconds. The reason holds an address, so it is never shown. */
+const tooSlow = (item: Fields | undefined): boolean =>
+  /timed out/i.test(item?.maybeText("fallbackReason") ?? "");
+
 function conceptOf(body: unknown): Concept {
   const item = new Fields(body, "concept");
   return {
@@ -303,6 +309,7 @@ function conceptOf(body: unknown): Concept {
     pinned: item.ids("pinnedIds"),
     rejected: item.ids("rejectedIds"),
     byModel: item.flag("modelUsed"),
+    tooSlow: tooSlow(item.each("turns", (turn) => turn).at(-1)),
     candidates: item.each("candidates", art),
   };
 }
@@ -370,6 +377,7 @@ export async function setDirection(
 export type Critique = {
   /** False: rules put it together, and no language model read anything. */
   byModel: boolean;
+  tooSlow: boolean;
   summary: string;
   findings: string[];
   recommendations: string[];
@@ -392,6 +400,7 @@ export async function critique(
   const said = item.in("critique");
   return {
     byModel: item.flag("modelUsed"),
+    tooSlow: tooSlow(item),
     summary: said.text("summary"),
     findings: said.texts("findings"),
     recommendations: said.texts("recommendations"),
