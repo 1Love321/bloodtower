@@ -631,6 +631,18 @@ describe("#827 decision 0003: failed board images log an error and toast with th
     expect(toastHtml).toContain("foe-painting");
   });
 
+  it("says so when the place's own picture replaces a lost one (#1260)", () => {
+    const logged: LogPayload[] = [];
+    clearSocket = setPageLogSocket((entry) => {
+      logged.push(entry);
+      return true;
+    });
+    failPainting("travel-painting", [], "story.lost.webp", "The place's own picture shows.");
+    expect(logged.map((entry) => entry.message)).toEqual([
+      expect.stringMatching(/story\.lost\.webp.*The place's own picture shows/),
+    ]);
+  });
+
   it("logs a stand-in that fails too, shows nothing then, and says each only once", () => {
     const logged: LogPayload[] = [];
     clearSocket = setPageLogSocket((entry) => {

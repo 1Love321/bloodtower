@@ -133,9 +133,6 @@
 .gallery-tv-bar p {
   margin: 0;
 }
-.gallery-tv-bar [data-warning] {
-  color: #ffd58a;
-}
 .gallery-tv-frame {
   position: relative;
   overflow: hidden;
