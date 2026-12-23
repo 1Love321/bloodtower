@@ -1103,6 +1103,8 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
           // A Menu panel another iPad left open goes with the game it was about.
           clearPanel(next);
           next.skullCount = null;
+          next.hint = null;
+          next.hintQueue = [];
           collapsePlayLoopsOnQuit(next);
           pushQuitRecord(next, effects, true);
         }

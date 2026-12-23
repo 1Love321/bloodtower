@@ -264,7 +264,8 @@ export const startSessionHost = async (options: SessionHostOptions): Promise<Ses
 
   /**
    * Starts a night: a fresh session at the join, with the saved game to continue. After a crash it
-   * goes back to where the table was; after a night that was ended nothing of it is kept.
+   * keeps tonight's games and the unfinished game under Continue; after a night that was ended
+   * nothing of it is kept.
    */
   const startNight = async () => {
     sessionId = `session-${randomBytes(8).toString("hex")}`;

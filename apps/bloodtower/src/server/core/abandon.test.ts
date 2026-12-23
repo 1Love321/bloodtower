@@ -124,6 +124,15 @@ describe("Abandon game (#1255)", () => {
     expect(records(t, session)).toHaveLength(1);
     expect(t.store.getAutosave()).toBeNull();
     expect(session.state().screen).toBe("session");
+    // The press that lost the race is in neither log: a replay sees one Abandon.
+    const presses = t.store
+      .listEvents(gameId, 0)
+      .filter((row) => row.kind === "control-press" && row.payload.includes("abandon-game"));
+    expect(presses).toHaveLength(1);
+    const abandons = t.store
+      .listEvents(gameId, 0)
+      .filter((row) => row.kind === "shell" && row.payload.includes("abandon-game"));
+    expect(abandons).toHaveLength(1);
     // A press after it is not offered, and is not logged.
     const after = t.store.listEvents(gameId, 0).length;
     await other.act(...ABANDON);
@@ -151,16 +160,10 @@ describe("Abandon game (#1255)", () => {
     await other.act("gear", "open", { item: "check-the-board" });
     expect(session.state().gearPanel).toBe("check-the-board");
 
-    // The open panel holds the game still for everyone (#1223 pause); Abandon is not one of its presses.
     await seat.act(...ABANDON);
-    const state = session.state();
-    expect(state.screen === "session" || state.gearPanel !== null).toBe(true);
-    if (state.screen !== "session") {
-      await other.act("gear", "done", { item: "check-the-board" });
-      await seat.act(...ABANDON);
-    }
     expect(session.state().screen).toBe("session");
     expect(session.state().gearPanel).toBeNull();
+    expect(session.projectDevice(other.pad).screen).toBe("session");
     expect(t.store.getAutosave()).toBeNull();
   });
 

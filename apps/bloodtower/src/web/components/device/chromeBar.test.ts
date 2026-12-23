@@ -123,7 +123,7 @@ describe("Abandon game (#1255)", () => {
     // The game is on but not ended-for-good-able (won or lost): greyed, with the reason shown.
     const over = rows(inGame).find((item) => item.id === "abandon-game");
     expect(over?.enabled).toBe(false);
-    expect(over?.reason).toBe("The game is over.");
+    expect(over?.reason).toBe("Not available right now.");
     const before = rows(menuContextFromOffers(false)).find((item) => item.id === "abandon-game");
     expect(before?.enabled).toBe(false);
     expect(before?.reason).toBe("Only in a game.");

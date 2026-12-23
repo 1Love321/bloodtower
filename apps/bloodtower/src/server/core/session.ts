@@ -171,9 +171,8 @@ export type CoreSession = {
   ) => void;
   resumeAutosave: () => boolean;
   /**
-   * Call once the host is built. After a restart that came after the Enter, the session resumes
-   * with tonight's tower choice and no Enter (Bob 2026-10-31); otherwise the Enter starts at the join.
-   * It sends no tower command.
+   * Call once the host is built. A restart always starts the Enter again at the join (#1255); only
+   * tonight's games and the last story are kept. It sends no tower command.
    */
   resumeSession: () => Promise<boolean>;
   /** DEC-208: keep the autosave row visible for Continue without resuming play yet. */
@@ -596,6 +595,21 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     if (nightOver) return;
     if (heldForCount(queued, deviceId)) {
       options.log.debug("skull-count-holds", `Held a ${queued.kind} while the skulls are counted.`);
+      ack?.bump();
+      if (deviceId) options.onDeviceAck?.(deviceId);
+      return;
+    }
+    // Abandon game (#1255): two iPads can both pass the guard in act() before either is applied, so it
+    // is asked again here against the state now, before anything is logged.
+    if (
+      queued.kind === "press" &&
+      queued.actionId === "abandon-game" &&
+      !state.offered.some(
+        (offer) =>
+          offer.promptId === queued.promptId && offer.actionId === queued.actionId && offer.open,
+      )
+    ) {
+      options.log.debug("abandon-not-offered", "Ignored an Abandon game that is not on offer.");
       ack?.bump();
       if (deviceId) options.onDeviceAck?.(deviceId);
       return;

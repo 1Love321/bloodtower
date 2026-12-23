@@ -132,7 +132,7 @@ export const VOLUME_NO_TOWER = "Only with the tower.";
 export const NO_ITEMS = "No potions or items to use.";
 const OPEN_ELSEWHERE = "Open on another iPad.";
 const SESSION_OVER = "The session is over.";
-const GAME_ENDED = "The game is over.";
+const GAME_ENDED = "Not available right now.";
 const COUNTING = "Finish the skull count first.";
 /** [COPY: split-party-none] Loremaster slot (step 45): nobody can split off or rejoin now. */
 export const SPLIT_NONE = "[COPY: split-party-none]";
