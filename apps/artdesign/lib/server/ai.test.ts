@@ -304,3 +304,35 @@ describe("Gamefoundry game-art presets", () => {
     expect(plain.calls[0]?.body.model).toBe("llama3");
   });
 });
+
+describe("AI route with no local server", () => {
+  it("stays silent with Gamefoundry stopped: off, a /v1 URL from GAMEFOUNDRY_URL, no error", async () => {
+    vi.stubEnv("ARTDESIGN_AI_URL", "");
+    vi.stubEnv("GAMEFOUNDRY_URL", "http://127.0.0.1:9");
+    const response = await aiGet(new Request("http://artdesign.test/api/ai"));
+    expect(await response.json()).toMatchObject({ available: false, url: "http://127.0.0.1:9/v1" });
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it("GET reports available: false with zero errors", async () => {
+    vi.stubEnv("ARTDESIGN_AI_URL", "http://127.0.0.1:9/v1");
+    const response = await aiGet(new Request("http://artdesign.test/api/ai"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ available: false, url: "http://127.0.0.1:9/v1" });
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it("POST answers GF_AI_OFFLINE with its code", async () => {
+    vi.stubEnv("ARTDESIGN_PACKS_ROOT", packs.config.packsRoot);
+    vi.stubEnv("ARTDESIGN_AI_URL", "http://127.0.0.1:9/v1");
+    errors.mockImplementation(() => {});
+    const response = await aiPost(
+      new Request("http://artdesign.test/api/ai", {
+        method: "POST",
+        body: JSON.stringify({ pack: "base", task: "prompt", row: "assets:sage-portrait" }),
+      }),
+    );
+    expect(response.status).toBe(503);
+    expect((await response.json()).error.code).toBe("GF_AI_OFFLINE");
+  });
+});
