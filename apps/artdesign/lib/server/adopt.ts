@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 import { storedValueFor } from "../edit-target.ts";
 import { errorText, GfError } from "../errors.ts";
 import { assetOf, editableRow } from "./authoring.ts";
-import { readCandidate } from "./candidates.ts";
+import { invalidCandidate, readCandidate } from "./candidates.ts";
 import type { Config } from "./config.ts";
 import { rawOf, setIn, writePack } from "./edit.ts";
 import { openWorkspace, resolveInside } from "./packs.ts";
@@ -37,7 +37,12 @@ export async function adopt(
   const name = `${id}.${format}`;
   if (typeof asset.file === "string" && basename(asset.file) === name)
     throw new GfError("GF_NOT_EDITABLE", "This candidate is already the active image.");
-  await image.raw().toBuffer();
+  await image
+    .raw()
+    .toBuffer()
+    .catch(() => {
+      throw invalidCandidate();
+    });
   const raw = rawOf(ws);
   // Write a fresh take first. Only the atomic pack.json rename makes it active.
   await mkdir(join(ws.active.dir, "media"), { recursive: true });

@@ -21,7 +21,7 @@ export type Candidate = Target & {
 };
 const directory = (root: string, { pack, row }: Target) =>
   join(root, "candidates", digest(JSON.stringify([pack, row])));
-const bad = () =>
+export const invalidCandidate = () =>
   new GfError(
     "GF_DROP_INVALID",
     "Choose a valid PNG, JPEG or WebP up to 16 MiB and 32 megapixels.",
@@ -43,21 +43,22 @@ export async function addCandidate(
     source === ".." ||
     source === "."
   )
-    throw bad();
+    throw invalidCandidate();
   const image = getSharp(undefined, undefined)(bytes, {
     limitInputPixels: 32000000,
     failOn: "warning",
   });
   const info = await image.metadata().catch(() => {
-    throw bad();
+    throw invalidCandidate();
   });
-  if (!["png", "jpeg", "webp"].includes(info.format) || (info.pages ?? 1) > 1) throw bad();
+  if (!["png", "jpeg", "webp"].includes(info.format) || (info.pages ?? 1) > 1)
+    throw invalidCandidate();
   // Decode all pixels before publishing the original bytes.
   await image
     .raw()
     .toBuffer()
     .catch(() => {
-      throw bad();
+      throw invalidCandidate();
     });
   const id = randomUUID();
   const record: Candidate = {
@@ -137,21 +138,26 @@ export async function candidates(root: string, target: Target) {
 }
 
 export async function readCandidate(root: string, target: Target, id: string) {
-  if (!/^[a-f0-9-]{36}$/.test(id)) throw bad();
+  if (!/^[a-f0-9-]{36}$/.test(id)) throw invalidCandidate();
   const relative = join("candidates", digest(JSON.stringify([target.pack, target.row])), id);
   const info: Candidate = JSON.parse(
     await readFile(await resolveInside({ dir: root }, join(relative, "info.json")), "utf8"),
   );
-  if (info.id !== id || info.row !== target.row || info.pack !== target.pack) throw bad();
+  if (info.id !== id || info.row !== target.row || info.pack !== target.pack)
+    throw invalidCandidate();
   const path = await resolveInside({ dir: root }, join(relative, "image"));
-  if ((await stat(path)).size !== info.size || info.size > 16 * 1024 * 1024) throw bad();
+  if ((await stat(path)).size !== info.size || info.size > 16 * 1024 * 1024)
+    throw invalidCandidate();
   const bytes = await readFile(path);
   const image = getSharp(undefined, undefined)(bytes, {
     limitInputPixels: 32000000,
   });
-  const { format } = await image.metadata();
-  if (!["png", "jpeg", "webp"].includes(format)) throw bad();
-  if (info.sha256 && createHash("sha256").update(bytes).digest("hex") !== info.sha256) throw bad();
+  const { format } = await image.metadata().catch(() => {
+    throw invalidCandidate();
+  });
+  if (!["png", "jpeg", "webp"].includes(format)) throw invalidCandidate();
+  if (info.sha256 && createHash("sha256").update(bytes).digest("hex") !== info.sha256)
+    throw invalidCandidate();
   return { info, bytes, image, format };
 }
 export async function candidateImage(root: string, target: Target, id: string, small = false) {

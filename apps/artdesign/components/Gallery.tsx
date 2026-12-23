@@ -46,17 +46,17 @@ export function Gallery({
   close: () => void;
 }) {
   const [saving, setSaving] = useState(false);
-  const [failure, setFailure] = useState("");
+  const [failure, setFailure] = useState<{ id: string; message: string } | null>(null);
   async function save(item: Candidate) {
     if (!adopt || saving) return;
     setSaving(true);
-    setFailure("");
+    setFailure(null);
     try {
       await adopt(item);
     } catch (error) {
       const notice = asNotice(error);
       console.error(notice.code, notice.message);
-      setFailure(`${notice.code} · ${notice.message}`);
+      setFailure({ id: item.id, message: `${notice.code} · ${notice.message}` });
     } finally {
       setSaving(false);
     }
@@ -187,9 +187,9 @@ export function Gallery({
           ))}
         </div>
       )}
-      {failure && (
+      {failure && failure.id === current && (
         <div className="gallery-error" role="alert">
-          {failure}
+          {failure.message}
         </div>
       )}
       <section inert={saving} className="gallery-strip" aria-label="Candidate thumbnails">

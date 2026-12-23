@@ -293,7 +293,8 @@ versions appear. Older records without a snapshot say so.
 
 In an editable story image or portrait, select a thumbnail or the active side
 of **Compare**. Choose **Use as draft** and check the image name and destination
-before confirming. Replacing a final image requires explicit confirmation.
+before confirming. Replacing a final image requires explicit confirmation. An existing file
+without a status gets the same protection as a final image.
 Save or discard unsaved edits first. If the row changed elsewhere, reload it
 before trying again.
 

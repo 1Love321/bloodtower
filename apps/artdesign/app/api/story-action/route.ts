@@ -2,6 +2,7 @@ import { GfError } from "../../../lib/errors.ts";
 import { loadConfig } from "../../../lib/server/config.ts";
 import { applyStoryAction } from "../../../lib/server/edit.ts";
 import { errorResponse, jsonBody, saved, stringField } from "../../../lib/server/http.ts";
+import { serialize } from "../../../lib/server/serialize.ts";
 
 /** POST { pack, row, action: "extend" | "override" }: start a story-side change of a base row. */
 export async function POST(request: Request): Promise<Response> {
@@ -13,7 +14,7 @@ export async function POST(request: Request): Promise<Response> {
     }
     const config = loadConfig();
     const pack = stringField(body, "pack");
-    await applyStoryAction(config, pack, stringField(body, "row"), action);
+    await serialize(() => applyStoryAction(config, pack, stringField(body, "row"), action));
     return Response.json(await saved(config, pack));
   } catch (error) {
     return errorResponse(error, "story action");

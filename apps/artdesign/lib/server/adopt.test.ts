@@ -92,3 +92,17 @@ it("removes the uncommitted take if pack publication fails", async () => {
   expect(readdirSync(join(packs.storyDir, "media"))).toEqual([]);
   expect(readFileSync(join(packs.storyDir, "img/keep.png"))).toEqual(png);
 });
+it("updates a story replacement without touching the base portrait", async () => {
+  const portrait = { ...target, row: "assets:sage-portrait" };
+  const base = join(packs.baseDir, "pack.json");
+  const before = readFileSync(base);
+  await edit.applyStoryAction(packs.config, target.pack, portrait.row, "override");
+  const entry = read().overrides.assets["sage-portrait"].value;
+  const item = await addCandidate(packs.root, portrait, "portrait.png", null, png);
+  await adopt(packs.root, packs.config, portrait, item.id, entry, true);
+  expect(read().overrides.assets["sage-portrait"]).toMatchObject({
+    op: "replace",
+    value: { status: "draft", file: expect.stringContaining(item.id) },
+  });
+  expect(readFileSync(base)).toEqual(before);
+});
