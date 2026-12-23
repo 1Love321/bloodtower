@@ -6,6 +6,7 @@ import type {
   LastChoiceScene,
   PieceCheckView,
   SharedHelp,
+  SkullCountView,
   TombScene,
   TowerScene,
 } from "../../protocols/v2/views.ts";
@@ -388,6 +389,10 @@ export type ViewState = {
   chance?: ChanceView | null;
   /** Continue's piece check step (C2-11). Present on board and devices only during piece-check. */
   pieceCheck?: PieceCheckView | null;
+  /** Stop for tonight's skull count (#1223), while it is open. */
+  skullCount?: SkullCountView | null;
+  /** Stopping now would lose where the skulls are, so the iPad counts first. */
+  countToStop?: boolean;
 };
 
 export type Audience = { kind: "board" } | { kind: "device"; deviceId: string };

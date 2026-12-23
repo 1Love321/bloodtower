@@ -273,7 +273,7 @@ const closeAll = async (game: Game) => {
 const quit = async (game: Game) => {
   await game.pad.locator('[data-action="menu"]').click();
   await game.pad.locator('button[data-gear-item="save-and-quit"]').click();
-  await game.pad.locator("[data-menu]").getByRole("button", { name: "Save and quit" }).click();
+  await game.pad.locator("[data-menu]").getByRole("button", { name: "Stop for tonight" }).click();
   await expect(deviceMain(game.pad)).toHaveAttribute("data-screen", "session", { timeout: 30_000 });
 };
 

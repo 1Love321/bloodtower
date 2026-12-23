@@ -36,7 +36,7 @@ const STORY_ID = "test";
 const HERO_IDS = ["hero-a", "hero-b", "hero-c", "hero-d"] as const;
 const SETUP_IDS = ["seals-and-skulls", "place-heroes", "starting-purse"] as const;
 const QUIET_LINE = "The tower has gone quiet. The game waits.";
-const QUIT_LINE = "Leave the game? It will be saved.";
+const QUIT_LINE = "Stop for tonight? The game will be saved.";
 
 // The board and the iPads do not depend on the project's viewport, so one project runs this.
 const boardMain = (page: Page) => page.locator("main.bt-board");
@@ -582,7 +582,7 @@ test("Continue keeps without the tower after a host restart (EV-11)", async ({
   }
 });
 
-/** Save and quit from the Menu. The wake-lock notice, when it shows, is dismissed first. */
+/** Stop for tonight from the Menu. The wake-lock notice, when it shows, is dismissed first. */
 const quitFromMenu = async (pad: Page) => {
   const dismissWake = pad.locator('[data-action="dismiss-wake-notice"]');
   if ((await dismissWake.count()) > 0) await dismissWake.click();

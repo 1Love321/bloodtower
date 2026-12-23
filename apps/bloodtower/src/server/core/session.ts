@@ -19,7 +19,11 @@ import {
 import { seatOnContinue } from "../../engine/loops/session/continueSeats.ts";
 import { type ShellEffect, shellEffectSchema } from "../../engine/loops/session/effects.ts";
 import { waitingForTv } from "../../engine/loops/session/enter.ts";
-import { type ShellEvent, sharedHelpEventV1 } from "../../engine/loops/session/events.ts";
+import {
+  type ShellEvent,
+  sharedHelpEventV1,
+  skullCountEventV1,
+} from "../../engine/loops/session/events.ts";
 import { facingAt, lightsASide } from "../../engine/loops/session/facing.ts";
 import type { ShellStory } from "../../engine/loops/session/pack.ts";
 import {
@@ -27,7 +31,9 @@ import {
   type DrumSideIndex,
   dropTowerStepsFromPieceCheck,
   ensurePieceCheckOffers,
+  trappedAtContinue,
 } from "../../engine/loops/session/pieceCheck.ts";
+import { pauseQuitPrompt } from "../../engine/loops/session/reconnect.ts";
 import { isChoosing } from "../../engine/loops/session/screens.ts";
 import {
   initialShellState,
@@ -87,6 +93,9 @@ export const GRACE_MS = 60_000;
 
 /** An iPad that joined before the TV opened (#1195). */
 export const TV_WAIT_LINE = "Waiting for the TV";
+/** What an iPad hears when it presses something else while the table counts the skulls (#1223). */
+export const COUNT_HOLDS_LINE =
+  "The table is counting the skulls. Finish the count, or go back to the game.";
 
 type DeviceRecord = {
   id: string;
@@ -607,8 +616,45 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
   /** Set once the night's last record is written: nothing after it may write a newer one. */
   let nightOver = false;
 
-  const apply = async (raw: ShellEvent, deviceId: string | null, ack?: PressAck) => {
+  // Stop for tonight (#1223): while the table counts, and until the game has stopped after it, the
+  // game holds still. What an iPad sends is refused before it is logged, so a replay sees the same
+  // game. A timed step that ended meanwhile ends when the table goes back to the game.
+  const stops = new WeakSet<ShellEvent>();
+  const skips = new WeakSet<ShellEvent>();
+  let stopping = false;
+  let endedInCount: ShellEvent[] = [];
+  const heldForCount = (event: ShellEvent, deviceId: string | null): boolean => {
+    // A late "Stop without counts" after the table went back to the game stops nothing.
+    if (skips.has(event)) return stopping || state.skullCount === null;
+    if (stops.has(event) || (state.skullCount === null && !stopping)) return false;
+    if (event.kind === "wait-end" || event.kind === "hint-end") {
+      endedInCount.push(event);
+      return true;
+    }
+    if (event.kind === "battle-silent") return true;
+    if (
+      event.kind !== "press" &&
+      event.kind !== "gear" &&
+      event.kind !== "hero-hold" &&
+      event.kind !== "set-setting"
+    )
+      return false;
+    if (deviceId) options.onDeviceError?.(deviceId, "invalid-state", COUNT_HOLDS_LINE);
+    return true;
+  };
+
+  const apply = async (queued: ShellEvent, deviceId: string | null, ack?: PressAck) => {
     if (nightOver) return;
+    if (heldForCount(queued, deviceId)) {
+      options.log.debug("skull-count-holds", `Held a ${queued.kind} while the skulls are counted.`);
+      ack?.bump();
+      if (deviceId) options.onDeviceAck?.(deviceId);
+      return;
+    }
+    // The stop is for where the game stands now: the Tower can be lost while it waits its turn.
+    const stopsNow = deviceId !== null && (stops.has(queued) || skips.has(queued));
+    const raw = stopsNow ? stopPress(deviceId) : queued;
+    if (stopsNow) stopping = false;
     // A tap that got in while the die is on the TV, and a setting changed after its screen closed (two
     // iPads at once), change nothing. Both are expected, so neither is an error.
     const late =
@@ -649,6 +695,29 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     if (event.kind === "gear" && event.action === "keep-volume") {
       const volume = event.volume ?? before.gearPreviewVolume ?? before.towerVolume;
       logged = { ...event, volume };
+    }
+    const countsSaved =
+      event.kind === "skull-count" &&
+      event.action === "done" &&
+      before.skullCount !== null &&
+      state.skullCount === null;
+    if (event.kind === "skull-count" && countsSaved && before.skullCount) {
+      logged = { ...event, counts: { ...before.skullCount.counts } };
+    }
+    // The counts go in the log with this event; the next one stops the game, as when no count was needed.
+    if (countsSaved && deviceId) {
+      stopping = true;
+      const stop = stopPress(deviceId);
+      stops.add(stop);
+      enqueue(stop, deviceId);
+    }
+    if (stopsNow && state.screen !== "session") {
+      options.log.error("skull-count-stop", "The game did not stop after the skull count.");
+    }
+    if (stopsNow || (before.skullCount !== null && state.skullCount === null)) {
+      const ended = endedInCount;
+      endedInCount = [];
+      if (!countsSaved && !stopsNow) for (const late of ended) enqueue(late, null);
     }
     const continued = state.continueRequested && state.autosave !== null;
     let pieceCheckStartEvent: ShellEvent | null = null;
@@ -725,7 +794,12 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
           // keeps towerWithout/towerLinked, clears tower-lost, and drops tower steps across
           // subsequent tower snapshots, quits, and host restarts.
           if (hadTowerPieceCheck || hadTowerPause || !resumed.state.towerWithout) {
-            pieceCheckStartEvent = { kind: "piece-check-start", v: 1, towerInPlay: false };
+            pieceCheckStartEvent = {
+              kind: "piece-check-start",
+              v: 1,
+              towerInPlay: false,
+              trapped: trappedAtContinue(state),
+            };
           }
         }
         // The saved party sits on the iPads joined now: a hold stays only for one of them (DEC-952).
@@ -735,7 +809,12 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
         if (state.play !== null && !hadPieceCheck && !state.pieceCheck) {
           const towerInPlay =
             state.towerLinked && !state.towerWithout && state.towerChoice !== "without";
-          const startEvent: ShellEvent = { kind: "piece-check-start", v: 1, towerInPlay };
+          const startEvent: ShellEvent = {
+            kind: "piece-check-start",
+            v: 1,
+            towerInPlay,
+            trapped: trappedAtContinue(state),
+          };
           state = stepShell(state, startEvent).state;
           // Only persist piece-check-start once the check actually opens on screen (not while
           // Continue is still waiting in a hero re-pick or tower-lost pause, CU/16 EV-11).
@@ -757,6 +836,9 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
         kind: "piece-check-start",
         v: 1,
         towerInPlay: state.pieceCheck.towerInPlay,
+        ...(state.pieceCheck.looseSkulls
+          ? { trapped: state.pieceCheck.trappedSkulls ?? ("unknown" as const) }
+          : {}),
       };
     }
     // Finishing a piece check after a mid-check host restart seats heroes on currently joined
@@ -778,7 +860,9 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     const passing =
       event.kind === "battle-silent" ||
       event.kind === "focus-setting" ||
-      event.kind === "shared-help";
+      event.kind === "shared-help" ||
+      // The count's taps are the moment's too; only the last press, with every count, is the game's.
+      (event.kind === "skull-count" && !countsSaved);
     if (persistGear && !passing) appendShell(logged, deviceId);
     if (pieceCheckStartEvent) appendShell(pieceCheckStartEvent, null);
     if (event.kind === "press") {
@@ -1038,6 +1122,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       state.screen === "play" &&
       state.stage === "playing" &&
       state.pause === null &&
+      state.skullCount === null &&
       !state.gearPaused &&
       (outcomeWait === null || state.hint === null);
     const key = running && wait ? wait.id : null;
@@ -1073,6 +1158,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       state.screen === "play" &&
       state.stage === "playing" &&
       state.pause === null &&
+      state.skullCount === null &&
       !state.gearPaused;
     const key = running ? (openSeatSilence()?.key ?? null) : null;
     if (key === silenceFor) return;
@@ -1116,6 +1202,15 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
   };
 
   let applyQueue: Promise<void> = Promise.resolve();
+  /** The press that stops the running game, for where it stands now: in play, or in a pause. */
+  const stopPress = (deviceId: string): ShellEvent => ({
+    kind: "press",
+    v: 1,
+    deviceId,
+    promptId: state.pause ? pauseQuitPrompt(state.pauseSerial) : "menu-quit",
+    actionId: "quit-story",
+  });
+
   const enqueue = (event: ShellEvent, deviceId: string | null, ackDeviceId?: string): void => {
     let settled = false;
     const ack: PressAck | undefined = ackDeviceId
@@ -1349,6 +1444,31 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
         });
         if (!parsed.success) {
           options.log.error("shared-help", "An iPad asked for help the TV cannot show.", {
+            device: deviceId,
+          });
+          ackImmediate(deviceId);
+          return;
+        }
+        enqueue(parsed.data, deviceId, deviceId);
+        return;
+      }
+      if (promptId === "skull-count" && actionId === "skip") {
+        // Stop without counts: Continue then says that they are unavailable.
+        const skip = stopPress(deviceId);
+        skips.add(skip);
+        enqueue(skip, deviceId, deviceId);
+        return;
+      }
+      if (promptId === "skull-count") {
+        const parsed = skullCountEventV1.safeParse({
+          kind: "skull-count",
+          v: 1,
+          deviceId,
+          action: actionId,
+          ...(actionId === "set" ? { spaceId: args.spaceId, count: args.count } : {}),
+        });
+        if (!parsed.success) {
+          options.log.error("skull-count", "An iPad sent a skull count that cannot be read.", {
             device: deviceId,
           });
           ackImmediate(deviceId);

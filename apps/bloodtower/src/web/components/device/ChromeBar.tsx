@@ -2,6 +2,7 @@
 
 import type { SharedHelp } from "bloodtower-protocols";
 import { useEffect, useRef, useState } from "react";
+import { SKULL_COUNT_PROMPT } from "../../lib/skullCount.ts";
 import { WAKE_STATUS_COPY, type WakeStatus } from "../../lib/wakeLock.ts";
 import {
   gearRows,
@@ -23,6 +24,7 @@ export function ChromeBar({
   live,
   back,
   quit,
+  countToStop = false,
   onAct,
   helpScreen = "join",
   menu,
@@ -34,6 +36,8 @@ export function ChromeBar({
   live: boolean;
   back?: Offer;
   quit?: Offer;
+  /** Stopping counts the skulls first (#1223): the app does not know where they are. */
+  countToStop?: boolean;
   onAct?: (promptId: string, actionId: string, args?: Record<string, unknown>) => void;
   helpScreen?: string;
   menu?: MenuContext;
@@ -193,8 +197,12 @@ export function ChromeBar({
         <div className="bt-menu-dialog" role="dialog" aria-label="Menu" data-menu>
           {confirmQuit ? (
             <>
-              <h2>Save and quit</h2>
-              <p>Are you sure?</p>
+              <h2>Stop for tonight</h2>
+              <p>
+                {countToStop
+                  ? "First the table counts the skulls on the Board. Then the game is saved."
+                  : "The game is saved, and Continue brings it back. Are you sure?"}
+              </p>
               <button
                 type="button"
                 className="bt-primary bt-menu-close"
@@ -203,10 +211,11 @@ export function ChromeBar({
                   if (!quit) return;
                   setMenuOpen(false);
                   setConfirmQuit(false);
-                  onAct?.(quit.promptId, quit.actionId);
+                  if (countToStop) onAct?.(SKULL_COUNT_PROMPT, "open");
+                  else onAct?.(quit.promptId, quit.actionId);
                 }}
               >
-                Save and quit
+                Stop for tonight
               </button>
               <button
                 type="button"

@@ -165,10 +165,13 @@ test.describe("F1/03 a real game's Herald, from the story pack", { tag: "@ipad-o
         timeout: 20_000,
       });
 
-      // Save and quit, restart the host, Continue.
+      // Stop for tonight, restart the host, Continue.
       await one.pad.locator('[data-action="menu"]').click();
       await one.pad.locator('button[data-gear-item="save-and-quit"]').click();
-      await one.pad.locator("[data-menu]").getByRole("button", { name: "Save and quit" }).click();
+      await one.pad
+        .locator("[data-menu]")
+        .getByRole("button", { name: "Stop for tonight" })
+        .click();
       await expect(deviceMain(one.pad)).toHaveAttribute("data-screen", "session", {
         timeout: 30_000,
       });

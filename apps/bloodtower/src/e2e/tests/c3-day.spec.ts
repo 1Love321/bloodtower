@@ -75,7 +75,10 @@ type HookWindow = {
   __btSessionSocket?: WebSocket;
   /** The Story board's own socket, to report a narration line ended. */
   __btBoardSocket?: WebSocket;
-  __btLastDeviceView?: { actions: { promptId: string; actionId: string; open: boolean }[] };
+  __btLastDeviceView?: {
+    actions: { promptId: string; actionId: string; open: boolean }[];
+    gear?: { panel?: string | null };
+  };
 };
 
 const boardMain = (page: Page) => page.locator("main.bt-board");
@@ -125,7 +128,7 @@ const installBoardHook = async (page: Page) => {
 
 /**
  * A granted screen wake lock, as on a real iPad. Headless Chromium has none, so the keep-awake
- * notice would sit over the Menu's last rows (z-index 21 over 18) and hide Save and quit.
+ * notice would sit over the Menu's last rows (z-index 21 over 18) and hide Stop for tonight.
  */
 const grantWakeLock = async (page: Page) => {
   await page.addInitScript(() => {
@@ -459,7 +462,7 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
 
       await pad.locator('[data-action="menu"]').click();
       await pad.locator('button[data-gear-item="save-and-quit"]').click();
-      await pad.locator("[data-menu]").getByRole("button", { name: "Save and quit" }).click();
+      await pad.locator("[data-menu]").getByRole("button", { name: "Stop for tonight" }).click();
       await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", {
         timeout: 30_000,
       });
@@ -750,7 +753,10 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
           // Run 2: quit from the Menu on the same step, then Continue from the session screen.
           await pad.locator('[data-action="menu"]').click();
           await pad.locator('button[data-gear-item="save-and-quit"]').click();
-          await pad.locator("[data-menu]").getByRole("button", { name: "Save and quit" }).click();
+          await pad
+            .locator("[data-menu]")
+            .getByRole("button", { name: "Stop for tonight" })
+            .click();
           await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", {
             timeout: 30_000,
           });
@@ -860,6 +866,58 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
       await board.screenshot({ path: testInfo.outputPath("put-board.png") });
       await pad.screenshot({ path: testInfo.outputPath("put-ipad.png") });
       await actOn(pad, done(1));
+
+      // #1223: nobody reported that skull, so stopping for the night asks where it is.
+      await playUntil(pad, board, atPhase(board, "turn", 2), "day 2's turn");
+      // An open Menu panel gives way to the count, on the TV and the iPad.
+      await pad.locator('[data-action="menu"]').click();
+      await pad.locator('button[data-gear-item="check-the-board"]').click();
+      await expect.poll(() => gearPanelOnPad(pad)).toBe("check-the-board");
+      await pad.locator('[data-action="menu"]').click();
+      await pad.locator('button[data-gear-item="save-and-quit"]').click();
+      await pad.locator("[data-menu]").getByRole("button", { name: "Stop for tonight" }).click();
+      await expect(deviceMain(pad)).toHaveAttribute("data-screen", "skull-count");
+      await expect(pad.locator("[data-skull-count]")).toBeVisible();
+      await expect(board.locator('[data-startup-panel="skull-count"]')).toBeVisible();
+      expect(await gearPanelOnPad(pad)).toBeNull();
+      const row = pad.locator(`[data-count-building="${target.id}"]`);
+      const onTv = board.locator(`[data-count-building="${target.id}"]`);
+      await expect(onTv).toHaveAttribute("data-count-skulls", "blank");
+      await expect(pad.locator("[data-count-done]")).toBeDisabled();
+      await pad.screenshot({ path: testInfo.outputPath("count-blank-ipad.png") });
+      // Only one skull has left the reserve, so three on one building cannot be right.
+      await row.locator('[data-count-answer="3"]').click();
+      await expect(pad.locator("[data-count-problem]")).toBeVisible();
+      await expect(onTv).toHaveAttribute("data-count-skulls", "3");
+      await waitForBoardAnimationsSettled(board);
+      await board.screenshot({ path: testInfo.outputPath("count-problem-board.png") });
+      await pad.screenshot({ path: testInfo.outputPath("count-problem-ipad.png") });
+      await row.locator('[data-count-answer="1"]').click();
+      await expect(pad.locator("[data-count-problem]")).toHaveCount(0);
+      await pad.locator("[data-count-rest]").click();
+      await expect(board.locator("[data-count-line]")).toHaveText(
+        "No skulls are inside the Tower.",
+      );
+      await expect(boardMain(board).locator("button")).toHaveCount(0);
+      await board.screenshot({ path: testInfo.outputPath("count-board.png") });
+      await pad.screenshot({ path: testInfo.outputPath("count-ipad.png") });
+      await pad.locator("[data-count-done]").click();
+      await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", { timeout: 30_000 });
+
+      // Continue sets the Board with that skull, and has none to put back in the Tower.
+      await act(pad, "continue-saved-game", "continue");
+      await expect(boardMain(board)).toHaveAttribute("data-piece-check-step", "hero-minis", {
+        timeout: 20_000,
+      });
+      await act(pad, "piece-check-hero-minis", "confirm");
+      await expect(boardMain(board)).toHaveAttribute("data-piece-check-step", "skulls", {
+        timeout: 20_000,
+      });
+      await expect(boardMain(board)).toContainText(`${kind} in Brynthia (E): 1`);
+      await board.screenshot({ path: testInfo.outputPath("continue-skulls-board.png") });
+      await pad.screenshot({ path: testInfo.outputPath("continue-skulls-ipad.png") });
+      await finishPieceCheck(pad);
+      await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: 30_000 });
 
       // Night 2: both skulls in one step, and it waits for the table.
       await playUntil(pad, board, atPhase(board, "skull", 2), "day 2's skulls");
@@ -1001,13 +1059,16 @@ const framesOf = (frames: string[], type: string): Record<string, unknown>[] =>
 const saveQuitContinue = async (pad: Page, heroes: readonly string[]) => {
   await pad.locator('[data-action="menu"]').click();
   await pad.locator('button[data-gear-item="save-and-quit"]').click();
-  await pad.locator("[data-menu]").getByRole("button", { name: "Save and quit" }).click();
+  await pad.locator("[data-menu]").getByRole("button", { name: "Stop for tonight" }).click();
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "session", { timeout: 30_000 });
   await act(pad, "continue-saved-game", "continue");
   await holdHeroesFromTest(pad, [...heroes]);
   await finishPieceCheck(pad);
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: 30_000 });
 };
+
+const gearPanelOnPad = (pad: Page) =>
+  pad.evaluate(() => (window as unknown as HookWindow).__btLastDeviceView?.gear?.panel ?? null);
 
 const noRegroupOffer = (pad: Page) =>
   pad.evaluate(() =>

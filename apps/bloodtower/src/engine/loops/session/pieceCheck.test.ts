@@ -172,7 +172,9 @@ describe("piece check from a save (C2-11)", () => {
     expect(board.pieceCheck?.stepId).toBe("trapped-skulls");
     expect(board.pieceCheck?.stepNumber).toBe("6");
     expect(board.pieceCheck?.trappedSkulls).toBe(2);
-    expect(board.pieceCheck?.line).toBe("Drop 2 skulls back in the top of the tower.");
+    expect(board.pieceCheck?.line).toBe(
+      "Drop 2 skulls back in the top of the Tower. If one comes out, put it on a building in that kingdom.",
+    );
 
     const noneTrapped = makeSavedShell({
       mutatePlay: (play) => {

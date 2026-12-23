@@ -98,6 +98,7 @@ export function project(state: ViewState, audience: Audience): ProjectedView {
         : {}),
       ...(state.help ? { help: { screen: state.help.screen } } : {}),
       ...(state.pieceCheck ? { pieceCheck: state.pieceCheck } : {}),
+      ...(state.skullCount ? { skullCount: state.skullCount } : {}),
     });
   }
 
@@ -171,5 +172,7 @@ export function project(state: ViewState, audience: Audience): ProjectedView {
     ...(state.chance ? { chance: state.chance } : {}),
     ...(state.gear ? { gear: state.gear } : {}),
     ...(state.pieceCheck ? { pieceCheck: state.pieceCheck } : {}),
+    ...(state.skullCount ? { skullCount: state.skullCount } : {}),
+    ...(state.countToStop ? { countToStop: true } : {}),
   });
 }

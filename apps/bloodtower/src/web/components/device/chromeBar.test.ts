@@ -71,7 +71,7 @@ describe("ChromeBar menu", () => {
     for (const heading of ["Look up", "Table", "Leave"]) {
       expect(html).toContain(`>${heading}<`);
     }
-    const quitAt = html.indexOf("Save and quit");
+    const quitAt = html.indexOf("Stop for tonight");
     const towerAt = html.indexOf(">Tower<");
     const closeAt = html.lastIndexOf(">Close<");
     expect(quitAt).toBeGreaterThan(-1);
@@ -86,7 +86,7 @@ describe("ChromeBar menu", () => {
     const close = html.slice(html.lastIndexOf("<button", closeAt), closeAt);
     expect(close).not.toContain("disabled");
     const rows = gearRows(menuContextFromOffers(false));
-    const save = rows.find((item) => item.label === "Save and quit");
+    const save = rows.find((item) => item.label === "Stop for tonight");
     const tower = rows.find((item) => item.label === "Tower");
     expect(save?.enabled).toBe(false);
     expect(save?.reason).toBe("Only in a game.");
@@ -118,6 +118,20 @@ describe("session over (C2/06 EV-17)", () => {
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((item) => !item.enabled)).toBe(true);
     expect(rows.every((item) => item.reason === "The session is over.")).toBe(true);
+  });
+  it("greys every item while the table counts the skulls (#1223)", () => {
+    const rows = gearRows({
+      inGame: false,
+      beforeBegin: false,
+      sessionScreen: true,
+      towerConnected: false,
+      partySplit: false,
+      blockedItem: null,
+      counting: true,
+    });
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((item) => !item.enabled)).toBe(true);
+    expect(rows.every((item) => item.reason === "Finish the skull count first.")).toBe(true);
   });
 
   it("leaves the list alone while the session goes on", () => {

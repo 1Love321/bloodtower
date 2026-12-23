@@ -136,6 +136,18 @@ export type FallenPick = {
 export const buildingTitle = (building: string): string =>
   building.charAt(0).toUpperCase() + building.slice(1);
 
+/** "Bazaar in Brynthia (E)". A space without a building keeps its own name. */
+export const buildingInKingdom = (
+  board: PlayState["content"]["board"],
+  spaceId: string,
+): string => {
+  const space = board.spaceById.get(spaceId);
+  if (!space?.building) return space?.name ?? spaceId;
+  const kingdom = board.kingdoms.find((row) => row.id === space.kingdom)?.label;
+  const building = buildingTitle(space.building);
+  return kingdom ? `${building} in ${kingdom}` : building;
+};
+
 /** The list while the table can report a fallen building. `offered` holds the open `record` prompts. */
 export const fallenPick = (
   play: PlayState | null | undefined,

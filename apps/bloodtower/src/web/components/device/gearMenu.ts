@@ -21,6 +21,8 @@ export const HELP_LINES: Record<string, string> = {
   paused: "The game is paused and nothing moves. Tap Resume to play on.",
   "tower-lost": "The tower stopped answering and the game waits. Tap Reconnect, or Go on without.",
   "piece-check": "Set the pieces back where the saved game had them. Tap Done after each step.",
+  "skull-count":
+    "Tap how many skulls stand on each building. The app works out how many are inside the Tower, and Continue shows it all when you play on.",
   "glyphs-facing": "Tell the app which glyphs you can see on the tower.",
   "session-screen": "Your saved games are here. Tap Continue for the last one, or New game.",
   "game-stats": "Here's how tonight went. Rate it if you like, then tap Play again.",
@@ -130,6 +132,7 @@ export const VOLUME_NO_TOWER = "Only with the tower.";
 export const NO_ITEMS = "No potions or items to use.";
 const OPEN_ELSEWHERE = "Open on another iPad.";
 const SESSION_OVER = "The session is over.";
+const COUNTING = "Finish the skull count first.";
 /** [COPY: split-party-none] Loremaster slot (step 45): nobody can split off or rejoin now. */
 export const SPLIT_NONE = "[COPY: split-party-none]";
 
@@ -146,6 +149,8 @@ export type MenuContext = {
   blockedItem: string | null;
   /** Done for tonight was confirmed: every item is disabled with a reason (DEC-713). */
   sessionOver?: boolean;
+  /** The table counts the skulls (#1223): the game holds still, so every item waits. */
+  counting?: boolean;
 };
 
 export type GearGroup = "Look up" | "Table" | "Leave";
@@ -207,10 +212,10 @@ export const gearRows = (ctx: MenuContext): GearRow[] => {
     row(ctx, "join-another-ipad", "Table", "Join another iPad", true, null, true),
     row(ctx, "tower", "Table", "Tower", !ctx.towerConnected, TOWER_CONNECTED, true),
     row(ctx, "pause-resume", "Table", "Pause/Resume", ctx.inGame, ONLY_IN_GAME, false),
-    row(ctx, "save-and-quit", "Leave", "Save and quit", ctx.inGame, ONLY_IN_GAME, false),
+    row(ctx, "save-and-quit", "Leave", "Stop for tonight", ctx.inGame, ONLY_IN_GAME, false),
   ];
-  if (!ctx.sessionOver) return rows;
-  return rows.map((item) => ({ ...item, enabled: false, reason: SESSION_OVER }));
+  const reason = ctx.sessionOver ? SESSION_OVER : ctx.counting ? COUNTING : null;
+  return reason ? rows.map((item) => ({ ...item, enabled: false, reason })) : rows;
 };
 
 export const menuContextFromOffers = (quit: boolean): MenuContext => ({

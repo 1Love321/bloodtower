@@ -16,6 +16,7 @@ import {
   continued,
   goOn,
   loadSave,
+  type PieceChecks,
   placesOf,
   playOf,
   type Seat,
@@ -236,13 +237,18 @@ describe("games saved while the table recorded each landing (#1222)", () => {
     expect(clock.landingsUnknown).toBeUndefined();
   });
 
-  it("shows the counts an old save has, until the next drop into the Tower", async () => {
+  it("shows the counts an old save has once: a skull dropped back in can land anywhere (#1223)", async () => {
     const t = table({ allowTestSeed: true });
     loadSave(t, nights.autosave, nights.checkpoint, nights.events);
     const session = await t.boot();
-    const seat = await goOn(session);
-    expect(countAt(session, DAYSIDE)?.skulls).toBe(3);
-    expect(boardCheck(session).inside).toBe(1);
+    const shown: PieceChecks = {};
+    const seat = await goOn(session, shown);
+    expect(shown.skulls?.buildings).toContainEqual(
+      expect.objectContaining({ spaceId: DAYSIDE, skulls: 3 }),
+    );
+    expect(shown.skulls?.skullCounts).toBeUndefined();
+    expect(shown["trapped-skulls"]?.trappedSkulls).toBe(1);
+    expect(countAt(session, DAYSIDE)?.skulls).toBe("unavailable");
     await toNight(t, session, seat, "skull-prompt");
     await press(session, seat, "skull-drop-day-4");
     expect(countAt(session, DAYSIDE)?.skulls).toBe("unavailable");

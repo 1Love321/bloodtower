@@ -26,6 +26,7 @@ export const RUNTIME_SCREENS = [
   "tower-choice",
   "tower-wake",
   "piece-check",
+  "skull-count",
   "play",
   "pause",
   "session",

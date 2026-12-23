@@ -28,6 +28,7 @@ import { BASE_PURSE_WHEEL, isPurseAmount, poolSides, seatOrder } from "../../rul
 import { virtueName } from "../../rules/virtues/index.ts";
 import {
   buildChapterBeat,
+  buildingInKingdom,
   buildingTitle,
   CHAPTER_COPY,
   CHAPTER_COPY_LINES,
@@ -156,6 +157,7 @@ import {
   QUEST_WAITS_CAPTION,
 } from "./placeCaption.ts";
 import { isChoosing } from "./screens.ts";
+import { buildSkullCountView, stopNeedsCounts } from "./skullCount.ts";
 import { soundActions, soundStepOnBoard, VOLUME_LINE } from "./sound.ts";
 import type { HintHold, ShellState, TonightGame } from "./state.ts";
 import { towerReady } from "./tower.ts";
@@ -324,23 +326,20 @@ export const heroName = (state: ShellState, heroId: string): string => {
   return heroId;
 };
 
-/**
- * Without the tower the board names where each skull landed, one line per skull in drop order,
- * so the table can place it (DEC-305, PT-07). No line is cut, joined or dropped.
- */
 /** "The Bazaar in Brynthia (E)" for each building, once. */
 const fallenNames = (
   board: NonNullable<ShellState["play"]>["content"]["board"],
   ids: string[],
 ): string[] =>
   [...new Set(ids)].map((id) => {
-    const space = board.spaceById.get(id);
-    if (!space?.building) return space?.name ?? id;
-    const kingdom = board.kingdoms.find((row) => row.id === space.kingdom)?.label;
-    const building = `The ${buildingTitle(space.building)}`;
-    return kingdom ? `${building} in ${kingdom}` : building;
+    const name = buildingInKingdom(board, id);
+    return board.spaceById.get(id)?.building ? `The ${name}` : name;
   });
 
+/**
+ * Without the tower the board names where each skull landed, one line per skull in drop order,
+ * so the table can place it (DEC-305, PT-07). No line is cut, joined or dropped.
+ */
 const simulatedSkullLines = (state: ShellState): string[] => {
   const play = state.play;
   if (!play) return [];
@@ -1196,6 +1195,8 @@ const TOWER_FAILED_LINE = "The tower did not answer. Try again, or play without 
 
 const LEVEL_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
+const SKULL_COUNT_LINE = "How many skulls are on each building?";
+
 const STEP_NAME: Record<ShellState["screen"], string> = {
   "table-join": "Join",
   "base-board": "Base board",
@@ -1494,6 +1495,7 @@ const screenLabel = (state: ShellState): string => {
 };
 
 const helpScreenFor = (state: ShellState): string => {
+  if (state.skullCount) return "skull-count";
   if (state.screen === "pause" && state.pause?.cause === "tower-lost") return "tower-lost";
   if (state.screen === "tower-wake" && facingAt(state)) return "tower-facing";
   if (onPurseStep(state)) return "starting-purse";
@@ -1728,6 +1730,29 @@ export const projectShellView = (
   state: ShellState,
   stats: GameStatsInput | null = null,
 ): ViewState => {
+  const view = projectGameView(state, stats);
+  const skullCount = buildSkullCountView(state);
+  if (!skullCount) return view;
+  // Stop for tonight (#1223) takes the whole TV and every iPad: the game waits under it, unchanged.
+  return {
+    ...view,
+    screen: "skull-count",
+    levels: [{ id: "skull-count", label: "Stop for tonight", shows: SKULL_COUNT_LINE }],
+    actions: [],
+    narration: null,
+    table: null,
+    place: null,
+    hint: null,
+    deviceHold: null,
+    chance: null,
+    pieceCheck: null,
+    // A Menu panel left open waits too: over the count nobody could close it. Back brings it back.
+    ...(view.gear ? { gear: { ...view.gear, panel: null } } : {}),
+    skullCount,
+  };
+};
+
+const projectGameView = (state: ShellState, stats: GameStatsInput | null): ViewState => {
   const story = chosenOrBound(state);
   const screen = state.screen;
   const title = story?.card.title ?? "Story";
@@ -1810,5 +1835,6 @@ export const projectShellView = (
     gear: gearSnapshot(state),
     chance: buildChance(state),
     pieceCheck: buildPieceCheckView(state, (id) => heroName(state, id)),
+    countToStop: stopNeedsCounts(state),
   };
 };

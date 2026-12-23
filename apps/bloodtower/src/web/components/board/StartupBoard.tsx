@@ -31,6 +31,7 @@ import { GearBoardPanel } from "./GearBoardPanel.tsx";
 import { HeroCard } from "./HeroCard";
 import { SettingsStage } from "./SettingsStage.tsx";
 import { SharedHelp } from "./SharedHelp.tsx";
+import { SkullCountPanel } from "./SkullCountPanel.tsx";
 
 /**
  * Visual testing (#867): one look per startup panel the dialog shows (StartupPanel below), the
@@ -48,6 +49,7 @@ export const STARTUP_VISUAL_STATES = [
   "claim-heroes",
   "setup",
   "piece-check",
+  "skull-count",
   "session",
   "session-over",
   "line",
@@ -514,14 +516,20 @@ function PieceCheckDiagram({ pieceCheck }: { pieceCheck: PieceCheckView }) {
   }
 
   if (pieceCheck.stepId === "trapped-skulls") {
-    const count = pieceCheck.trappedSkulls ?? 0;
+    const known = typeof pieceCheck.trappedSkulls === "number";
+    // Skulls can be inside and nobody counted them: the picture says so, and never 0.
+    const count = known ? pieceCheck.trappedSkulls : "?";
     return (
       <svg
         className="bt-piece-check-diagram"
         data-piece-check-diagram="trapped-skulls"
         viewBox="0 0 280 180"
         role="img"
-        aria-label={`Drop ${count} skulls in the top of the tower`}
+        aria-label={
+          known
+            ? `Drop ${count} skulls in the top of the Tower`
+            : "Drop fallen skulls back in the top of the Tower. The number is unavailable."
+        }
       >
         <path
           d="M112 72 L168 72 L180 166 L100 166 Z"
@@ -772,7 +780,7 @@ function PieceCheckPanel({ pieceCheck }: { pieceCheck: PieceCheckView }) {
           ) : null}
           {pieceCheck.buildings.map((b) => (
             <li key={b.spaceId} data-building-skulls={`${b.spaceId}:${b.skulls}`}>
-              {b.name}: {pieceCheck.skullCounts && b.fallen ? "fallen" : b.skulls}
+              {b.name}: {b.fallen ? "fallen" : b.skulls}
             </li>
           ))}
           {pieceCheck.skullCounts ? (
@@ -817,6 +825,9 @@ function PieceCheckPanel({ pieceCheck }: { pieceCheck: PieceCheckView }) {
 }
 
 function StartupPanel({ view }: { view: BoardView }) {
+  if (view.screen === "skull-count" && view.skullCount) {
+    return <SkullCountPanel count={view.skullCount} />;
+  }
   if (view.screen === "piece-check" && view.pieceCheck) {
     return <PieceCheckPanel pieceCheck={view.pieceCheck} />;
   }

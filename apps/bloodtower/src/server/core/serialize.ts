@@ -244,6 +244,7 @@ const readShellState = ({
   // What an iPad has in hand, or has on the TV, is not part of the saved game (#1180).
   settingFocus: null,
   sharedHelp: null,
+  skullCount: null,
   hint: null,
   hintQueue: [],
   hintHold: null,

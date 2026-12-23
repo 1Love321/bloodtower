@@ -208,6 +208,12 @@ export const trappedSkullCount = (play: PlayState): number => {
 /** False once skulls landed that nobody reported: a building the save does not list is unknown. */
 export const skullCountsKnown = (play: PlayState): boolean => !captureClock(play)?.landingsUnknown;
 
+/** True when the app cannot say how many skulls are inside the Tower, and there can be some. */
+export const trappedUnknown = (play: PlayState): boolean => {
+  const clock = captureClock(play);
+  return clock?.landingsUnknown === true && clock.supply < clock.tuning.supply;
+};
+
 /**
  * Buildings the save has skulls for (DEC-710, C2-11); see `skullCountsKnown`. Read-only: never mutates the day clock.
  */

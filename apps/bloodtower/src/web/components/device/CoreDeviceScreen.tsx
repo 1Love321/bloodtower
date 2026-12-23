@@ -10,6 +10,7 @@ import {
 import { Fragment, useState } from "react";
 import { leadAt } from "../../lib/questLeads.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
+import { SKULL_COUNT_PROMPT } from "../../lib/skullCount.ts";
 import { VOLUME_LINE } from "../../lib/volumeTest.ts";
 import type { WakeStatus } from "../../lib/wakeLock.ts";
 import { VOTE_COPY } from "../board/OutcomeVote.tsx";
@@ -24,6 +25,7 @@ import { FallenNote, PlaceMenu } from "./PlaceMenu.tsx";
 import { EndTick, RewardTaker, showsBattleEnd, showsRewardTaker } from "./RewardTaker.tsx";
 import { battleHelpFor, battleSceneFor, isBattleButton, RoundPicker } from "./RoundPicker.tsx";
 import { SettingsPicker } from "./SettingsPicker.tsx";
+import { SkullCount } from "./SkullCount.tsx";
 import { Standby } from "./Standby.tsx";
 import { isTombButton, TombPicker, tombSceneFor } from "./TombPicker.tsx";
 import { FightTowerMark, TowerMark } from "./TowerMark.tsx";
@@ -47,6 +49,7 @@ export const DEVICE_VISUAL_STATES = [
   "tower-choice",
   "tower-wake",
   "piece-check",
+  "skull-count",
   "play",
   "pause",
   "session",
@@ -89,6 +92,7 @@ const SCREEN_TITLE: Record<string, string> = {
   "claim-heroes": "Who will you play?",
   setup: "Board setup",
   "piece-check": "Piece check",
+  "skull-count": "Stop for tonight",
   play: "The move",
   pause: "Paused",
   session: "Session",
@@ -108,6 +112,7 @@ const STEP_CONTEXT: Record<string, string> = {
   "claim-heroes": "Party Join",
   setup: "Setup",
   "piece-check": "Piece check",
+  "skull-count": "Stop for tonight",
   play: "Play",
   pause: "Paused",
   session: "Session",
@@ -163,6 +168,7 @@ const menuContext = (view: DeviceView): MenuContext | undefined => {
     beforeBegin: gear.beforeBegin,
     sessionScreen: gear.sessionScreen,
     sessionOver: gear.sessionOver,
+    counting: view.screen === "skull-count",
     towerConnected: gear.towerConnected,
     partySplit: gear.partySplit,
     regroupOpen: gear.regroup?.open ?? false,
@@ -573,7 +579,7 @@ function GearDevicePanel({
 }
 
 const TOWER_LOST_CAPTION = "The tower has gone quiet. The game waits.";
-const QUIT_CONFIRM_LINE = "Leave the game? It will be saved.";
+const QUIT_CONFIRM_LINE = "Stop for tonight? The game will be saved.";
 
 /**
  * Continue's piece check on the iPad (C2-11, SCR-011, mockup.html):
@@ -768,7 +774,22 @@ function TowerLostPause({
             {QUIT_CONFIRM_LINE}
           </p>
           <div className="mt-6 flex flex-col gap-3">
-            {press(quit, true, "Leave")}
+            {view.countToStop && quit ? (
+              <button
+                type="button"
+                className="bt-primary"
+                data-count-open=""
+                disabled={!live}
+                onClick={() => {
+                  setAsking(null);
+                  onAct(SKULL_COUNT_PROMPT, "open");
+                }}
+              >
+                Count the skulls
+              </button>
+            ) : (
+              press(quit, true, "Leave")
+            )}
             {back}
           </div>
         </>
@@ -1328,6 +1349,7 @@ export function CoreDeviceScreen({
           live={live}
           back={back}
           quit={quit}
+          countToStop={view.countToStop === true}
           onAct={onAct}
           helpScreen={helpScreenFor(view, eventScene !== null, battleHelp)}
           menu={menuContext(view)}
@@ -1361,12 +1383,14 @@ export function CoreDeviceScreen({
     battleScene !== null ||
     isFightEvent(view) ||
     reportingFall ||
+    view.screen === "skull-count" ||
     setTable ||
     finalSeal;
   const panel = ownsPanel(view);
   const towerLostPause =
     view.screen === "pause" && actions.some((action) => action.actionId === "reconnect");
 
+  const skullCount = view.screen === "skull-count" ? (view.skullCount ?? null) : null;
   const pieceCheck = view.screen === "piece-check" ? (view.pieceCheck ?? null) : null;
   // Diagnostic only (#867): which part of the screen is on show, in the order the body picks it.
   const part = panel
@@ -1375,13 +1399,15 @@ export function CoreDeviceScreen({
       ? "tower-lost"
       : outcome
         ? "outcome"
-        : pieceCheck
-          ? "piece-check"
-          : beat
-            ? beat.table
-              ? "set-the-table"
-              : "chapter-beat"
-            : "steps";
+        : skullCount
+          ? "skull-count"
+          : pieceCheck
+            ? "piece-check"
+            : beat
+              ? beat.table
+                ? "set-the-table"
+                : "chapter-beat"
+              : "steps";
 
   return (
     <main
@@ -1486,6 +1512,8 @@ export function CoreDeviceScreen({
               <span data-tick-auto="">{outcome.tick}</span>
             </div>
           </section>
+        ) : skullCount ? (
+          <SkullCount count={skullCount} live={live} onAct={onAct} />
         ) : pieceCheck ? (
           <PieceCheckDevice
             pieceCheck={pieceCheck}
@@ -1833,6 +1861,7 @@ export function CoreDeviceScreen({
         live={live}
         back={back}
         quit={quit}
+        countToStop={view.countToStop === true}
         onAct={onAct}
         helpScreen={helpScreenFor(view, eventScene !== null, battleHelp)}
         menu={menuContext(view)}

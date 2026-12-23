@@ -600,7 +600,10 @@ test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
     const quit = async (game: Game) => {
       await game.pad.locator('[data-action="menu"]').click();
       await game.pad.locator('button[data-gear-item="save-and-quit"]').click();
-      await game.pad.locator("[data-menu]").getByRole("button", { name: "Save and quit" }).click();
+      await game.pad
+        .locator("[data-menu]")
+        .getByRole("button", { name: "Stop for tonight" })
+        .click();
       await expect(deviceMain(game.pad)).toHaveAttribute("data-screen", "session", {
         timeout: 30_000,
       });
@@ -731,7 +734,10 @@ test.describe("C3/14 the quest scene", { tag: "@ipad-only" }, () => {
     await expect(phase(first.board, "rewards")).toBeVisible({ timeout: 20_000 });
     await first.pad.locator('[data-action="menu"]').click();
     await first.pad.locator('button[data-gear-item="save-and-quit"]').click();
-    await first.pad.locator("[data-menu]").getByRole("button", { name: "Save and quit" }).click();
+    await first.pad
+      .locator("[data-menu]")
+      .getByRole("button", { name: "Stop for tonight" })
+      .click();
     await expect(deviceMain(first.pad)).toHaveAttribute("data-screen", "session", {
       timeout: 30_000,
     });

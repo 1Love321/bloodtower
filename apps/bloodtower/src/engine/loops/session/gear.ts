@@ -48,7 +48,8 @@ const queuePick = (state: ShellState, event: GearEvent): boolean => {
 const isVolume = (value: number | null | undefined): value is 0 | 1 | 2 =>
   value === 0 || value === 1 || value === 2;
 
-const clearPanel = (state: ShellState): void => {
+/** Closes whichever Menu panel is open. */
+export const clearPanel = (state: ShellState): void => {
   state.gearPanel = null;
   state.gearOwner = null;
   state.gearPaused = false;
