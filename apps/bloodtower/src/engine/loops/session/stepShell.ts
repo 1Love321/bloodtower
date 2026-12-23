@@ -74,6 +74,7 @@ import {
   applyFixPosition,
   applyGear,
   applyUseItem,
+  clearPanel,
   FIX_POSITION_ITEM,
   isUseItemAct,
 } from "./gear.ts";
@@ -1340,6 +1341,12 @@ export const stepShell = (state: ShellState, event: ShellEvent): ShellStepResult
   if (next.sharedHelp && next.sharedHelp.on !== next.screen) next = { ...next, sharedHelp: null };
   // The count is for stopping this game: once it stopped, or was lost, there is nothing to count.
   if (next.skullCount && !stopNeedsCounts(next)) next = { ...next, skullCount: null };
+  // A Menu panel that waited under the count does not come up over the next screen.
+  const backToGame = event.kind === "skull-count" && event.action === "close";
+  if (state.skullCount && !next.skullCount && !backToGame) {
+    next = { ...next };
+    clearPanel(next);
+  }
   // A hint is the loop's first beat: the iPads keep the screen they had before the step, greyed,
   // until the hint ends. The Story board shows the hint; it is never held back.
   if (next.hint === null) {

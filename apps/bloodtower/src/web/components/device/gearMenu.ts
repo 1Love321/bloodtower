@@ -132,6 +132,7 @@ export const VOLUME_NO_TOWER = "Only with the tower.";
 export const NO_ITEMS = "No potions or items to use.";
 const OPEN_ELSEWHERE = "Open on another iPad.";
 const SESSION_OVER = "The session is over.";
+const COUNTING = "Finish the skull count first.";
 /** [COPY: split-party-none] Loremaster slot (step 45): nobody can split off or rejoin now. */
 export const SPLIT_NONE = "[COPY: split-party-none]";
 
@@ -148,6 +149,8 @@ export type MenuContext = {
   blockedItem: string | null;
   /** Done for tonight was confirmed: every item is disabled with a reason (DEC-713). */
   sessionOver?: boolean;
+  /** The table counts the skulls (#1223): the game holds still, so every item waits. */
+  counting?: boolean;
 };
 
 export type GearGroup = "Look up" | "Table" | "Leave";
@@ -211,8 +214,8 @@ export const gearRows = (ctx: MenuContext): GearRow[] => {
     row(ctx, "pause-resume", "Table", "Pause/Resume", ctx.inGame, ONLY_IN_GAME, false),
     row(ctx, "save-and-quit", "Leave", "Stop for tonight", ctx.inGame, ONLY_IN_GAME, false),
   ];
-  if (!ctx.sessionOver) return rows;
-  return rows.map((item) => ({ ...item, enabled: false, reason: SESSION_OVER }));
+  const reason = ctx.sessionOver ? SESSION_OVER : ctx.counting ? COUNTING : null;
+  return reason ? rows.map((item) => ({ ...item, enabled: false, reason })) : rows;
 };
 
 export const menuContextFromOffers = (quit: boolean): MenuContext => ({

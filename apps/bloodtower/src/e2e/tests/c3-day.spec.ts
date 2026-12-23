@@ -75,7 +75,10 @@ type HookWindow = {
   __btSessionSocket?: WebSocket;
   /** The Story board's own socket, to report a narration line ended. */
   __btBoardSocket?: WebSocket;
-  __btLastDeviceView?: { actions: { promptId: string; actionId: string; open: boolean }[] };
+  __btLastDeviceView?: {
+    actions: { promptId: string; actionId: string; open: boolean }[];
+    gear?: { panel?: string | null };
+  };
 };
 
 const boardMain = (page: Page) => page.locator("main.bt-board");
@@ -866,10 +869,17 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
 
       // #1223: nobody reported that skull, so stopping for the night asks where it is.
       await playUntil(pad, board, atPhase(board, "turn", 2), "day 2's turn");
+      // An open Menu panel gives way to the count, on the TV and the iPad.
+      await pad.locator('[data-action="menu"]').click();
+      await pad.locator('button[data-gear-item="check-the-board"]').click();
+      await expect.poll(() => gearPanelOnPad(pad)).toBe("check-the-board");
       await pad.locator('[data-action="menu"]').click();
       await pad.locator('button[data-gear-item="save-and-quit"]').click();
       await pad.locator("[data-menu]").getByRole("button", { name: "Stop for tonight" }).click();
       await expect(deviceMain(pad)).toHaveAttribute("data-screen", "skull-count");
+      await expect(pad.locator("[data-skull-count]")).toBeVisible();
+      await expect(board.locator('[data-startup-panel="skull-count"]')).toBeVisible();
+      expect(await gearPanelOnPad(pad)).toBeNull();
       const row = pad.locator(`[data-count-building="${target.id}"]`);
       const onTv = board.locator(`[data-count-building="${target.id}"]`);
       await expect(onTv).toHaveAttribute("data-count-skulls", "blank");
@@ -1056,6 +1066,9 @@ const saveQuitContinue = async (pad: Page, heroes: readonly string[]) => {
   await finishPieceCheck(pad);
   await expect(deviceMain(pad)).toHaveAttribute("data-screen", "play", { timeout: 30_000 });
 };
+
+const gearPanelOnPad = (pad: Page) =>
+  pad.evaluate(() => (window as unknown as HookWindow).__btLastDeviceView?.gear?.panel ?? null);
 
 const noRegroupOffer = (pad: Page) =>
   pad.evaluate(() =>

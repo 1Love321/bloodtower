@@ -119,6 +119,20 @@ describe("session over (C2/06 EV-17)", () => {
     expect(rows.every((item) => !item.enabled)).toBe(true);
     expect(rows.every((item) => item.reason === "The session is over.")).toBe(true);
   });
+  it("greys every item while the table counts the skulls (#1223)", () => {
+    const rows = gearRows({
+      inGame: false,
+      beforeBegin: false,
+      sessionScreen: true,
+      towerConnected: false,
+      partySplit: false,
+      blockedItem: null,
+      counting: true,
+    });
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((item) => !item.enabled)).toBe(true);
+    expect(rows.every((item) => item.reason === "Finish the skull count first.")).toBe(true);
+  });
 
   it("leaves the list alone while the session goes on", () => {
     const rows = gearRows(menuContextFromOffers(false));

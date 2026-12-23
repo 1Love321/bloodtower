@@ -168,6 +168,7 @@ const menuContext = (view: DeviceView): MenuContext | undefined => {
     beforeBegin: gear.beforeBegin,
     sessionScreen: gear.sessionScreen,
     sessionOver: gear.sessionOver,
+    counting: view.screen === "skull-count",
     towerConnected: gear.towerConnected,
     partySplit: gear.partySplit,
     regroupOpen: gear.regroup?.open ?? false,

@@ -242,6 +242,33 @@ describe("Stop for tonight counts the skulls (#1223)", () => {
     expect(phaseOf(session)).not.toBe("roll");
   });
 
+  it("a Menu panel left open does not cover the count, and is back after it", async () => {
+    const t = table({ allowTestSeed: true });
+    const { session, seat } = await dropped(t, 1);
+    const { act: otherAct, pad: other } = await sit(session);
+    await seat.act("gear", "open", { item: "check-the-board" });
+    const panels = () =>
+      [boardOf(session), session.projectDevice(seat.pad), session.projectDevice(other)].map(
+        (view) => view.gear?.panel,
+      );
+    expect(panels()).toEqual(Array(3).fill("check-the-board"));
+    await seat.act("skull-count", "open");
+    expect(panels()).toEqual([null, null, null]);
+    expect(countOf(session).kingdoms).toHaveLength(4);
+    await seat.act("skull-count", "close");
+    expect(panels()).toEqual(Array(3).fill("check-the-board"));
+    await seat.act("gear", "done", { item: "check-the-board" });
+    expect(panels()).toEqual([null, null, null]);
+
+    // Another iPad's panel does not stop the count either.
+    await otherAct("gear", "open", { item: "check-the-board" });
+    await seat.act("skull-count", "open");
+    await seat.act("skull-count", "rest");
+    await seat.act("skull-count", "done");
+    expect(session.state().screen).toBe("session");
+    expect(panels()).toEqual([null, null, null]);
+  });
+
   it("a timed step that ended as the count opened ends when the table goes back", async () => {
     const t = table({ allowTestSeed: true });
     const { session, seat } = await dropped(t, 1);

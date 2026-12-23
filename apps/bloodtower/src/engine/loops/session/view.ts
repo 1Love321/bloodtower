@@ -1746,6 +1746,8 @@ export const projectShellView = (
     deviceHold: null,
     chance: null,
     pieceCheck: null,
+    // A Menu panel left open waits too: over the count nobody could close it. Back brings it back.
+    ...(view.gear ? { gear: { ...view.gear, panel: null } } : {}),
     skullCount,
   };
 };
