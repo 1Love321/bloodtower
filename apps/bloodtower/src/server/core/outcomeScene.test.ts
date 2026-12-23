@@ -348,6 +348,23 @@ describe("C3/16 outcome scene (win or loss)", () => {
     expect(pressable(game)).toEqual([]);
   });
 
+  it("#1188: a skull too many that is stuck can empty the reserve, and no press undoes a loss", async () => {
+    const game = await realGame(`${SEED}~test-supply:2~test-kingdom:E`, { tower: true });
+    const skullPresses = () =>
+      game.session
+        .state()
+        .offered.filter((row) => row.open && row.promptId.startsWith("skull-"))
+        .map((row) => row.promptId);
+    game.tower.dropSkull(2);
+    await game.session.whenIdle();
+    expect(outcomeOf(game)).toBeNull();
+    const stuck = skullPresses().find((id) => id.startsWith("skull-stuck--"));
+    expect(skullPresses().some((id) => id.startsWith("skull-undo--"))).toBe(true);
+    await game.act(stuck ?? "", "record");
+    expect(outcomeOf(game)).toMatchObject({ outcome: "lost", reason: "skulls" });
+    expect(skullPresses()).toEqual([]);
+  });
+
   it("#1188: the last skull in the reserve ends the game as it goes in, even inside a building", async () => {
     for (const inside of [false, true]) {
       const game = await realGame(`${SEED}~test-supply:1~test-at:N-dayside`, { tower: true });

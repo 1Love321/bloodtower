@@ -378,6 +378,44 @@ describe("a skull while the game stands still (#1188)", () => {
     expect(replayed(t, session).supply).toBe(reserve - 1);
   });
 
+  it("the Tower goes with a skull due: only presses bring it back, and the drop is still due", async () => {
+    for (const how of ["dropped again", "said to be in"]) {
+      const { t, session, seat } = await start();
+      await toLastTurn(t, session, seat);
+      const reserve = clockOf(session).supply;
+      const tower = t.towers.at(-1);
+      if (!tower) throw new Error("No Tower.");
+      const commands = () => tower.sent().map((row) => row.type);
+      const setUps = () => commands().filter((type) => /^(connect|calibrate)$/.test(type)).length;
+      const before = setUps();
+      tower.loseConnection();
+      await session.whenIdle();
+      expect(session.state().pause?.cause).toBe("tower-lost");
+      const sent = commands();
+      // One goes in while it is away. The app never hears of it, and does not guess.
+      await t.dropSkull(session);
+      expect(has(session, "skull-in--")).toBe(false);
+      expect(commands()).toEqual(sent);
+
+      const reconnect = offers(session).find((row) => row.actionId === "reconnect");
+      await seat.act(reconnect?.promptId ?? "", "reconnect");
+      expect(setUps()).toBe(before + 1);
+      await t.dropSkull(session);
+      await faceTower(seat);
+      expect(setUps()).toBe(before + 2);
+      expect(session.state().pause).toBeNull();
+      expect(clockOf(session)).toMatchObject({ supply: reserve, night: { taken: 0, extra: 0 } });
+      expect(cueOf(session)?.state).toBe("ready");
+      expect(has(session, "end-turn--")).toBe(false);
+
+      if (how === "dropped again") await t.dropSkull(session);
+      else await press(session, seat, "skull-in--");
+      expect(dayPhaseOf(session)).toBe("skull-put");
+      expect(clockOf(session)).toMatchObject({ supply: reserve - 1, night: { taken: 1 } });
+      expect(replayed(t, session).supply).toBe(reserve - 1);
+    }
+  });
+
   it("the Tower goes after an early skull: the drawn night takes only what is still due", async () => {
     const { t, session, seat } = await start();
     await t.dropTonight(session, seat);

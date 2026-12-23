@@ -9,7 +9,7 @@ import {
   startAcceptanceHost,
   waitForBoardAnimationsSettled,
 } from "./support/acceptance.ts";
-import { act, actByAction, playUntil as sharedPlayUntil } from "./support/device.ts";
+import { act, playUntil as sharedPlayUntil } from "./support/device.ts";
 
 /**
  * CU/03 (PT-07): the no-tower skull lines stack on the Story board, and with the tower the

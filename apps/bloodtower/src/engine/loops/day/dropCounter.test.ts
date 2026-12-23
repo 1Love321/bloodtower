@@ -112,12 +112,6 @@ const pressOffer = (h: Harness, offer: Offer): Status => {
   return pump(h);
 };
 
-const findOffer = (h: Harness, test: (offer: Offer) => boolean, what: string): Offer => {
-  const found = h.offers.find(test);
-  if (!found) throw new Error(`No ${what} offer: ${h.offers.map((o) => o.promptId).join(", ")}`);
-  return found;
-};
-
 /** One whole day. `prompts` counts the nights the table put skulls from the Tower on the Board. */
 const runDay = (
   h: Harness,
