@@ -10,6 +10,7 @@ import { bucketOf } from "../../lib/entities.ts";
 import type { Row } from "../../lib/rows.ts";
 import { ownerOf, packMediaUrl } from "../../lib/stage.ts";
 import { MediaPreview } from "../MediaPreview.tsx";
+import { MediaCanvas } from "../MediaProblem.tsx";
 import { RelatedAudio } from "./AudioEditor.tsx";
 import { poolsWith } from "./GameArtModal.tsx";
 import {
@@ -18,6 +19,7 @@ import {
   MediaTakesTab,
   PromptFields,
   promptDirty,
+  promptless,
   promptStart,
   SaveBar,
   StageCanvas,
@@ -29,6 +31,7 @@ import {
 } from "./MediaTakesTab.tsx";
 import { MouthAnchorCanvas } from "./MouthAnchorCanvas.tsx";
 import type { EditorContext } from "./parts.tsx";
+import { entryPart, type Parts, promptPart, valuesPart } from "./Recovery.tsx";
 
 type Atomic = Extract<SourceAsset, { type: "atomic" }>;
 
@@ -108,6 +111,29 @@ export function ImageEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic 
     point !== undefined ||
     Object.keys(captions).length > 0;
 
+  const parts: Parts = {
+    entry: entryPart(promptless(asset), promptless(draft), (next) =>
+      setDraft(asset.prompt === undefined ? next : { ...next, prompt: asset.prompt }),
+    ),
+    prompt: promptPart(asset.prompt, prompt, setPrompt),
+    anchor: valuesPart(
+      point === undefined ? {} : { "mouth anchor": point },
+      () => own(ctx.authoring.anchors, ctx.row.id),
+      (next) => setPoint(next["mouth anchor"]),
+    ),
+    captions: valuesPart(
+      captions,
+      (key) => {
+        const row = captionRows.find((item) => item.key === key);
+        return row === undefined ? undefined : (storedCaption(row)?.text ?? "");
+      },
+      setCaptions,
+      {
+        gone: (key) => !captionRows.some((row) => row.key === key),
+        label: (key) => `Caption ${key.replace(/^assets:/, "")}`,
+      },
+    ),
+  };
   const save = () => {
     const writes: Write[] = [];
     for (const row of captionRows) {
@@ -143,11 +169,6 @@ export function ImageEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic 
     setCaptions({});
   };
 
-  const loadError = () => {
-    const message = `cannot load image ${owner}/${draft.file}; the server log has the GF_MEDIA_READ or GF_MEDIA_PATH reason.`;
-    console.error(`[GF_MEDIA_LOAD] ${message}`);
-    ctx.notify({ code: "GF_MEDIA_LOAD", message });
-  };
   const thumb = (file: string) => (
     <MediaPreview
       key={file}
@@ -277,16 +298,19 @@ export function ImageEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic 
           </p>
         ) : anchored ? (
           <>
-            <MouthAnchorCanvas
-              key={file}
-              src={packMediaUrl(owner, file)}
-              alt={ctx.row.name}
-              anchor={point ?? own(ctx.authoring.anchors, ctx.row.id)}
-              show={showAnchor}
-              editable={ctx.editable}
-              onChange={setPoint}
-              onLoadError={loadError}
-            />
+            <MediaCanvas key={file} url={packMediaUrl(owner, file)} onError={ctx.notify}>
+              {(src, onLoadError) => (
+                <MouthAnchorCanvas
+                  src={src}
+                  alt={ctx.row.name}
+                  anchor={point ?? own(ctx.authoring.anchors, ctx.row.id)}
+                  show={showAnchor}
+                  editable={ctx.editable}
+                  onChange={setPoint}
+                  onLoadError={onLoadError}
+                />
+              )}
+            </MediaCanvas>
             <div className="transport" role="toolbar" aria-label="Portrait controls">
               <button
                 type="button"
@@ -298,19 +322,26 @@ export function ImageEditor({ ctx, asset }: { ctx: EditorContext; asset: Atomic 
             </div>
           </>
         ) : (
-          <div className="art-preview">
-            {/* biome-ignore lint/performance/noImgElement: local pack media, served raw by /api/media. */}
-            <img
-              key={file}
-              src={packMediaUrl(owner, file)}
-              alt={ctx.row.name}
-              onError={loadError}
-            />
-          </div>
+          <MediaCanvas key={file} url={packMediaUrl(owner, file)} onError={ctx.notify}>
+            {(src, onLoadError) => (
+              <div className="art-preview">
+                {/* biome-ignore lint/performance/noImgElement: local pack media, served raw by /api/media. */}
+                <img src={src} alt={ctx.row.name} onError={onLoadError} />
+              </div>
+            )}
+          </MediaCanvas>
         )}
       </StageCanvas>
       <InspectorTabs tabs={tabs} />
-      <SaveBar dirty={dirty} busy={ctx.busy} problem={problem} onSave={save} onDiscard={discard} />
+      <SaveBar
+        ctx={ctx}
+        parts={parts}
+        dirty={dirty}
+        busy={ctx.busy}
+        problem={problem}
+        onSave={save}
+        onDiscard={discard}
+      />
     </div>
   );
 }

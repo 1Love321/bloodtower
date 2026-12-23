@@ -9,6 +9,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { asAsset, editableEntry, storageOf } from "../../lib/edit-target.ts";
 import { bucketOf } from "../../lib/entities.ts";
 import { ERROR_CODES } from "../../lib/errors.ts";
+import { forget } from "../../lib/recovery.ts";
 import type { Row } from "../../lib/rows.ts";
 import { saveRow } from "../api.ts";
 import { useFollow } from "../opened.ts";
@@ -27,6 +28,7 @@ import {
   useMemoryLifetime,
 } from "./MediaTakesTab.tsx";
 import type { EditorContext } from "./parts.tsx";
+import { pieceOf } from "./Recovery.tsx";
 import { SequenceEditor } from "./SequenceEditor.tsx";
 
 const IMAGE_KINDS = new Set(["image", "portrait", "mouth_set"]);
@@ -212,8 +214,11 @@ export function FocusEditor(props: {
   }, [clean, settled]);
   const [nestedKey, setNestedKey] = useState(() => recall<string | null>(owner, "nested", null));
   const openRow = (key: string) => {
-    if (nestedKey && dirty && !window.confirm("Discard unsaved changes and leave this editor?"))
-      return;
+    if (nestedKey && dirty) {
+      if (!window.confirm("Discard unsaved changes and leave this editor?")) return;
+      const inner = ctx.rows.find((item) => item.key === nestedKey);
+      if (inner) forget(pieceOf({ packId: ctx.packId, row: inner }));
+    }
     const next = key === row.key ? null : key;
     remember(owner, "nested", next);
     setNestedKey(next);

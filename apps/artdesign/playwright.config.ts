@@ -32,6 +32,12 @@ export default defineConfig({
       name: "desktop",
       use: { browserName: "chromium", viewport: { width: 1440, height: 900 } },
     },
+    {
+      // Safari's engine, for how it opens pictures and sound (#1241).
+      name: "webkit",
+      testMatch: "**/media.spec.ts",
+      use: { browserName: "webkit", viewport: { width: 1440, height: 900 } },
+    },
   ],
   webServer: {
     // Build first unless E2E_PREBUILT=1 (a build already made in this checkout).

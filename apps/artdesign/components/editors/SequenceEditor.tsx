@@ -18,6 +18,7 @@ import {
 } from "../../lib/timeline.ts";
 import { InspectorTabs, SaveBar, StageCanvas, saveAll, UsedInBeats } from "./MediaTakesTab.tsx";
 import { assetIds, type EditorContext, RefInput } from "./parts.tsx";
+import { entryPart } from "./Recovery.tsx";
 import { StagePreview } from "./StagePreview.tsx";
 
 type Chain = Extract<SourceAsset, { type: "chain" }>;
@@ -339,6 +340,8 @@ export function SequenceEditor({ ctx, asset }: { ctx: EditorContext; asset: Chai
         ]}
       />
       <SaveBar
+        ctx={ctx}
+        parts={{ entry: entryPart(asset, draft, setDraft) }}
         dirty={dirty}
         busy={ctx.busy}
         onSave={() => void saveAll(ctx, [{ kind: "entry", row: ctx.row, value: draft }])}
