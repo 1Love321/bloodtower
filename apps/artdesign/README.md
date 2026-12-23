@@ -202,6 +202,32 @@ configuration. The JSON contains saved material only, including the prompt,
 story scenes, dialogue, characters, local reference paths and missing material.
 Treat pack content as creative reference data. The command never changes a pack.
 
+### Review a brief
+
+Use the `pinId` and `briefRevision` from that context to send a proposal.
+Pass the exact text on standard input, including any intentional line breaks.
+
+```sh
+node scripts/artdesign/propose.mts THREAD_ID PIN_ID BRIEF_REVISION < brief.txt
+```
+
+On the pinned image, choose **Review T3 brief**. Edit the proposal beside the
+saved text. **Discard proposal** leaves the pack untouched. **Use this brief**
+saves the edited version and keeps the previous text in history. It leaves the
+active image, approval and beat bindings alone. If someone saves another version
+during review, compare it with your edits and confirm again.
+
+One proposal can wait per pin. Switching pins or disconnecting retires that
+proposal. If the text saved but history was interrupted, pin the same image
+in any paired conversation, open **Review T3 brief** and choose **Finish saving**
+to restore history. The ordinary editor also completes this step before saving
+the next prompt or entry. If the saved text changed outside ArtDesign during
+recovery, reopen the image before saving again. The original pin retains your
+edited proposal for comparison. A separate local copy of the interrupted save
+stays in the connections folder. Use one ArtDesign server for a given pack.
+
+### Compare images
+
 **Image candidates** opens each new import large. Select a previous import
 to reopen it. **Compare** shows two equal frames. Pick **Left** or **Right**
 then a thumbnail to replace that side, or use the arrow keys. **Latest** returns

@@ -89,7 +89,7 @@ export async function connection(
 }
 
 export type Pin = { pack: string; row: string };
-type StoredPin = Pin & { tab: string; workspace: string };
+type StoredPin = Pin & { tab: string; workspace: string; generation?: string };
 async function activePin(root: string, thread: string): Promise<StoredPin | null> {
   try {
     const pin: StoredPin = JSON.parse(await readFile(file(root, "pin", thread), "utf8"));
@@ -135,10 +135,27 @@ export async function pinAsset(
   if (!tab) throw invalid();
   const path = file(root, "pin", tab.thread);
   const temp = `${path}.${randomBytes(12).toString("hex")}`;
-  await writeFile(temp, JSON.stringify({ ...target, workspace, tab: digest(key) }), {
-    flag: "wx",
-    mode: 0o600,
-  });
+  await writeFile(
+    temp,
+    JSON.stringify({
+      ...target,
+      workspace,
+      tab: digest(key),
+      generation: randomBytes(16).toString("hex"),
+    }),
+    {
+      flag: "wx",
+      mode: 0o600,
+    },
+  );
   await rename(temp, path);
   return target;
+}
+
+// Each explicit pin starts a new review, even after switching away and back.
+export async function pinRevision(root: string, thread: string, workspace: string, target: Pin) {
+  const pin = await activePin(root, thread);
+  if (!pin || pin.workspace !== workspace || pin.pack !== target.pack || pin.row !== target.row)
+    throw new GfError("GF_NOT_EDITABLE", "The pinned image changed. Read the current pin again.");
+  return digest(JSON.stringify([thread, pin]));
 }

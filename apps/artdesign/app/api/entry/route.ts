@@ -1,7 +1,10 @@
 import { GfError } from "../../../lib/errors.ts";
+import { recoverBrief } from "../../../lib/server/brief.ts";
 import { loadConfig } from "../../../lib/server/config.ts";
 import { saveEntry } from "../../../lib/server/edit.ts";
 import { errorResponse, jsonBody, saved, stringField } from "../../../lib/server/http.ts";
+import { workRoot } from "../../../lib/server/pair.ts";
+import { serialize } from "../../../lib/server/serialize.ts";
 
 /** PUT { pack, row, value }: save one row's value. Base rows are refused in story mode. */
 export async function PUT(request: Request): Promise<Response> {
@@ -10,7 +13,11 @@ export async function PUT(request: Request): Promise<Response> {
     if (!Object.hasOwn(body, "value")) throw new GfError("GF_BAD_REQUEST", '"value" is missing.');
     const config = loadConfig();
     const pack = stringField(body, "pack");
-    await saveEntry(config, pack, stringField(body, "row"), body.value);
+    const row = stringField(body, "row");
+    await serialize(async () => {
+      await recoverBrief(workRoot(), config, { pack, row });
+      await saveEntry(config, pack, row, body.value);
+    });
     return Response.json(await saved(config, pack));
   } catch (error) {
     return errorResponse(error, "save entry");

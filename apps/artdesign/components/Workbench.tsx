@@ -13,12 +13,22 @@ const message = (error: unknown) => {
   console.error(notice.code, notice.message);
   return `${notice.code} · ${notice.message}`;
 };
-type Tab = { session: string; thread: string; expires: number; pin: Pin | null };
+export type Tab = { session: string; thread: string; expires: number; pin: Pin | null };
 const storage = "artdesign.t3";
-export function Conversation({ pack, row }: { pack: string; row: Row | undefined }) {
+export function Conversation({
+  pack,
+  row,
+  tab,
+  setTab,
+}: {
+  pack: string;
+  row: Row | undefined;
+  tab: Tab | null;
+  setTab: React.Dispatch<React.SetStateAction<Tab | null>>;
+}) {
   const [saving, setSaving] = useState(false);
   const started = useRef(false);
-  const [tab, setTab] = useState<Tab | null>(null);
+
   const [error, setError] = useState("");
   useEffect(() => {
     if (started.current) return;
@@ -46,7 +56,7 @@ export function Conversation({ pack, row }: { pack: string; row: Row | undefined
       if (asNotice(e).code === "GF_BAD_REQUEST") sessionStorage.removeItem(storage);
       setError(message(e));
     });
-  }, []);
+  }, [setTab]);
   useEffect(() => {
     if (!tab) return;
     const timer = setTimeout(() => {
@@ -55,7 +65,7 @@ export function Conversation({ pack, row }: { pack: string; row: Row | undefined
       setError("GF_BAD_REQUEST · Session expired. Ask T3 for a fresh link.");
     }, tab.expires - Date.now());
     return () => clearTimeout(timer);
-  }, [tab]);
+  }, [tab, setTab]);
   async function disconnect() {
     if (!tab) return;
     await post({ action: "disconnect", key: tab.session });

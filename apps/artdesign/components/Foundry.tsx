@@ -35,6 +35,7 @@ import {
   type ViewFilter,
 } from "../lib/view.ts";
 import { asNotice, call, type Notice } from "./api.ts";
+import { BriefReview } from "./BriefReview.tsx";
 import { FocusEditor } from "./editors/FocusEditor.tsx";
 import { MediaPreview } from "./MediaPreview.tsx";
 import { draftGroups, Release, Review, type Snapshot } from "./Review.tsx";
@@ -42,7 +43,7 @@ import { RowStudio } from "./RowStudio.tsx";
 import { StudioDrawer } from "./StudioDrawer.tsx";
 import { StudioPanel } from "./StudioPanel.tsx";
 import type { StudioContext } from "./studio-context.ts";
-import { Conversation, Workbench } from "./Workbench.tsx";
+import { Conversation, type Tab, Workbench } from "./Workbench.tsx";
 
 export type PackOption = {
   id: string | null;
@@ -142,6 +143,7 @@ const dirty = () =>
 
 export function Foundry(props: Props) {
   const router = useRouter();
+  const [tab, setTab] = useState<Tab | null>(null);
   const [view, setView] = useState<View>(() => viewOf(props.rows, props.initialRow));
   const [filter, setFilter] = useState<ViewFilter>({
     section: ALL,
@@ -419,7 +421,7 @@ export function Foundry(props: Props) {
     <div className="foundry">
       <header className="topbar" inert={studioOpen}>
         <h1>Artdesign</h1>
-        <Conversation pack={props.packId} row={row} />
+        <Conversation tab={tab} setTab={setTab} pack={props.packId} row={row} />
         <label className="field inline">
           <span>Pack</span>
           <select
@@ -773,6 +775,17 @@ export function Foundry(props: Props) {
         <section className="inspector-col" aria-label="Inspector">
           {row ? (
             <>
+              {tab?.pin?.pack === props.packId && tab.pin.row === row.key && !row.suppressed && (
+                <BriefReview
+                  key={JSON.stringify([tab.session, props.packId, row.key])}
+                  target={tab.pin}
+                  session={tab.session}
+                  busy={busy}
+                  dirty={dirty}
+                  readOnly={row.readOnly}
+                  afterWrite={afterWrite}
+                />
+              )}
               <FocusEditor
                 // Not `tags`: no editor shows them, and an import writes them while this one is open
                 // with unsaved edits and search results.

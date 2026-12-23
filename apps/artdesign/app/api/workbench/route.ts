@@ -1,8 +1,15 @@
 import { GfError } from "../../../lib/errors.ts";
+import { type ReviewRequest, reviewBrief } from "../../../lib/server/brief.ts";
 import { addCandidate, candidateImage, candidates } from "../../../lib/server/candidates.ts";
 import { loadConfig } from "../../../lib/server/config.ts";
 import { savedBrief, scope } from "../../../lib/server/context.ts";
-import { errorResponse, imageForm, jsonBody, stringField } from "../../../lib/server/http.ts";
+import {
+  errorResponse,
+  imageForm,
+  jsonBody,
+  saved,
+  stringField,
+} from "../../../lib/server/http.ts";
 import { openWorkspace } from "../../../lib/server/packs.ts";
 import {
   checkOrigin,
@@ -13,6 +20,7 @@ import {
   workRoot,
 } from "../../../lib/server/pair.ts";
 import { capability } from "../../../lib/server/providers.ts";
+import { serialize } from "../../../lib/server/serialize.ts";
 
 export async function POST(request: Request) {
   try {
@@ -31,9 +39,30 @@ export async function POST(request: Request) {
         tab ? { ...tab, pin: await visiblePin(root, tab.thread, scope(config)) } : null,
       );
     };
-    if (action === "resume" || action === "disconnect") return await session(action);
+    if (action === "resume" || action === "disconnect")
+      return await serialize(() => session(action));
     const pack = stringField(body, "pack");
     const row = stringField(body, "row");
+    if (action === "review" || action === "discard" || action === "accept") {
+      return await serialize(async () => {
+        const tab = await connection(root, "resume", stringField(body, "key"), origin, "", "");
+        if (!tab) throw new GfError("GF_BAD_REQUEST", "Reconnect to T3.");
+        const request: ReviewRequest =
+          action === "review"
+            ? { action }
+            : action === "discard"
+              ? { action, id: stringField(body, "id") }
+              : {
+                  action,
+                  id: stringField(body, "id"),
+                  text: stringField(body, "text"),
+                  revision: stringField(body, "revision"),
+                };
+        const proposal = await reviewBrief(root, config, tab.thread, { pack, row }, request);
+        const result = action === "accept" && !proposal ? await saved(config, pack) : null;
+        return Response.json({ proposal, result });
+      });
+    }
     const workspace = await openWorkspace(config, pack);
     const entry = workspace.rows.find((item) => item.key === row);
     if (!entry || entry.suppressed)
@@ -43,7 +72,9 @@ export async function POST(request: Request) {
       throw new GfError("GF_BAD_REQUEST", "Choose an image asset.");
     if (action === "pin")
       return Response.json(
-        await pinAsset(root, stringField(body, "key"), origin, scope(config), { pack, row }),
+        await serialize(() =>
+          pinAsset(root, stringField(body, "key"), origin, scope(config), { pack, row }),
+        ),
       );
     if (action === "tools" || action === "check") {
       const selected = body.tool;

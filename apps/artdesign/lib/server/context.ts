@@ -1,11 +1,12 @@
 import { stat } from "node:fs/promises";
 import type { SourceAsset } from "@dark-tower/pack-core";
+import { own } from "../authoring.ts";
 import { speakersByLine } from "../character.ts";
 import { GfError } from "../errors.ts";
 import type { Row } from "../rows.ts";
 import type { Config } from "./config.ts";
 import { openWorkspace, resolveInside } from "./packs.ts";
-import { digest, pinned } from "./pair.ts";
+import { digest, pinned, pinRevision } from "./pair.ts";
 
 export const scope = (config: Config) => digest(JSON.stringify([config.packsRoot, config.baseDir]));
 export function savedBrief(row: Row) {
@@ -16,6 +17,7 @@ export async function creativeContext(root: string, thread: string, config: Conf
   const pin = await pinned(root, thread, scope(config));
   if (!pin)
     throw new GfError("GF_BAD_REQUEST", "Pair ArtDesign and choose Work with T3 on an image.");
+  const pinId = await pinRevision(root, thread, scope(config), pin);
   const ws = await openWorkspace(config, pin.pack);
   const row = ws.rows.find((r) => r.key === pin.row);
   if (
@@ -73,10 +75,16 @@ export async function creativeContext(root: string, thread: string, config: Conf
       : null;
   if (!story?.chapters?.length && !story?.scenes?.length) missing.push("story");
   const latest = await pinned(root, thread, scope(config));
-  if (latest?.pack !== pin.pack || latest.row !== pin.row)
+  if (
+    latest?.pack !== pin.pack ||
+    latest.row !== pin.row ||
+    (await pinRevision(root, thread, scope(config), pin)) !== pinId
+  )
     throw new GfError("GF_BAD_REQUEST", "The T3 target changed. Read the current pin again.");
   return {
     ...pin,
+    pinId,
+    briefRevision: briefRevision(row, own(ws.active.authoring.history, row.id)),
     readOnly: row.readOnly,
     prompt,
     lore: (row.value as { lore?: string }).lore,
@@ -88,3 +96,6 @@ export async function creativeContext(root: string, thread: string, config: Conf
     missing,
   };
 }
+
+export const briefRevision = (row: Row, history: unknown) =>
+  digest(JSON.stringify([savedBrief(row), history ?? []]));
