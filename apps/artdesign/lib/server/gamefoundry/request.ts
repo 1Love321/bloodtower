@@ -1,5 +1,5 @@
-// One way out to GameFoundry (#1242, its docs/INTEGRATION_CONTRACT.md 0.2.0). It only sends GET. Every request goes
-// to the configured origin on a path built here, a redirect fails, and size and time are capped.
+// One way out to GameFoundry (#1242, its docs/INTEGRATION_CONTRACT.md 0.2.0). Reads are GET. The few others
+// are things an author presses a button for, and none is sent twice. Every request goes to the configured origin on a path built here, a redirect fails, and size and time are capped.
 // URLs inside an answer are never followed.
 import { errorText, GfError } from "../../errors.ts";
 
@@ -62,6 +62,7 @@ async function get(
   query: Query,
   limit: number,
   ms: number,
+  send?: { method: "POST" | "PUT"; body: Record<string, unknown> },
 ): Promise<{ bytes: Uint8Array; path: string }> {
   const url = address(source, parts, query);
   const path = url.pathname;
@@ -80,6 +81,13 @@ async function get(
     response = await (source.fetch ?? fetch)(url, {
       redirect: "error",
       signal: AbortSignal.timeout(limitMs),
+      ...(send === undefined
+        ? {}
+        : {
+            method: send.method,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(send.body),
+          }),
     });
   } catch (error) {
     throw (
@@ -114,7 +122,21 @@ export async function getJson(
   query: Query = {},
   ms: number = JSON_MS,
 ): Promise<unknown> {
-  const { bytes, path } = await get(source, parts, query, JSON_BYTES, ms);
+  return parsed(await get(source, parts, query, JSON_BYTES, ms));
+}
+
+/** Only for something the author asked for: it changes what GameFoundry keeps, or makes it work. */
+export async function postJson(
+  source: Source,
+  parts: readonly string[],
+  body: Record<string, unknown>,
+  ms: number,
+  method: "POST" | "PUT" = "POST",
+): Promise<unknown> {
+  return parsed(await get(source, parts, {}, JSON_BYTES, ms, { method, body }));
+}
+
+function parsed({ bytes, path }: { bytes: Uint8Array; path: string }): unknown {
   try {
     return JSON.parse(new TextDecoder().decode(bytes));
   } catch (error) {

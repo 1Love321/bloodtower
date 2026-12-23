@@ -162,8 +162,53 @@ button.ghost {
   grid-row: 2;
 }
 
-.studio-shell {
+.studio-shell,
+.easel-layer,
+.list-layer {
   grid-row: 3;
+  min-height: 0;
+}
+
+/* The wall and the easel have their own headers ; notices lie over them. */
+.foundry.on-wall,
+.foundry.on-easel {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.foundry.on-wall > .notices,
+.foundry.on-easel > .notices {
+  grid-row: 1;
+}
+
+.foundry.on-easel > .easel-layer {
+  grid-row: 2;
+}
+
+.list-shell {
+  display: grid;
+  height: 100%;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.list-shell .views {
+  flex-flow: row wrap;
+}
+
+.list-shell .views .view {
+  gap: 8px;
+  border-left: 0;
+  border-bottom: 2px solid transparent;
+}
+
+.list-shell .views .view[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+}
+
+.list-shell .views .view-all {
+  order: -1;
+  margin: 0;
+  border-top: 0;
 }
 
 .notices {
@@ -182,7 +227,7 @@ button.ghost {
 
 .studio-shell {
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr) 360px;
+  grid-template-columns: minmax(0, 1fr) 360px;
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
 }
@@ -414,6 +459,22 @@ button.ghost {
   border: 1px solid var(--ok);
 }
 
+.report-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 14px;
+  background: #1a1a1c;
+  color: var(--text);
+  font-size: 14px;
+}
+.report-line button {
+  border: 0;
+  background: none;
+  text-decoration: underline;
+}
 .report.failed {
   border-color: var(--error);
 }

@@ -3,7 +3,7 @@
 import { extname } from "node:path";
 import { GfError } from "../../errors.ts";
 import { Fields } from "./fields.ts";
-import { getFile, getJson, type Source } from "./request.ts";
+import { getFile, getJson, postJson, type Source } from "./request.ts";
 
 export type Page<T> = { total: number; more: boolean; items: T[] };
 
@@ -174,6 +174,15 @@ function whole(id: number): string {
 export const artItem = async (id: number, source: Source = {}): Promise<Art> =>
   art(new Fields(await getJson(source, ["api", "art", "assets", whole(id)]), "art item"));
 
+/** GameFoundry downloads a piece's files from the catalog's site here. */
+const DOWNLOAD_MS = 120_000;
+
+/** Have GameFoundry download one piece's files. Only on the author's request. */
+export async function downloadArt(id: number, source: Source = {}): Promise<Art> {
+  await postJson(source, ["api", "art", "assets", whole(id), "cache"], {}, DOWNLOAD_MS);
+  return artItem(id, source);
+}
+
 export async function referenceCollections(source: Source = {}): Promise<Collection[]> {
   const body = await getJson(source, ["api", "references", "collections"]);
   return new Fields(body, "collections").each("collections", (item) => ({
@@ -257,8 +266,32 @@ export async function concepts(source: Source = {}): Promise<ConceptSummary[]> {
   }));
 }
 
-export async function concept(id: string, source: Source = {}): Promise<Concept> {
-  const item = new Fields(await getJson(source, ["api", "concepts", id]), "concept");
+export const concept = async (id: string, source: Source = {}): Promise<Concept> =>
+  conceptOf(await getJson(source, ["api", "concepts", id]));
+
+/** A language model on a laptop takes its time. */
+const THINK_MS = 180_000;
+type Kind = "image" | "audio";
+
+export const startConcept = async (
+  prompt: string,
+  kind: Kind,
+  source: Source = {},
+): Promise<Concept> =>
+  conceptOf(await postJson(source, ["api", "concepts"], { prompt, type: kind }, THINK_MS));
+
+export const refineConcept = async (
+  id: string,
+  feedback: string,
+  kind: Kind,
+  source: Source = {},
+): Promise<Concept> =>
+  conceptOf(
+    await postJson(source, ["api", "concepts", id, "refine"], { feedback, type: kind }, THINK_MS),
+  );
+
+function conceptOf(body: unknown): Concept {
+  const item = new Fields(body, "concept");
   return {
     id: item.text("id"),
     subject: item.text("initialPrompt"),
@@ -302,5 +335,65 @@ export async function conceptHandoff(id: string, source: Source = {}): Promise<C
     avoid: prompts.text("negativePrompt"),
     sound: prompts.text("audioPrompt"),
     pinned: item.each("references", art),
+  };
+}
+
+/** A project holds the art direction a second opinion is given against. */
+export async function createProject(
+  name: string,
+  direction: string,
+  source: Source = {},
+): Promise<string> {
+  const body = await postJson(
+    source,
+    ["api", "projects"],
+    { name, artDirection: { summary: direction } },
+    15_000,
+  );
+  return new Fields(body, "project").text("id");
+}
+
+export async function setDirection(
+  project: string,
+  direction: string,
+  source: Source = {},
+): Promise<void> {
+  await postJson(
+    source,
+    ["api", "projects", project, "art-direction"],
+    { summary: direction },
+    15_000,
+    "PUT",
+  );
+}
+
+export type Critique = {
+  /** False: rules put it together, and no language model read anything. */
+  byModel: boolean;
+  summary: string;
+  findings: string[];
+  recommendations: string[];
+};
+
+/** A critique of words. The contract takes no picture (docs/gamefoundry-contract.md). */
+export async function critique(
+  project: string,
+  subject: string,
+  notes: string,
+  source: Source = {},
+): Promise<Critique> {
+  const body = await postJson(
+    source,
+    ["api", "projects", project, "critique"],
+    { subject, notes },
+    THINK_MS,
+  );
+  const item = new Fields(body, "critique");
+  const said = item.in("critique");
+  return {
+    byModel: item.flag("modelUsed"),
+    summary: said.text("summary"),
+    findings: said.texts("findings"),
+    recommendations: said.texts("recommendations"),
   };
 }

@@ -35,6 +35,7 @@ export const ERROR_CODES = {
   GF_APPROVE_CONFIRM: "Approving to final needs the author's explicit confirmation (DEC-384).",
   GF_ASSET_EXISTS: "An asset or file with that id already exists.",
   GF_DROP_INVALID: "The dropped file or its draft asset is invalid.",
+  GF_LOOK_ONLY: "The reference library is for looking only.",
   GF_AI_OFFLINE: "The local AI helper cannot be reached.",
   GF_AI_RESPONSE: "The local AI helper sent an answer Artdesign cannot use.",
   GF_BAD_REQUEST: "The request is malformed.",

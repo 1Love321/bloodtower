@@ -5,6 +5,8 @@ import { makeWorkspace, REPO_ROOT, ROOT_ENV, workspace } from "./e2e/support/wor
 // e2e/support/workspace.ts); the specs edit those packs, so they run one at a time in one worker.
 // Port 4798 (dev uses 4799, Bloodtower's e2e 4788); ARTDESIGN_E2E_PORT moves it.
 const port = Number(process.env.ARTDESIGN_E2E_PORT ?? 4798);
+const gamefoundryPort = port + 1000;
+process.env.GF_E2E_GAMEFOUNDRY = String(gamefoundryPort);
 const baseURL = `http://127.0.0.1:${port}`;
 
 // The runner makes the workspace once; each worker loads this file again and finds it in the env.
@@ -60,6 +62,8 @@ export default defineConfig({
       // Nothing listens on port 9: the AI helper is off, as it is with no local model running.
       ARTDESIGN_AI_URL: "http://127.0.0.1:9/v1",
       ARTDESIGN_AI_MODEL: "",
+      // Stopped unless a spec starts the simulated one there. Never the real service.
+      GAMEFOUNDRY_URL: `http://127.0.0.1:${gamefoundryPort}`,
       NEXT_TELEMETRY_DISABLED: "1",
     },
     reuseExistingServer: false,

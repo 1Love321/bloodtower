@@ -7,7 +7,9 @@ import { type Renderer, StudioError } from "@dark-tower/pack-core/studio";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GfError } from "../errors.ts";
 import { APPROVE_CONFIRM, approveAsset } from "./approve.ts";
+import { rememberLookOnly } from "./look-only.ts";
 import { openWorkspace } from "./packs.ts";
+import { workRoot } from "./pair.ts";
 import { takeRevision } from "./review.ts";
 import {
   studioAttachGlow,
@@ -296,6 +298,19 @@ describe("glow masks", () => {
       status: "draft",
       pack: "base",
     });
+  });
+
+  it("refuses a mask from the reference library", async () => {
+    vi.stubEnv("BLOODTOWER_HOME", packs.root);
+    try {
+      await rememberLookOnly(workRoot(), "study-a/mask.png", png(64, 64));
+      expect(
+        await codeOf(() => studioAttachGlow(packs.config, "base", "painting.hall", png(64, 64))),
+      ).toBe("GF_LOOK_ONLY");
+      baseUnchanged();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("renders an AI mask only with confirmation", async () => {

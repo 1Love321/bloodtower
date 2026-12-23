@@ -2,7 +2,8 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { openRow, openTab } from "./support/app.ts";
+import { openDetails, openRow, openTab } from "./support/app.ts";
+import { addTake, DOT } from "./support/takes.ts";
 import { BASE_ID, REPO_ROOT, STORY_ID, workspace } from "./support/workspace.ts";
 
 test("a conversation opens an unpinned image, imports beside the final and disconnects", async ({
@@ -28,19 +29,16 @@ test("a conversation opens an unpinned image, imports beside the final and disco
   const disconnect = page.getByRole("button", { name: /thread-1.*Disconnect/ });
   await expect(disconnect).toBeVisible();
   expect(page.url()).not.toContain("#pair");
+  await openDetails(page);
   await page.getByText("Image candidates", { exact: true }).click();
-  await expect(page.getByText(/Missing API key/).first()).toBeVisible();
-  await page.getByLabel("Import image", { exact: true }).setInputFiles({
-    name: "study.png",
-    mimeType: "image/png",
-    buffer: Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-      "base64",
-    ),
-  });
-  await expect(page.getByRole("dialog").getByText(/study.png · 1 × 1/)).toBeVisible();
+  await page.getByRole("button", { name: "Add a take" }).click();
+  await page
+    .getByLabel("Choose a picture", { exact: true })
+    .setInputFiles({ name: "study.png", mimeType: "image/png", buffer: DOT });
+  await expect(page.getByText("Added.", { exact: true })).toBeVisible();
   await page.reload();
   await expect(disconnect).toBeVisible();
+  await openDetails(page);
   await page.getByText("Image candidates", { exact: true }).click();
   await expect(page.getByText(/study.png · 1 × 1/)).toBeVisible();
   await disconnect.click();
@@ -87,27 +85,16 @@ test("compare two older images at equal scale and return to latest with an unsav
   const { baseDir } = workspace();
   const pack = join(baseDir, "pack.json");
   const before = readFileSync(pack);
-  const editor = await openRow(page, BASE_ID, "assets:portrait.hero-b", "portrait.hero-b");
+  const row = "assets:portrait.hero-b";
+  const editor = await openRow(page, BASE_ID, row, "portrait.hero-b");
+  for (const name of ["one", "two", "three"]) await addTake(page, row, `${name}.png`, DOT, BASE_ID);
   await openTab(editor, "Media & Takes");
   const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
   await prompt.fill("Keep the ink wash");
   await page.getByText("Image candidates", { exact: true }).click();
   const gallery = page.getByRole("dialog", { name: "Candidate gallery" });
-  for (const name of ["one", "two", "three"]) {
-    await page.getByLabel("Import image", { exact: true }).setInputFiles({
-      name: `${name}.png`,
-      mimeType: "image/png",
-      buffer: Buffer.from(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-        "base64",
-      ),
-    });
-    await expect(gallery.getByRole("img", { name: `${name}.png` })).toHaveJSProperty(
-      "naturalWidth",
-      1,
-    );
-    if (name !== "three") await page.keyboard.press("Escape");
-  }
+  await page.getByRole("button", { name: /three.png ·/ }).click();
+  await expect(gallery.getByRole("img", { name: "three.png" })).toBeVisible();
   const writes: string[] = [];
   page.on("request", (r) => {
     if (r.method() !== "GET") writes.push(r.url());
@@ -150,30 +137,10 @@ test("reopening an older candidate distinguishes saved changes and retries faile
   try {
     data.assets[id].prompt = "Dawn under cloud";
     writeFileSync(file, JSON.stringify(data));
-    // Hold the initial read until the file selection has arrived.
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await page.route("**/api/workbench", async (route) => {
-      if (
-        route.request().headers()["content-type"]?.includes("application/json") &&
-        route.request().postDataJSON().action === "list"
-      )
-        await gate;
-      await route.continue();
-    });
+    await page.goto(`/?pack=${BASE_ID}`);
+    await addTake(page, `assets:${id}`, "cloud.png", DOT, BASE_ID);
     await open();
-    await expect(page.getByText("Working…", { exact: true })).toBeVisible();
-    await page.getByLabel("Import image", { exact: true }).setInputFiles({
-      name: "cloud.png",
-      mimeType: "image/png",
-      buffer: Buffer.from(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-        "base64",
-      ),
-    });
-    release();
+    await page.getByRole("button", { name: /cloud.png ·/ }).click();
     await expect(gallery.getByText("Dawn under cloud")).toBeVisible();
     await page.keyboard.press("Escape");
     data.assets[id].prompt = "Dawn with clear sky";
@@ -200,15 +167,11 @@ test("Use as draft can be cancelled before replacing a final story image", async
   const before = readFileSync(pack);
   const name = `well-${testInfo.repeatEachIndex}-${testInfo.retry}.png`;
   try {
-    const bytes = Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-      "base64",
-    );
+    const bytes = DOT;
     await openRow(page, STORY_ID, "assets:bd.egans-end", "bd.egans-end");
+    await addTake(page, "assets:bd.egans-end", name, bytes);
     await page.getByText("Image candidates", { exact: true }).click();
-    await page
-      .getByLabel("Import image", { exact: true })
-      .setInputFiles({ name, mimeType: "image/png", buffer: bytes });
+    await page.getByRole("button", { name: `${name} ·` }).click();
     const save = page.getByRole("button", { name: "Use as draft" });
     let question = "";
     page.once("dialog", async (d) => {

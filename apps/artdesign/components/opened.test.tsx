@@ -52,6 +52,7 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/workbench") return Response.json([]);
       if (url !== "/api/entry" && url !== "/api/authoring") {
         return Response.json({ available: false, url: "x", reason: "off" });
       }
@@ -62,6 +63,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  // The place is kept in the address.
+  history.replaceState(null, "", "/");
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -75,9 +78,12 @@ const page = (rows = packRows(), artDirection = "old") => {
       packId="base"
       packName="Base"
       baseId="base"
+      wall={[]}
+      listed
       rows={rows}
       packsDir="/packs/out"
       initialRow={`assets:${HALL}`}
+      detailed
       authoring={authoring}
       baseAuthoring={emptyAuthoring()}
       autoCompile={false}
@@ -193,10 +199,11 @@ it("takes the refusal away with the edit it was about", async () => {
   await click("Save");
   expect(screen.getByRole("button", { name: DISCARD })).toBeTruthy();
   // Leaving drops the edit. A choice about it must not reach the next piece.
-  fireEvent.click(screen.getByRole("tab", { name: "All Assets" }));
+  fireEvent.click(screen.getByRole("button", { name: "List" }));
   await act(async () => {
     fireEvent.click(screen.getByText("hall-voice", { selector: "td .mono" }));
   });
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
   expect(screen.getByRole("complementary", { name: "Editor: hall-voice" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: DISCARD })).toBeNull();
 });

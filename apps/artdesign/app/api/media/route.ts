@@ -4,6 +4,7 @@ import { loadConfig } from "../../../lib/server/config.ts";
 import { errorResponse } from "../../../lib/server/http.ts";
 import { readMedia } from "../../../lib/server/media-file.ts";
 import { revision } from "../../../lib/server/review.ts";
+import { smallPicture } from "../../../lib/server/small-picture.ts";
 
 const TYPES: Record<string, string> = {
   ".png": "image/png",
@@ -28,6 +29,14 @@ export async function GET(request: Request): Promise<Response> {
     const expected = url.searchParams.get("revision");
     if (expected && revision(file, data) !== expected)
       throw new GfError("GF_MEDIA_READ", "Take changed. Reload to review it.");
+    if (url.searchParams.get("size") === "small") {
+      const small = await smallPicture(file, data);
+      if (small) {
+        return new Response(new Uint8Array(small), {
+          headers: { "content-type": "image/webp", "cache-control": "no-store" },
+        });
+      }
+    }
     const type = TYPES[extname(file).toLowerCase()] ?? "application/octet-stream";
     const size = data.length;
     const headers = new Headers({

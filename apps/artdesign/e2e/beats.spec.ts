@@ -3,14 +3,14 @@
 // way back to the beat that keeps the filters and the live preview.
 import { listBeats } from "@dark-tower/pack-core";
 import { expect, test } from "@playwright/test";
-import { idle, openTab, saveButton, stage } from "./support/app.ts";
+import { idle, openList, openTab, saveButton, stage } from "./support/app.ts";
 import { readPack } from "./support/packs.ts";
 import { BASE_ID, STORY_ID, workspace } from "./support/workspace.ts";
 
 const ws = workspace();
 
-test("a pack opens on Beats & Scenes listing every registry beat", async ({ page }) => {
-  await page.goto(`/?pack=${BASE_ID}`);
+test("Beats & Scenes lists every registry beat", async ({ page }) => {
+  await openList(page, BASE_ID, "Beats & Scenes");
   const beatsView = page.getByRole("tab", { name: "Beats & Scenes" });
   await expect(beatsView).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("table", { name: "Beats" }).locator("tbody tr")).toHaveCount(
@@ -26,17 +26,13 @@ test("a pack opens on Beats & Scenes listing every registry beat", async ({ page
 });
 
 test("a row in the URL still opens that row", async ({ page }) => {
-  await page.goto(`/?pack=${BASE_ID}&row=${encodeURIComponent("characters:narrator")}`);
-  await expect(page.getByRole("tab", { name: "Characters & NPCs" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await page.goto(`/?pack=${BASE_ID}&row=${encodeURIComponent("characters:narrator")}&details=1`);
   await expect(page.getByRole("complementary", { name: "Editor: narrator" })).toBeVisible();
 });
 
 test("filter beats, open one, edit a bound asset and come back to the beat", async ({ page }) => {
   const id = "vo.narrator.battle-fall";
-  await page.goto(`/?pack=${BASE_ID}`);
+  await openList(page, BASE_ID, "Beats & Scenes");
   const beats = page.getByRole("table", { name: "Beats" });
   const rowOf = (beatId: string) => beats.getByRole("row").filter({ hasText: beatId });
 
@@ -82,16 +78,17 @@ test("filter beats, open one, edit a bound asset and come back to the beat", asy
   // Back to the beat: the filters are as they were, and the live preview is still there.
   await page.getByRole("button", { name: "Back to beat" }).press("Enter");
   await expect(beat).toBeVisible();
+  await expect(stage(page).getByRole("region", { name: "Live preview" })).toBeVisible();
+  await page.getByRole("button", { name: "List", exact: true }).click();
   await expect(page.getByLabel("Search beats")).toHaveValue("battle.defeat");
   await expect(page.getByLabel("Beat origin")).toHaveValue("base");
   await expect(page.getByLabel("Channel")).toHaveValue("voice");
   await expect(page.getByLabel("Beat status")).toHaveValue("final");
   await expect(rowOf("battle.start")).toHaveCount(0);
-  await expect(stage(page).getByRole("region", { name: "Live preview" })).toBeVisible();
 });
 
 test("in a story, an inherited base asset opens read-only", async ({ page }) => {
-  await page.goto(`/?pack=${STORY_ID}`);
+  await openList(page, STORY_ID, "Beats & Scenes");
   const beats = page.getByRole("table", { name: "Beats" });
   await beats.getByRole("row").filter({ hasText: "day.dawn" }).click();
   const beat = page.getByRole("complementary", { name: "Editor: day.dawn" });

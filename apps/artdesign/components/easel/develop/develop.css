@@ -1,0 +1,150 @@
+.easel-stage.develop {
+  overflow: auto;
+  place-items: start center;
+}
+.brief-sheet,
+.suggestion {
+  display: grid;
+  width: min(720px, 100%);
+  gap: 26px;
+  padding: 24px 4px 40px;
+}
+.brief-sheet label {
+  display: grid;
+  gap: 4px;
+}
+.brief-sheet label > span,
+.brief-add legend {
+  color: #a3a3a0;
+  font-size: 14px;
+  font-weight: 500;
+}
+.easel .brief-sheet textarea {
+  margin-left: -12px;
+  padding: 6px 12px;
+  border-color: transparent;
+  background: none;
+  field-sizing: content;
+  font-size: 21px;
+  line-height: 1.5;
+  resize: none;
+}
+.easel .brief-sheet textarea:hover:not(:read-only) {
+  background: #ffffff08;
+}
+.easel .brief-sheet textarea:focus {
+  border-color: #3a3a3e;
+  outline: none;
+  background: #1a1a1c;
+}
+.brief-empty {
+  color: #a3a3a0;
+  font-size: 21px;
+}
+.brief-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.brief-add button {
+  color: #a3a3a0;
+}
+.brief-add button:first-of-type {
+  margin-left: -14px;
+}
+.easel button.quiet {
+  width: 100%;
+  background: #1a1a1c;
+}
+.easel button.quiet:hover:not(:disabled) {
+  background: #2a2a2d;
+}
+.easel-note button {
+  min-height: 32px;
+  padding: 2px 6px;
+  text-decoration: underline;
+}
+.brief-history summary {
+  padding: 8px 0;
+  cursor: pointer;
+}
+.brief-history ol {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.brief-history time {
+  color: #a3a3a0;
+  font-size: 13px;
+}
+.brief-history p {
+  font-size: 14px;
+  white-space: pre-wrap;
+}
+.brief-history li button {
+  min-height: 32px;
+  margin-left: -8px;
+  padding: 2px 8px;
+  text-decoration: underline;
+}
+.suggestion header p {
+  color: #a3a3a0;
+}
+.suggestion-text {
+  font-size: 19px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.easel .suggestion-text button {
+  display: inline;
+  min-height: 0;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: #ffffff0f;
+  font: inherit;
+  text-align: left;
+  white-space: pre-wrap;
+}
+.easel .suggestion-text button[aria-pressed="false"] {
+  background: none;
+  opacity: 0.6;
+  outline: 1px dashed #77777a;
+}
+.suggestion del {
+  color: #ffb4ab;
+}
+.suggestion ins {
+  color: #8fdcb0;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.suggestion footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.easel .recovery {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #1a1a1c;
+  font-size: 14px;
+}
+.easel .recovery dl {
+  max-height: 30vh;
+  overflow: auto;
+}
+.easel .recovery dd {
+  margin: 0 0 6px;
+  white-space: pre-wrap;
+}
+.easel .recovery .primary {
+  background: #f1f1ef;
+  color: #111;
+}

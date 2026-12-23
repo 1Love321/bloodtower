@@ -1,5 +1,6 @@
 // Issue #1046: the Quiet Studio shell at the desktop viewport. Read-only: nothing is saved.
 import { expect, type Locator, test } from "@playwright/test";
+import { openDetails, openList, openRow } from "./support/app.ts";
 import { BASE_ID, STORY_ID } from "./support/workspace.ts";
 
 const box = async (locator: Locator) => {
@@ -8,14 +9,12 @@ const box = async (locator: Locator) => {
   return found;
 };
 
-test("a 48px top bar over a 260px sidebar, the stage and a 360px inspector", async ({ page }) => {
-  await page.goto(`/?pack=${BASE_ID}`);
+test("a 48px top bar over the stage and a 360px inspector", async ({ page }) => {
+  await openRow(page, BASE_ID, "assets:bd.dawn", "bd.dawn");
   expect(await box(page.getByRole("banner"))).toMatchObject({ y: 0, height: 48 });
-  const views = await box(page.getByRole("tablist", { name: "Views" }));
   const stage = await box(page.getByRole("main", { name: "Center Stage" }));
   const inspector = await box(page.getByRole("region", { name: "Inspector" }));
-  expect(stage.x).toBe(260);
-  expect(views.width).toBeLessThanOrEqual(260);
+  expect(stage.x).toBe(0);
   expect(inspector.width).toBe(360);
   expect(inspector.x + inspector.width).toBe(1440);
   // The page itself never scrolls: each column scrolls on its own.
@@ -26,9 +25,9 @@ test("a 48px top bar over a 260px sidebar, the stage and a 360px inspector", asy
 test("a bucket lists its items, and a picked item is on the stage and in the inspector", async ({
   page,
 }) => {
-  await page.goto(`/?pack=${BASE_ID}`);
-  await page.getByRole("tab", { name: "Locations" }).click();
+  await openList(page, BASE_ID, "Locations");
   await page.getByRole("table", { name: "Locations" }).getByText("bd.dawn").click();
+  await openDetails(page);
   const stage = page.getByRole("main", { name: "Center Stage" });
   await expect(stage.getByRole("heading", { name: "bd.dawn" })).toBeVisible();
   await expect(stage.getByRole("region", { name: "Painting stage" }).locator("img")).toBeVisible();
@@ -36,8 +35,7 @@ test("a bucket lists its items, and a picked item is on the stage and in the ins
 });
 
 test("grouping the list keeps the thumbnail and status columns narrow", async ({ page }) => {
-  await page.goto(`/?pack=${BASE_ID}`);
-  await page.getByRole("tab", { name: "All Assets" }).click();
+  await openList(page, BASE_ID, "All Assets");
   const list = page.getByRole("table", { name: "All Assets" });
   await page.locator(".filter-options summary").click();
   await page.getByLabel("Group").selectOption("status");
@@ -48,10 +46,9 @@ test("grouping the list keeps the thumbnail and status columns narrow", async ({
 });
 
 test("opening the drawer leaves the columns in place and takes the focus", async ({ page }) => {
-  await page.goto(`/?pack=${BASE_ID}`);
   // A short list, so nothing but the grid holds the columns at full height.
-  await page.getByRole("tab", { name: "Items & Relics" }).click();
-  const stage = page.locator("main");
+  await openList(page, BASE_ID, "Items & Relics");
+  const stage = page.getByRole("region", { name: "Release" });
   const before = await box(stage);
   await page.getByRole("button", { name: /^Missing \(\d+\)$/ }).click();
   await expect(page.getByRole("dialog", { name: "Studio" })).toBeFocused();
@@ -59,8 +56,9 @@ test("opening the drawer leaves the columns in place and takes the focus", async
 });
 
 test("the drawer keeps its content when Back changes the pack under it", async ({ page }) => {
-  await page.goto(`/?pack=${BASE_ID}`);
+  await openList(page, BASE_ID);
   await page.getByLabel("Pack").selectOption(STORY_ID);
+  await page.getByText("More", { exact: true }).click();
   await expect(page.getByText(/^story: /)).toBeVisible();
   await page.getByRole("button", { name: /^Missing \(\d+\)$/ }).click();
   const drawer = page.getByRole("dialog", { name: "Studio" });
@@ -71,7 +69,7 @@ test("the drawer keeps its content when Back changes the pack under it", async (
 });
 
 test("the Studio drawer slides over and closes on Escape", async ({ page }) => {
-  await page.goto(`/?pack=${BASE_ID}`);
+  await openList(page, BASE_ID);
   const drawer = page.getByRole("dialog", { name: "Studio" });
   await expect(drawer).toHaveCount(0);
   const missing = page.getByRole("button", { name: /^Missing \(\d+\)$/ });

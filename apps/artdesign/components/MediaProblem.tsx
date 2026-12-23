@@ -86,7 +86,12 @@ async function diagnose(url: string, cutOff: boolean): Promise<{ cause: Cause; d
   if (!response.ok) return refusal(response);
   // It came this time. Only a file that still will not open is damaged: the first try may have been
   // cut off.
-  const whole = await response.blob();
+  let whole: Blob;
+  try {
+    whole = await response.blob();
+  } catch (error) {
+    return { cause: "stopped", detail: String(error) };
+  }
   const opens = cutOff || (whole.type.startsWith("image/") && (await isPicture(whole)));
   if (opens) return { cause: "unknown", detail: "the file arrived whole when asked for again" };
   return { cause: "damaged", detail: "the file arrived but would not open" };

@@ -4,7 +4,7 @@
 // a tower cue's name; a pool's variants. Every edit waits for the one Save.
 import type { SourceAsset, SourceCharacter } from "@dark-tower/pack-core";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { formatLufs, integratedLufs, peaks } from "../../lib/audio.ts";
+import { formatLufs } from "../../lib/audio.ts";
 import { type AuthoringOp, own } from "../../lib/authoring.ts";
 import { moodsOf, speakersByLine } from "../../lib/character.ts";
 import { asAsset, editableEntry } from "../../lib/edit-target.ts";
@@ -12,14 +12,9 @@ import { same } from "../../lib/recovery.ts";
 import type { Row } from "../../lib/rows.ts";
 import { ownerOf, PREVIEW_ID, packMediaUrl, stageLibraryOf } from "../../lib/stage.ts";
 import type { Notice } from "../api.ts";
+import { canDecode, decode, Unopened } from "../easel/sound/decode.ts";
 import { MediaPreview } from "../MediaPreview.tsx";
-import {
-  freshUrl,
-  MediaProblem,
-  type MediaTrouble,
-  refusal,
-  useMediaProblem,
-} from "../MediaProblem.tsx";
+import { freshUrl, MediaProblem, type MediaTrouble, useMediaProblem } from "../MediaProblem.tsx";
 import { poolsWith } from "./GameArtModal.tsx";
 import {
   assetWrites,
@@ -55,16 +50,6 @@ type Analysis =
   | { state: "unavailable"; reason: string }
   | { state: "ready"; peaks: number[]; lufs: number | undefined; seconds: number };
 
-type AudioContextClass = new () => {
-  decodeAudioData: (data: ArrayBuffer) => Promise<{
-    numberOfChannels: number;
-    sampleRate: number;
-    duration: number;
-    getChannelData: (channel: number) => Float32Array;
-  }>;
-  close: () => Promise<void>;
-};
-
 /** Fetch and decode a file for its waveform and loudness. Failures carry their error code. */
 function useAnalysis(
   url: string,
@@ -76,55 +61,27 @@ function useAnalysis(
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new try reads the file again.
   useEffect(() => {
     let live = true;
-    const Ctx = (globalThis as { AudioContext?: AudioContextClass }).AudioContext;
-    if (Ctx === undefined) {
+    if (!canDecode()) {
       setAnalysis({ state: "unavailable", reason: "this browser has no Web Audio" });
       return;
     }
     setAnalysis({ state: "loading" });
-    const fail: MediaTrouble["fail"] = (code, detail, known) => {
-      if (live) report(code, detail, known);
-      else console.error(`[${code}] ${detail} (${url})`);
-    };
-    (async () => {
-      let data: ArrayBuffer;
-      try {
-        const response = await fetch(url);
-        if (!response.ok) {
-          fail("GF_MEDIA_LOAD", "cannot load recording", await refusal(response));
-          return;
-        }
-        data = await response.arrayBuffer();
-      } catch (error) {
-        fail("GF_MEDIA_LOAD", "cannot load recording", { cause: "stopped", detail: String(error) });
-        return;
-      }
-      const ctx = new Ctx();
-      try {
-        const buffer = await ctx.decodeAudioData(data);
-        const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) =>
-          buffer.getChannelData(i),
-        );
-        if (live) {
-          setAnalysis({
-            state: "ready",
-            peaks: peaks(channels, 160),
-            lufs: integratedLufs(channels, buffer.sampleRate),
-            seconds: buffer.duration,
-          });
-        }
-      } catch (error) {
-        fail("GF_MEDIA_DECODE", "cannot decode recording", {
-          cause: "damaged",
-          detail: String(error),
-        });
-      } finally {
-        await ctx.close().catch((error: unknown) => {
-          console.error(`[GF_MEDIA_DECODE] cannot close the audio context: ${String(error)}`);
-        });
-      }
-    })().catch((error: unknown) =>
-      fail("GF_INTERNAL", "audio analysis", { cause: "unknown", detail: String(error) }),
+    decode(url, 160).then(
+      ({ peaks, lufs, seconds }) => {
+        if (live) setAnalysis({ state: "ready", peaks, lufs, seconds });
+      },
+      (error: unknown) => {
+        const [code, detail, known] =
+          error instanceof Unopened
+            ? ([error.code, error.message, error.known] as const)
+            : ([
+                "GF_INTERNAL",
+                "audio analysis",
+                { cause: "unknown", detail: String(error) },
+              ] as const);
+        if (live) report(code, detail, known);
+        else console.error(`[${code}] ${detail} (${url})`);
+      },
     );
     return () => {
       live = false;
