@@ -127,3 +127,11 @@
   max-width: none;
   max-height: none;
 }
+.gallery button.gallery-adopt {
+  background: #dbe4ff;
+  color: #162145;
+}
+.gallery-error {
+  color: #ffb9ad;
+  overflow-wrap: anywhere;
+}

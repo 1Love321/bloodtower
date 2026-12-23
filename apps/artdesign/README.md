@@ -288,3 +288,17 @@ then a thumbnail to replace that side, or use the arrow keys. **Latest** returns
 to the newest available image. Escape closes the gallery without saving edits.
 A candidate keeps the saved prompt at import. If that prompt changes, both
 versions appear. Older records without a snapshot say so.
+
+### Use as draft
+
+In an editable story image or portrait, select a thumbnail or the active side
+of **Compare**. Choose **Use as draft** and check the image name and destination
+before confirming. Replacing a final image requires explicit confirmation.
+Save or discard unsaved edits first. If the row changed elsewhere, reload it
+before trying again.
+
+ArtDesign writes the selected original and a source.json record in a new
+media/take- folder before switching the story entry to draft. The record keeps
+the import brief, generation details when available, and the previous entry.
+The old file and gallery candidates stay available. Only Bob can mark a draft
+final through **Approve**.

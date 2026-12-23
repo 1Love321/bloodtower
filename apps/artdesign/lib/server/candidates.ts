@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getSharp } from "next/experimental/image-optimizer-transform.js";
@@ -16,6 +16,7 @@ export type Candidate = Target & {
   brief?: string | null;
   created: string;
   size: number;
+  sha256?: string;
   generation?: { id: string; tool: string; model: string; cost: string; revision: string };
 };
 const directory = (root: string, { pack, row }: Target) =>
@@ -69,6 +70,7 @@ export async function addCandidate(
     height: info.height,
     created: new Date().toISOString(),
     size: bytes.length,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
     ...(generation ? { generation } : {}),
   };
   const dir = directory(root, target);
@@ -134,7 +136,7 @@ export async function candidates(root: string, target: Target) {
   return records.sort((a, b) => b.created.localeCompare(a.created));
 }
 
-export async function candidateImage(root: string, target: Target, id: string, small = false) {
+export async function readCandidate(root: string, target: Target, id: string) {
   if (!/^[a-f0-9-]{36}$/.test(id)) throw bad();
   const relative = join("candidates", digest(JSON.stringify([target.pack, target.row])), id);
   const info: Candidate = JSON.parse(
@@ -149,6 +151,11 @@ export async function candidateImage(root: string, target: Target, id: string, s
   });
   const { format } = await image.metadata();
   if (!["png", "jpeg", "webp"].includes(format)) throw bad();
+  if (info.sha256 && createHash("sha256").update(bytes).digest("hex") !== info.sha256) throw bad();
+  return { info, bytes, image, format };
+}
+export async function candidateImage(root: string, target: Target, id: string, small = false) {
+  const { image, format, bytes } = await readCandidate(root, target, id);
   const output = small
     ? await image
         .autoOrient()

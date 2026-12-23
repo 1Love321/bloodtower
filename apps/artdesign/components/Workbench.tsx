@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import type { WriteResult } from "../lib/compile-report.ts";
 import type { Row } from "../lib/rows.ts";
 import type { candidates } from "../lib/server/candidates.ts";
 import type { GenerationState } from "../lib/server/generation.ts";
@@ -123,18 +124,23 @@ export function Conversation({
 
 type Items = Awaited<ReturnType<typeof candidates>>;
 export function Workbench({
+  expected,
+  afterWrite,
   pack,
   row,
   brief,
   session,
   dirty,
 }: {
+  expected: unknown;
+  afterWrite: (result: WriteResult) => void;
   session?: string;
   dirty: () => boolean;
   pack: string;
   row: string;
   brief: string | null;
 }) {
+  const [adopted, setAdopted] = useState("");
   const [opened, setOpened] = useState<string | null>(null);
   const [quote, setQuote] = useState<{ state: GenerationState; report: Capability } | null>(null);
   const [ack, setAck] = useState(false);
@@ -196,7 +202,12 @@ export function Workbench({
       }}
     >
       <summary>Image candidates</summary>
-      <p>Explore alternatives here. The pack stays unchanged.</p>
+      <p>
+        {expected
+          ? "Only Use as draft changes the story."
+          : "Explore alternatives here. The pack stays unchanged."}
+      </p>
+      {adopted && <p role="status">Saved {adopted} as a draft.</p>}
       <label>
         Import image
         <input
@@ -252,6 +263,36 @@ export function Workbench({
       </ul>
       {opened && (
         <Gallery
+          adopt={
+            expected
+              ? async (item) => {
+                  if (dirty())
+                    throw {
+                      code: "GF_NOT_EDITABLE",
+                      message: "Save or discard editor changes first.",
+                    };
+                  const asset = expected as { file?: string; status?: string };
+                  const final =
+                    asset.status === "final" ||
+                    (typeof asset.file === "string" && asset.status !== "draft");
+                  const question = final
+                    ? `Replace the final image for ${row.slice(7)} with ${item.source} as a draft? The previous file will be kept.`
+                    : `Use ${item.source} as the draft for ${row.slice(7)}?`;
+                  if (!window.confirm(question)) return;
+                  const result = await post<WriteResult>({
+                    action: "adopt",
+                    pack,
+                    row,
+                    id: item.id,
+                    expected,
+                    final,
+                  });
+                  setOpened(null);
+                  setAdopted(item.source);
+                  afterWrite(result);
+                }
+              : undefined
+          }
           items={items.filter(
             (item): item is Extract<Items[number], { source: string }> =>
               "source" in item && !item.missing,

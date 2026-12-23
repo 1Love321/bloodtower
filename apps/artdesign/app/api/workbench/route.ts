@@ -1,4 +1,5 @@
 import { GfError } from "../../../lib/errors.ts";
+import { adopt } from "../../../lib/server/adopt.ts";
 import { arrivalPreview } from "../../../lib/server/arrival.ts";
 import { type ReviewRequest, reviewBrief } from "../../../lib/server/brief.ts";
 import { addCandidate, candidateImage, candidates } from "../../../lib/server/candidates.ts";
@@ -45,6 +46,18 @@ export async function POST(request: Request) {
       return await serialize(() => session(action));
     const pack = stringField(body, "pack");
     const row = stringField(body, "row");
+    if (action === "adopt")
+      return await serialize(async () => {
+        await adopt(
+          root,
+          config,
+          { pack, row },
+          stringField(body, "id"),
+          body.expected,
+          body.final === true,
+        );
+        return Response.json(await saved(config, pack));
+      });
     if (action === "generation" || action === "generate") {
       const tab = await connection(root, "resume", stringField(body, "key"), origin, "", "");
       if (!tab) throw new GfError("GF_BAD_REQUEST", "Reconnect to T3.");
