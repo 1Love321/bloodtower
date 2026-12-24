@@ -48,7 +48,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-11, EV-21 … EV-25 and EV-26 … EV-31 all pass (verifier table on PR).
+- [ ] EV-01 … EV-11, EV-21 … EV-25 and EV-26 … EV-31 all pass (named tests in eval.md, recorded in the PR eval table).
 - Copy text: the Copy table below (step 45); EV-10 checks it.
 
 ## AREA / DEC checklist

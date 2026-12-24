@@ -83,7 +83,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 to EV-07 and EV-12 pass (verifier table on PR).
+- [ ] EV-01 to EV-07 and EV-12 pass (named tests in eval.md, recorded in the PR eval table).
 - [ ] EV-08 to EV-11 (e2e, Playwright) pass: start a game, pick heroes, Save and quit, Continue on new iPads, and every hero can be picked and the game state is intact (EV-08); the same after a host restart (EV-09); the old iPad, still joined, keeps its hero (EV-10).
 - [ ] The approved tests named in AREA / DEC checklist pass unchanged.
 - [ ] Hammer's report lists changed files, test commands and results, and any drift found.

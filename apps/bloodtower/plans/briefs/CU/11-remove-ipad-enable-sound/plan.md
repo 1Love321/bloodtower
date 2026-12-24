@@ -64,7 +64,7 @@ Cutover: Y
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-06, EV-11 … EV-13 and EV-14 … EV-15 all pass (verifier table on PR).
+- [ ] EV-01 … EV-06, EV-11 … EV-13 and EV-14 … EV-15 all pass (named tests in eval.md, recorded in the PR eval table).
 - Not required: the mockup change (Illusionist, separate); a real-tower run (Bob's run on Mon Nov 16 covers the connect track).
 
 ## AREA / DEC checklist

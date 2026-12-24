@@ -9,7 +9,7 @@
 
 - **Claude plans.** It writes this plan, the audit, and each feature's folder: `plans/briefs/C2/##-<feature>/` with `plan.md`, `eval.md`, `mockup.html` when a screen changes, and `approval.md` (per [briefs/README.md](briefs/README.md)). It writes no app code in C2.
 - **Bob approves** each feature's evals and mockup in chat. Claude records it in that feature's `approval.md`. A feature is ready to build once its folder, with `approval.md` filled, is on `main`.
-- **Builders build.** Wright launches one developer per feature (`docs/sdlc.md`, "Who runs the agents"). Every build feature is `Runs: cloud`. Bob can flip any of them. The review loop is §4, and the verifier runs each feature's `eval.md`.
+- **Builders build.** Wright launches one developer per feature (`docs/sdlc.md`, "Who runs the agents"). Every build feature is `Runs: cloud`. Bob can flip any of them. The review loop is §4, and the named tests in each feature's `eval.md` prove its evals.
 - **Bob runs the hardware.** Feature 10's prototype is built like any other feature; Bob runs it on the real tower.
 
 ## What C2 changes in today's app

@@ -54,7 +54,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 to EV-14 (TB-01 to TB-14) all pass (verifier table on PR), or any blocked one is marked blocked with the exact reason.
+- [ ] EV-01 to EV-14 (TB-01 to TB-14) all pass (named tests in eval.md, recorded in the PR eval table), or any blocked one is marked blocked with the exact reason.
 - [ ] EV-15 (e2e, R01 minus EE-01) passes.
 - [ ] EV-16 to EV-17 (survival) pass.
 - [ ] Anvil's report lists changed files, test commands and actual results, the card and diagram reference check, and any drift found.

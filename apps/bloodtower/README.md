@@ -38,7 +38,7 @@ Bloodtower has no `intent/` folder. The design cards in `design/game-design/card
 design cards (DEC-, MEC-, SCR-, UI-, CUE-)       design/game-design/cards/
    └► milestone plan, each step with Builds: <IDs>   plans/C2…C5-*.md
         └► feature folder: plan, evals, mockup, Bob's approval   plans/briefs/<plan>/<##-feature>/
-             └► one branch and PR per feature; the verifier runs the evals
+             └► one branch and PR per feature; named tests prove the evals
                   └► Bob's gate at the end of the milestone (G-C2 … G-1.0)
 ```
 

@@ -41,7 +41,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-05 and EV-11 all pass (verifier table on PR).
+- [ ] EV-01 … EV-05 and EV-11 all pass (named tests in eval.md, recorded in the PR eval table).
 - Not required: a Playwright run (no screen); closing any gap other than the 15 parked mechanics.
 
 ## AREA / DEC checklist

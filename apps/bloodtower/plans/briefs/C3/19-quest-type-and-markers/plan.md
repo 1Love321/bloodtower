@@ -50,7 +50,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-06 all pass (verifier table on PR).
+- [ ] EV-01 … EV-06 all pass (named tests in eval.md, recorded in the PR eval table).
 - Not required: a check that a quest's space lies in its chapter's kingdoms, or that every declared scene is named by some quest (parked for Gamewright); C3-03's pack content and copy scan.
 
 ## AREA / DEC checklist

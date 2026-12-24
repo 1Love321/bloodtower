@@ -27,7 +27,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-06 all pass (verifier table on PR).
+- [ ] EV-01 … EV-06 all pass (named tests in eval.md, recorded in the PR eval table).
 - Not required: tuning the 5% on the TV (DEC-705 calls it a placeholder; Bob tunes it at G-C2). The Sound dialog on `/`, which is not on the board.
 
 ## AREA / DEC checklist

@@ -44,7 +44,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-25 all pass (verifier table on PR). EV-25 is the freed-skull loss stop (DEC-905, DEC-933; docs cleanup 2026-12-02).
+- [ ] EV-01 … EV-25 all pass (named tests in eval.md, recorded in the PR eval table). EV-25 is the freed-skull loss stop (DEC-905, DEC-933; docs cleanup 2026-12-02).
 - Not required: anything this feature's OPEN questions leave unruled until Bob answers; the Tower finale and A1 art (C5).
 
 ## AREA / DEC checklist

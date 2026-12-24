@@ -49,7 +49,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-06 all pass (verifier table on PR).
+- [ ] EV-01 … EV-06 all pass (named tests in eval.md, recorded in the PR eval table).
 - Not required: a real paid render (A1-4c, G-A1), a talking Portrait, a named camera move (Q-451, answered by DEC-898; a 1.1 matter), playing Dracula lines, new iPad UI.
 
 ## AREA / DEC checklist

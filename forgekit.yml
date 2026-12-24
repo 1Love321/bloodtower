@@ -1,7 +1,7 @@
 # Forgekit project policy for Bloodtower.
 # Schema: bpaksi/forgekit schema/project.json (schemaVersion: 1), contract docs/ownership.md.
 # Host names, machine paths and credentials never go here: AGENTS.md's local block names
-# Bloodtower's machines (Hammer, Anvil) and the Grok Bot assistants.
+# Bloodtower's machines (Hammer, Anvil) and local review policy.
 
 schemaVersion: 1
 
@@ -46,15 +46,8 @@ providers:
     allowSilentFallback: false
     requireVerifiedGuards: true
 
-specialists:
-  # Review A. Read-only; it never authors code.
-  wright:
-    adapter: grok
-    assistant: wright
-    kinds:
-      - code
-    readOnly: true
-    neverPush: true
+# No specialist reviewers: Review A is a coding-agent review from .agents/skills/bt-build/SKILL.md.
+specialists: {}
 
 review:
   allowSelfReview: false
@@ -65,7 +58,8 @@ review:
   defaultReviewer: non-author-session
   byKind:
     code:
-      # Minimum. scripts/merge-policy.mjs adds Review B for complex and critical work.
+      # Minimum. scripts/merge-policy.mjs adds Advisor for complex, critical, and --advisor work
+      # (replacing Review B). Reviewer models come from the roster table in .agents/skills/bt-build/SKILL.md.
       - id: review-a
         reviewer: non-author-session
         level: full
@@ -76,7 +70,7 @@ review:
         level: low
         excludeAuthor: true
     art:
-      # Never Grok: Illusionist authors the art.
+      # Pack and Artdesign Low reviews stay as they are (non-author coding agent).
       - id: low-review
         reviewer: non-author-session
         level: low
@@ -130,6 +124,6 @@ extensions:
       - linked-execution
       - mailbox
   grok:
-    enabled: true
+    enabled: false
     required: false
     sendSecrets: false

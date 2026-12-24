@@ -39,7 +39,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-20 all pass (verifier table on PR). EV-19 is the threshold state (Bob, 2026-11-27, via Warden). EV-20 is the Signet Reveal and holder pick on the Barrow's win (Bob, 2026-12-02, via Warden).
+- [ ] EV-01 … EV-20 all pass (named tests in eval.md, recorded in the PR eval table). EV-19 is the threshold state (Bob, 2026-11-27, via Warden). EV-20 is the Signet Reveal and holder pick on the Barrow's win (Bob, 2026-12-02, via Warden).
 - Not required: anything this feature's OPEN questions leave unruled until Bob answers; the Tower finale and A1 art (C5).
 
 ## AREA / DEC checklist

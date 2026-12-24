@@ -41,7 +41,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-08 all pass (verifier table on PR).
+- [ ] EV-01 … EV-08 all pass (named tests in eval.md, recorded in the PR eval table).
 - Not required: a Replay action (Replay stays disabled in 1.0, as on main); the Story board (the toolbar is iPad chrome).
 
 ## AREA / DEC checklist

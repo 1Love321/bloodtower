@@ -40,7 +40,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-21 all pass (verifier table on PR).
+- [ ] EV-01 … EV-21 all pass (named tests in eval.md, recorded in the PR eval table).
 - [ ] EV-22 … EV-32 (moved from F1 (#505), Bob 2026-11-18 7:12 AM ET: the Tomb entry stance owned once by the battle, the terminal gates .43/.44, Continue after entry) pass.
 - [ ] wire `hint.first-battle` (CU/09 ships the hint registry; Bob, 2026-11-14, adopted).
 - Not required: anything this feature's OPEN questions leave unruled until Bob answers; the Tower finale and A1 art (C5).

@@ -11,9 +11,9 @@
 //          code the e2e suite runs for (#705), and all required reviews APPROVE on the
 //          head. They auto-merge like auto, with no end date (Bob, 2026-12-11, #992).
 //   Required reviews (AGENTS.md's matrix, highest gate wins across every linked issue's and the
-//   PR's kind labels): routine code needs Review A, complex adds B, else kind:config or kind:art needs a
-//   Low review. auto and trial wait (bob) until each has posted APPROVE on the head, and any
-//   REQUEST_CHANGES on the head blocks them.
+//   PR's kind labels): routine code needs Review A, complex/critical (and --advisor builds) add
+//   Advisor, else kind:config or kind:art needs a Low review. auto and trial wait (bob) until
+//   each has posted APPROVE on the head, and any REQUEST_CHANGES on the head blocks them.
 //   bob    everything else. Always for agent and process files, `.github`, `scripts`, any
 //          package.json, lockfiles, pins, final art, `needs-owner`, `plan:hitl`, any PR
 //          touching this policy, and any path in BOB_AFTER_REVERT. Paths are an allowlist: an
@@ -83,6 +83,18 @@ const POLICY_FILES = [
 
 const BOB_LABELS = ["needs-owner", "plan:hitl", "needs-bob"];
 
+const ADVISOR_PLAN_LINE =
+  /^(?:bt-build: advisor plan v\d+\b|Advisor plan \([^)]+\), plan v\d+, verdict (?:APPROVE|REQUEST_CHANGES)\b)/;
+
+const hasAdvisorPlan = (issues) =>
+  issues.some((issue) =>
+    (issue.comments ?? []).some(
+      (c) =>
+        TRUSTED.has(c.authorAssociation) &&
+        ADVISOR_PLAN_LINE.test((c.body ?? "").trim().split("\n")[0].trim()),
+    ),
+  );
+
 /** Shared by review dispatch and the base-branch merge classifier. Labels can only raise risk. */
 export const reviewPlan = (pr) => {
   const issues = pr.issues ?? (pr.issue ? [pr.issue] : []);
@@ -97,7 +109,9 @@ export const reviewPlan = (pr) => {
     paths.includes(undefined) ||
     pr.changedFiles > files.length ||
     pr.unreadIssues?.length;
-  const full = ["Review A", "Review B"];
+  const full = ["Review A", "Advisor"];
+  const advisorRequested =
+    labels.has("advisor") || labels.has("review:advisor") || hasAdvisorPlan(issues);
   const plan = (risk, required) => ({ risk, required });
   if (
     incomplete ||
@@ -137,7 +151,7 @@ export const reviewPlan = (pr) => {
   if (code || labels.has("risk:standard"))
     return plan(
       lines <= 100 && production.length <= 2 && !labels.has("risk:standard") ? "small" : "standard",
-      ["Review A"],
+      advisorRequested ? full : ["Review A"],
     );
   if (
     labels.has("kind:config") ||
@@ -145,8 +159,8 @@ export const reviewPlan = (pr) => {
     paths.some(isArt) ||
     production.length > 0
   )
-    return plan("small", ["Low review"]);
-  return plan("trivial", []);
+    return plan("small", advisorRequested ? ["Low review", "Advisor"] : ["Low review"]);
+  return plan("trivial", advisorRequested ? ["Advisor"] : []);
 };
 
 const reviewBlocks = (required, verdicts) => [
@@ -309,7 +323,7 @@ const marksFinal = (path, line) =>
   (path === "docs/assets/inventory.md" && FINAL_CELL.test(line));
 
 export const REVIEW_LINE =
-  /^(Review A|Review B|Low review) \(([^)]*)\), head ([0-9a-f]{40}), verdict (APPROVE|REQUEST_CHANGES)\b/;
+  /^(Review A|Advisor|Review B|Low review) \(([^)]*)\), head ([0-9a-f]{40}), verdict (APPROVE|REQUEST_CHANGES)\b/;
 
 /** The latest review of each kind on `head` (or carried forward from clean-merge `approvedAncestors`), from trusted comments in order: { kind: {who, verdict} }. */
 export const reviewsOn = (comments, head, approvedAncestors = []) => {
@@ -604,13 +618,14 @@ export const loadPr = (number, gh, git = runGit) => {
   for (const issueNumber of linkedIssueNumbers(view)) {
     try {
       const raw = JSON.parse(
-        gh(["issue", "view", String(issueNumber), "--json", "number,title,body,labels"]),
+        gh(["issue", "view", String(issueNumber), "--json", "number,title,body,labels,comments"]),
       );
       issues.push({
         number: raw.number,
         title: raw.title,
         labels: (raw.labels ?? []).map(({ name }) => name),
         touches: parseTouches(raw.body),
+        comments: raw.comments ?? [],
       });
     } catch (error) {
       // Not recovered: classify() sends the PR to bob for it.
@@ -704,7 +719,7 @@ export const digestWindow = (now) => {
 
 const DIGEST_LIMIT = 200;
 const DIGEST_TIERS = ["merge:auto", "merge:trial"];
-const REVIEW_KINDS = ["Review A", "Review B", "Low review"];
+const REVIEW_KINDS = ["Review A", "Advisor", "Review B", "Low review"];
 
 /** A reviewer's name from a review line, safe inside a code span in a table cell. */
 const plainName = (who) => who.replace(/[`|\r\n]/g, "");

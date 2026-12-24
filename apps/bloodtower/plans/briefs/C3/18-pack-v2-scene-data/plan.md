@@ -52,7 +52,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-08 all pass (verifier table on PR).
+- [ ] EV-01 … EV-08 all pass (named tests in eval.md, recorded in the PR eval table).
 - Not required: The Ruined Keep's content (C3-03), battle, the Tomb and the Tower (C4, C5), story copy.
 
 ## AREA / DEC checklist

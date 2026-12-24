@@ -43,7 +43,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-09 and EV-11 … EV-15 all pass (verifier table on PR).
+- [ ] EV-01 … EV-09 and EV-11 … EV-15 all pass (named tests in eval.md, recorded in the PR eval table).
 - [ ] C4-02's plan checklist carries the line "wire `hint.first-battle`" (added by step 44; C4-02's eval is untouched).
 - Not required: a guided first game (1.1, DEC-571); the first-battle hint wiring until the battle loop exists (C4-02 wires it); hints on the iPads.
 

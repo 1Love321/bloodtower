@@ -44,7 +44,7 @@ Cutover: N
 
 Contract is ./eval.md. List EV IDs; do not restate them.
 
-- [ ] EV-01 … EV-12 all pass (verifier table on PR).
+- [ ] EV-01 … EV-12 all pass (named tests in eval.md, recorded in the PR eval table).
 - Not required: a per-iPad cap on picks; the line "Another iPad is waiting for a hero" (not built in 1.0, decided below); Look up content (PT-16).
 
 ## AREA / DEC checklist
